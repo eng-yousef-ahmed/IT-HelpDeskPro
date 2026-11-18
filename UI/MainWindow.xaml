@@ -1,0 +1,1666 @@
+<Window
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="IT Help Desk Pro"
+    Height="780"
+    Width="1250"
+    MinHeight="650"
+    MinWidth="1000"
+    WindowStartupLocation="CenterScreen"
+    Background="#171A21"
+    Foreground="White"
+    FontFamily="Segoe UI"
+    FontSize="13">
+
+    <Window.Resources>
+
+        <!-- Flat button: hover / pressed / disabled states stay readable on the dark theme -->
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#1877C9"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border Background="{TemplateBinding Background}" CornerRadius="6"/>
+                            <Border x:Name="hover" Background="White" Opacity="0" CornerRadius="6"/>
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}"
+                                              RecognizesAccessKey="True"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="hover" Property="Opacity" Value="0.12"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="hover" Property="Opacity" Value="0.24"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Cards -->
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="#222733"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="18"/>
+            <Setter Property="Margin" Value="0,0,0,15"/>
+        </Style>
+
+        <Style x:Key="Tile" TargetType="Border">
+            <Setter Property="Background" Value="#222733"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="18"/>
+            <Setter Property="Margin" Value="5"/>
+        </Style>
+
+        <Style x:Key="TileLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#929BAA"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+
+        <Style x:Key="TileValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="0,8,0,0"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+
+        <Style x:Key="CardTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+
+        <Style x:Key="Muted" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#AAB4C2"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+
+        <!-- Read-only output console -->
+        <Style x:Key="OutputBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#171A21"/>
+            <Setter Property="Foreground" Value="#D5DCE5"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Padding" Value="12"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="AcceptsReturn" Value="True"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
+        </Style>
+
+        <!-- Editable single-line input -->
+        <Style x:Key="InputBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#171A21"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#414957"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Padding" Value="9,6"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="CaretBrush" Value="White"/>
+        </Style>
+
+        <!-- Data grids -->
+        <Style TargetType="DataGrid">
+            <Setter Property="Background" Value="#171A21"/>
+            <Setter Property="Foreground" Value="#D5DCE5"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="GridLinesVisibility" Value="None"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="RowBackground" Value="#171A21"/>
+            <Setter Property="AlternatingRowBackground" Value="#1C2029"/>
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="CanUserResizeRows" Value="False"/>
+            <Setter Property="RowHeaderWidth" Value="0"/>
+        </Style>
+
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#2A3040"/>
+            <Setter Property="Foreground" Value="#AAB4C2"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+
+        <Style TargetType="DataGridCell">
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="6,5"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#1F5F9E"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="225"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ====================================== -->
+        <!-- SIDEBAR -->
+        <!-- ====================================== -->
+
+        <Border Grid.Column="0" Background="#202530">
+            <DockPanel LastChildFill="True">
+
+                <StackPanel DockPanel.Dock="Top" Margin="15,20,15,25">
+
+                    <Image x:Name="imgLogo"
+                           Height="150"
+                           Width="150"
+                           Stretch="Uniform"
+                           HorizontalAlignment="Center"/>
+
+                    <TextBlock Text="IT HELP DESK PRO"
+                               FontSize="17"
+                               FontWeight="Bold"
+                               Margin="0,12,0,3"/>
+
+                    <TextBlock Text="IT Support Toolkit"
+                               FontSize="11"
+                               Foreground="#929BAA"/>
+
+                </StackPanel>
+
+                <TextBlock x:Name="txtVersion"
+                           DockPanel.Dock="Bottom"
+                           Text="v9.8"
+                           Foreground="#6B7686"
+                           FontSize="11"
+                           Margin="18,8,0,14"/>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+
+                    <StackPanel>
+
+                        <TextBlock Text="HELP DESK"
+                                   Foreground="#7F8A9B"
+                                   FontSize="11"
+                                   Margin="18,12,0,6"/>
+
+                        <Button x:Name="btnFixes" Content="Quick Fixes" Tag="Fixes"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <Button x:Name="btnLog" Content="Service Log" Tag="Log"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <Button x:Name="btnRemote" Content="Remote Computers" Tag="Remote"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <TextBlock Text="OVERVIEW"
+                                   Foreground="#7F8A9B"
+                                   FontSize="11"
+                                   Margin="18,0,0,6"/>
+
+                        <Button x:Name="btnDashboard" Content="Dashboard" Tag="Dashboard"
+                                Height="42" Margin="8,2" Background="#1877C9" Foreground="White"
+                                HorizontalContentAlignment="Left" Padding="15,0" FontWeight="Bold"/>
+
+                        <Button x:Name="btnNavDiagnostics" Content="System Diagnostics" Tag="Diagnostics"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <TextBlock Text="TROUBLESHOOT"
+                                   Foreground="#7F8A9B"
+                                   FontSize="11"
+                                   Margin="18,12,0,6"/>
+
+                        <Button x:Name="btnNetwork" Content="Network Tools" Tag="Network"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <Button x:Name="btnScanner" Content="Network Scanner" Tag="Scanner"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <Button x:Name="btnPrinters" Content="Printer Management" Tag="Printers"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <Button x:Name="btnHardware" Content="Hardware &amp; Drivers" Tag="Hardware"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <Button x:Name="btnAD" Content="Accounts &amp; Active Directory" Tag="AD"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <TextBlock Text="MAINTAIN &amp; PROTECT"
+                                   Foreground="#7F8A9B"
+                                   FontSize="11"
+                                   Margin="18,12,0,6"/>
+
+                        <Button x:Name="btnMaintenance" Content="Windows Maintenance" Tag="Maintenance"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <Button x:Name="btnSecurity" Content="Security &amp; Firewall" Tag="Security"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <TextBlock Text="CUSTOMIZE &amp; INSTALL"
+                                   Foreground="#7F8A9B"
+                                   FontSize="11"
+                                   Margin="18,12,0,6"/>
+
+                        <Button x:Name="btnTweaks" Content="Windows Tweaks" Tag="Tweaks"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <Button x:Name="btnOptimizer" Content="Windows Optimizer" Tag="Optimizer"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <Button x:Name="btnPrograms" Content="Install Programs" Tag="Programs"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <Button x:Name="btnCommands" Content="Custom Commands" Tag="Commands"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <TextBlock Text="SYSTEM"
+                                   Foreground="#7F8A9B"
+                                   FontSize="11"
+                                   Margin="18,12,0,6"/>
+
+                        <Button x:Name="btnReports" Content="Reports &amp; Logs" Tag="Reports"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <Button x:Name="btnSettings" Content="Settings" Tag="Settings"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                    </StackPanel>
+
+                </ScrollViewer>
+
+            </DockPanel>
+        </Border>
+
+        <!-- ====================================== -->
+        <!-- MAIN CONTENT AREA -->
+        <!-- ====================================== -->
+
+        <Grid Grid.Column="1" Margin="25,25,25,12">
+
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- HEADER -->
+
+            <StackPanel Grid.Row="0" Margin="0,0,0,18">
+                <TextBlock x:Name="txtPageTitle" Text="Dashboard" FontSize="27" FontWeight="Bold"/>
+                <TextBlock Text="IT Support &amp; Maintenance Center" Foreground="#929BAA" Margin="0,5,0,0"/>
+            </StackPanel>
+
+            <!-- NOT-ELEVATED BANNER -->
+
+            <Border x:Name="bannerAdmin" Grid.Row="1" Background="#4A3512" CornerRadius="8"
+                    Padding="14,10" Margin="0,0,0,15" Visibility="Collapsed">
+                <DockPanel>
+                    <Button x:Name="btnElevate" Content="Restart as Administrator" DockPanel.Dock="Right"
+                            Height="32" Background="#B7791F" Margin="12,0,0,0"/>
+                    <TextBlock Foreground="#F6D58E" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Text="Limited mode: maintenance, firewall, printer-spooler and account actions need Administrator rights. Read-only tools still work."/>
+                </DockPanel>
+            </Border>
+
+            <!-- ================================== -->
+            <!-- APPLICATION PAGES -->
+            <!-- ================================== -->
+
+            <Grid Grid.Row="2">
+
+                <!-- ================================== -->
+                <!-- DASHBOARD -->
+                <!-- ================================== -->
+
+                <ScrollViewer x:Name="pageDashboard" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+
+                        <TextBlock Text="Welcome to IT Help Desk Pro" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
+                        <TextBlock Text="Your centralized IT support and maintenance workspace."
+                                   Foreground="#929BAA" Margin="0,0,0,18"/>
+
+                        <UniformGrid Columns="3" Margin="0,0,0,10">
+
+                            <Border Style="{StaticResource Tile}">
+                                <StackPanel>
+                                    <TextBlock Text="COMPUTER" Style="{StaticResource TileLabel}"/>
+                                    <TextBlock x:Name="txtComputer" Text="Not scanned" Style="{StaticResource TileValue}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Tile}">
+                                <StackPanel>
+                                    <TextBlock Text="WINDOWS" Style="{StaticResource TileLabel}"/>
+                                    <TextBlock x:Name="txtWindows" Text="Not scanned" Style="{StaticResource TileValue}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Tile}">
+                                <StackPanel>
+                                    <TextBlock Text="INSTALLED RAM" Style="{StaticResource TileLabel}"/>
+                                    <TextBlock x:Name="txtRAM" Text="Not scanned" Style="{StaticResource TileValue}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Tile}">
+                                <StackPanel>
+                                    <TextBlock Text="SERIAL NUMBER" Style="{StaticResource TileLabel}"/>
+                                    <TextBlock x:Name="txtSerial" Text="Not scanned" Style="{StaticResource TileValue}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Tile}">
+                                <StackPanel>
+                                    <TextBlock Text="PROCESSOR" Style="{StaticResource TileLabel}"/>
+                                    <TextBlock x:Name="txtCPU" Text="Not scanned" Style="{StaticResource TileValue}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Tile}">
+                                <StackPanel>
+                                    <TextBlock Text="UPTIME" Style="{StaticResource TileLabel}"/>
+                                    <TextBlock x:Name="txtUptime" Text="Not scanned" Style="{StaticResource TileValue}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Tile}">
+                                <StackPanel>
+                                    <TextBlock Text="SYSTEM DRIVE" Style="{StaticResource TileLabel}"/>
+                                    <TextBlock x:Name="txtDiskC" Text="Not scanned" Style="{StaticResource TileValue}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Tile}">
+                                <StackPanel>
+                                    <TextBlock Text="IPv4 ADDRESS" Style="{StaticResource TileLabel}"/>
+                                    <TextBlock x:Name="txtIP" Text="Not scanned" Style="{StaticResource TileValue}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Tile}">
+                                <StackPanel>
+                                    <TextBlock Text="PRIVILEGES" Style="{StaticResource TileLabel}"/>
+                                    <TextBlock x:Name="txtPrivilege" Text="-" Style="{StaticResource TileValue}"/>
+                                </StackPanel>
+                            </Border>
+
+                        </UniformGrid>
+
+                        <Border Style="{StaticResource Card}" Margin="5,5,5,15" Padding="22">
+                            <StackPanel>
+                                <TextBlock Text="System Overview" FontSize="19" FontWeight="Bold"/>
+                                <TextBlock Text="Run a diagnostic scan to collect system, hardware, disk, network and health-finding information. The scan runs in the background."
+                                           Style="{StaticResource Muted}" Margin="0,10,0,15"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="btnRunDashboardDiagnostics" Content="Run System Diagnostics"
+                                            Width="210" Height="40" FontWeight="Bold" Margin="0,0,10,0"/>
+                                    <Button x:Name="btnRefreshDashboard" Content="Refresh Summary"
+                                            Width="150" Height="40" Background="#414957"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ================================== -->
+                <!-- SYSTEM DIAGNOSTICS -->
+                <!-- ================================== -->
+
+                <ScrollViewer x:Name="pageDiagnostics" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid>
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Margin="0,0,0,15">
+                        <TextBlock Text="System Diagnostics" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                            <Button x:Name="btnDiagFolder" Content="Reports Folder" Width="120" Height="38"
+                                    Background="#414957" Margin="0,0,8,0"/>
+                            <Button x:Name="btnCopyDiagnostics" Content="Copy" Width="80" Height="38"
+                                    Background="#414957" Margin="0,0,8,0"/>
+                            <Button x:Name="btnDiagnostics" Content="Run Diagnostics" Width="160" Height="38" FontWeight="Bold"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <TextBox x:Name="txtDiagnostics" Grid.Row="1" Height="300" Style="{StaticResource OutputBox}"
+                             Text="Diagnostics results will appear here..."/>
+
+                </Grid>
+                </ScrollViewer>
+
+                <!-- ================================== -->
+                <!-- QUICK FIXES -->
+                <!-- ================================== -->
+
+                <ScrollViewer x:Name="pageFixes" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid>
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                        <TextBlock Text="Quick Fixes" FontSize="20" FontWeight="Bold" Margin="0,0,0,4"/>
+                        <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"
+                                   Text="Pick the problem the user reports and press Run Fix. Each fix runs the usual troubleshooting steps for you and shows what it found."/>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8" Padding="0">
+                            <DataGrid x:Name="dgFixes" Height="270" SelectionMode="Single">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Problem" Binding="{Binding Name}" Width="2*"/>
+                                    <DataGridTemplateColumn Header="What the fix does" Width="4*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Desc}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="2,2"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+
+                        <WrapPanel>
+                            <Button x:Name="btnFixRun" Content="Run Fix" Height="34" Width="130" Margin="0,0,8,0" FontWeight="Bold" Background="#1F8A4C"/>
+                            <Button x:Name="btnFixLog" Content="Add Result to Service Log" Height="34" Margin="0,0,8,0" Padding="14,0" Background="#414957"/>
+                            <Button x:Name="btnFixClear" Content="Clear Output" Height="34" Margin="0,0,8,0" Padding="14,0" Background="#414957"/>
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <Border Grid.Row="1" Height="300" Style="{StaticResource Card}" Margin="0" Padding="0">
+                        <TextBox x:Name="txtFixOutput" Style="{StaticResource OutputBox}" Text="Fix results will appear here..."/>
+                    </Border>
+
+                </Grid>
+                </ScrollViewer>
+
+                <!-- ================================== -->
+                <!-- SERVICE LOG -->
+                <!-- ================================== -->
+
+                <ScrollViewer x:Name="pageLog" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+
+                    <TextBlock Text="Service Log" FontSize="20" FontWeight="Bold" Margin="0,0,0,4"/>
+                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"
+                               Text="Record every job: who, which device, what the problem was and what you did. The log is saved next to the program and can be exported to CSV. Device report builds a printable health report for the client."/>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                    <TextBlock Text="Client / user" Style="{StaticResource CardTitle}"/>
+                                    <TextBox x:Name="txtLogClient" Style="{StaticResource InputBox}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                    <TextBlock Text="Device" Style="{StaticResource CardTitle}"/>
+                                    <TextBox x:Name="txtLogDevice" Style="{StaticResource InputBox}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Technician" Style="{StaticResource CardTitle}"/>
+                                    <TextBox x:Name="txtLogTech" Style="{StaticResource InputBox}"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock Text="Issue (what the user reported)" Style="{StaticResource CardTitle}"/>
+                            <TextBox x:Name="txtLogIssue" Style="{StaticResource InputBox}" Margin="0,0,0,8"/>
+
+                            <TextBlock Text="Action taken" Style="{StaticResource CardTitle}"/>
+                            <TextBox x:Name="txtLogAction" Style="{StaticResource InputBox}" Height="64" AcceptsReturn="True" TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
+
+                            <WrapPanel Margin="0,0,0,8">
+                                <TextBlock Text="Status:" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="#D5DCE5"/>
+                                <RadioButton x:Name="rbLogDone" Content="Done" GroupName="LogStatus" IsChecked="True" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                <RadioButton x:Name="rbLogPending" Content="Pending" GroupName="LogStatus" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                <RadioButton x:Name="rbLogEscalated" Content="Escalated" GroupName="LogStatus" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                            </WrapPanel>
+
+                            <WrapPanel>
+                                <Button x:Name="btnLogAdd" Content="Add Entry" Height="32" Padding="16,0" Margin="0,0,8,6" FontWeight="Bold"/>
+                                <Button x:Name="btnLogUpdate" Content="Update Selected" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnLogClearForm" Content="Clear Form" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnLogReport" Content="Device Health Report" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#1F8A4C"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#D5DCE5"/>
+                                <TextBox x:Name="txtLogSearch" Style="{StaticResource InputBox}"/>
+                            </DockPanel>
+                            <DataGrid x:Name="dgLog" Height="260" SelectionMode="Single">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="125"/>
+                                    <DataGridTextColumn Header="Client" Binding="{Binding Client}" Width="*"/>
+                                    <DataGridTextColumn Header="Device" Binding="{Binding Device}" Width="*"/>
+                                    <DataGridTextColumn Header="Issue" Binding="{Binding Issue}" Width="2*"/>
+                                    <DataGridTextColumn Header="Action" Binding="{Binding Action}" Width="2*"/>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="85"/>
+                                    <DataGridTextColumn Header="Tech" Binding="{Binding Tech}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button x:Name="btnLogLoad" Content="Load Selected to Form" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#414957"/>
+                                <Button x:Name="btnLogDelete" Content="Delete Selected" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#B83232"/>
+                                <Button x:Name="btnLogExport" Content="Export to CSV" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#414957"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Height="130" Style="{StaticResource Card}" Margin="0,0,0,12" Padding="0">
+                        <TextBox x:Name="txtLogOutput" Style="{StaticResource OutputBox}" Text="Report and export results will appear here..."/>
+                    </Border>
+
+                </StackPanel>
+                </ScrollViewer>
+
+                <!-- ================================== -->
+                <!-- NETWORK SCANNER -->
+                <!-- ================================== -->
+
+                <ScrollViewer x:Name="pageScanner" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+
+                    <TextBlock Text="Network Scanner" FontSize="20" FontWeight="Bold" Margin="0,0,0,4"/>
+                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"
+                               Text="Find the devices on the local network, check whether ports are open on a device (printers, servers, remote desktop) and measure the internet speed."/>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Scan the local network" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Style="{StaticResource Muted}" Text="Network range (the first three numbers of the IP address; the range is filled in automatically)." Margin="0,0,0,6"/>
+                            <WrapPanel>
+                                <TextBox x:Name="txtScanRange" Style="{StaticResource InputBox}" Width="200" Height="32" Margin="0,0,10,6"/>
+                                <Button x:Name="btnScanRun" Content="Scan Network" Height="32" Padding="16,0" Margin="0,0,8,6" FontWeight="Bold"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Port check" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Style="{StaticResource Muted}" Text="Host name or IP, and the ports to test separated by commas (80 web, 445 file sharing, 3389 remote desktop, 9100 network printer)." TextWrapping="Wrap" Margin="0,0,0,6"/>
+                            <WrapPanel>
+                                <TextBlock Text="Host:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="#D5DCE5"/>
+                                <TextBox x:Name="txtPortHost" Style="{StaticResource InputBox}" Width="200" Height="32" Margin="0,0,12,6"/>
+                                <TextBlock Text="Ports:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="#D5DCE5"/>
+                                <TextBox x:Name="txtPortList" Style="{StaticResource InputBox}" Width="240" Height="32" Margin="0,0,12,6" Text="22,80,443,445,3389,9100"/>
+                                <Button x:Name="btnPortCheck" Content="Check Ports" Height="32" Padding="16,0" Margin="0,0,8,6"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Internet speed" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Style="{StaticResource Muted}" Text="Measures the latency and the download speed (downloads a 25 MB test file)." Margin="0,0,0,6"/>
+                            <Button x:Name="btnSpeedTest" Content="Run Speed Test" Height="32" Padding="16,0" HorizontalAlignment="Left" Margin="0,0,0,2"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Height="330" Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <TextBlock Text="Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                                <Button x:Name="btnScanClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                            </DockPanel>
+                            <TextBox x:Name="txtScanOutput" Style="{StaticResource OutputBox}" Text="Scan results will appear here..."/>
+                        </DockPanel>
+                    </Border>
+
+                </StackPanel>
+                </ScrollViewer>
+
+                <!-- ================================== -->
+                <!-- HARDWARE AND DRIVERS -->
+                <!-- ================================== -->
+
+                <ScrollViewer x:Name="pageHardware" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+
+                    <TextBlock Text="Hardware &amp; Drivers" FontSize="20" FontWeight="Bold" Margin="0,0,0,4"/>
+                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"
+                               Text="Find devices with driver problems, back up the drivers before a Windows reinstall, check the battery, list the installed programs and read the latest system errors."/>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Drivers" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Style="{StaticResource Muted}" Text="Problem devices lists what Device Manager marks with a yellow warning. Driver backup exports every driver to the Backups folder so it can be restored after reinstalling Windows." TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <WrapPanel>
+                                <Button x:Name="btnHwProblems" Content="Find Problem Devices" Height="32" Padding="14,0" Margin="0,0,8,6"/>
+                                <Button x:Name="btnHwDriverBackup" Content="Back Up All Drivers" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#1F8A4C"/>
+                                <Button x:Name="btnHwBackupFolder" Content="Open Backups Folder" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Reports" Style="{StaticResource CardTitle}"/>
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button x:Name="btnHwBattery" Content="Battery Report" Height="32" Padding="14,0" Margin="0,0,8,6"/>
+                                <Button x:Name="btnHwSoftware" Content="Installed Programs (CSV)" Height="32" Padding="14,0" Margin="0,0,8,6"/>
+                                <Button x:Name="btnHwErrors" Content="Recent System Errors" Height="32" Padding="14,0" Margin="0,0,8,6"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Height="360" Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <TextBlock Text="Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                                <Button x:Name="btnHwClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                            </DockPanel>
+                            <TextBox x:Name="txtHwOutput" Style="{StaticResource OutputBox}" Text="Results will appear here..."/>
+                        </DockPanel>
+                    </Border>
+
+                </StackPanel>
+                </ScrollViewer>
+
+                <!-- ================================== -->
+                <!-- REMOTE COMPUTERS -->
+                <!-- ================================== -->
+
+                <ScrollViewer x:Name="pageRemote" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+
+                    <TextBlock Text="Remote Computers" FontSize="20" FontWeight="Bold" Margin="0,0,0,4"/>
+                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"
+                               Text="Check and manage another PC on the network. Remote actions use your Windows account, so it must be an administrator on the remote PC. PowerShell actions need WinRM enabled on that PC."/>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Computer" Style="{StaticResource CardTitle}"/>
+                            <WrapPanel>
+                                <TextBox x:Name="txtRemoteHost" Style="{StaticResource InputBox}" Width="260" Height="32" Margin="0,0,10,6"/>
+                                <Button x:Name="btnRemoteTest" Content="Test Connection" Height="32" Padding="14,0" Margin="0,0,8,6" FontWeight="Bold"/>
+                                <Button x:Name="btnRemoteInfo" Content="System Info" Height="32" Padding="14,0" Margin="0,0,8,6"/>
+                                <Button x:Name="btnRemoteUsers" Content="Signed-in Users" Height="32" Padding="14,0" Margin="0,0,8,6"/>
+                                <Button x:Name="btnRemoteGpupdate" Content="Update Group Policy" Height="32" Padding="14,0" Margin="0,0,8,6"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Open" Style="{StaticResource CardTitle}"/>
+                            <WrapPanel>
+                                <Button x:Name="btnRemoteRdp" Content="Remote Desktop" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnRemoteAssist" Content="Remote Assistance" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnRemoteShare" Content="Open C$ Share" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Power" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Style="{StaticResource Muted}" Text="Restart and shutdown start a 30 second countdown, so the user sees a warning. You can cancel it." Margin="0,0,0,6"/>
+                            <WrapPanel>
+                                <Button x:Name="btnRemoteRestart" Content="Restart" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#B7791F"/>
+                                <Button x:Name="btnRemoteShutdown" Content="Shut Down" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#B83232"/>
+                                <Button x:Name="btnRemoteAbort" Content="Cancel Shutdown" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Run a PowerShell command on the remote PC" Style="{StaticResource CardTitle}"/>
+                            <TextBox x:Name="txtRemoteCode" Style="{StaticResource InputBox}" Height="80" AcceptsReturn="True" TextWrapping="NoWrap" FontFamily="Consolas"
+                                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
+                            <WrapPanel>
+                                <Button x:Name="btnRemoteCommand" Content="Run Command" Height="32" Padding="14,0" Margin="0,0,8,6"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Remoting setup" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6"
+                                       Text="Enable remoting turns on WinRM on THIS PC (run it on the PC you want to manage). Add to TrustedHosts is needed when the remote PC is not in the same domain."/>
+                            <WrapPanel>
+                                <Button x:Name="btnRemoteEnable" Content="Enable Remoting on This PC" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnRemoteTrust" Content="Add Computer to TrustedHosts" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Height="300" Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <TextBlock Text="Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                                <Button x:Name="btnRemoteClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                            </DockPanel>
+                            <TextBox x:Name="txtRemoteOutput" Style="{StaticResource OutputBox}" Text="Results will appear here..."/>
+                        </DockPanel>
+                    </Border>
+
+                </StackPanel>
+                </ScrollViewer>
+
+                <!-- ================================== -->
+                <!-- NETWORK TOOLS -->
+                <!-- ================================== -->
+
+                <Grid x:Name="pageNetwork" Visibility="Collapsed">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+
+                            <TextBlock Text="Network Tools" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
+                            <TextBlock Text="Network adapter information and connectivity troubleshooting."
+                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,12">
+                                        <TextBlock Text="Network Adapters" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                                        <Button x:Name="btnRefreshAdapters" Content="Refresh Adapters" Width="145" Height="34"
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <TextBox x:Name="txtNetworkAdapters" Style="{StaticResource OutputBox}" MinHeight="110" MaxHeight="260"
+                                             Text="Click Refresh Adapters to load network information."/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <TextBlock Text="Connectivity Test" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                                        <Button x:Name="btnConnectivity" Content="Run Test" Width="115" Height="34"
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <TextBlock Text="Checks step by step: default gateway, DNS resolution, then internet access." Style="{StaticResource Muted}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Ping Test" Style="{StaticResource CardTitle}" Margin="0,0,0,12"/>
+                                    <TextBlock Text="Enter a hostname or IP address:" Style="{StaticResource Muted}" Margin="0,0,0,6"/>
+                                    <DockPanel>
+                                        <Button x:Name="btnPing" Content="Run Ping" Width="115" Height="36" DockPanel.Dock="Right"/>
+                                        <TextBox x:Name="txtPingHost" Text="8.8.8.8" Style="{StaticResource InputBox}" Margin="0,0,10,0"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="DNS Lookup" Style="{StaticResource CardTitle}" Margin="0,0,0,12"/>
+                                    <TextBlock Text="Enter a hostname:" Style="{StaticResource Muted}" Margin="0,0,0,6"/>
+                                    <DockPanel>
+                                        <Button x:Name="btnDnsLookup" Content="Lookup DNS" Width="115" Height="36" DockPanel.Dock="Right"/>
+                                        <TextBox x:Name="txtDnsHost" Text="google.com" Style="{StaticResource InputBox}" Margin="0,0,10,0"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="DNS Settings" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+                                    <TextBlock Text="Change the DNS servers of all connected physical adapters, or clear the local resolver cache. Requires Administrator."
+                                               Style="{StaticResource Muted}" Margin="0,0,0,12"/>
+                                    <WrapPanel>
+                                        <Button x:Name="btnDnsCloudflare" Content="Use Cloudflare (1.1.1.1)" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnDnsGoogle" Content="Use Google (8.8.8.8)" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnDnsAuto" Content="Automatic (DHCP)" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnFlushDns" Content="Flush DNS Cache" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="DNS Providers" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+                                    <TextBlock Text="Select a provider and press Apply. Applies to all connected physical adapters. Requires Administrator."
+                                               Style="{StaticResource Muted}" Margin="0,0,0,10"/>
+                                    <DataGrid x:Name="dgDnsProviders" Height="200" Margin="0,0,0,10">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Provider" Binding="{Binding Name}" Width="2*"/>
+                                            <DataGridTextColumn Header="Primary" Binding="{Binding Primary}" Width="*"/>
+                                            <DataGridTextColumn Header="Secondary" Binding="{Binding Secondary}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <Button x:Name="btnDnsApplyProvider" Content="Apply Selected Provider" Height="34" Width="190" HorizontalAlignment="Left" Background="#1F8A4C"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Quick Network Commands" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+                                    <TextBlock Text="Each command runs on its own and its result appears in the results box below."
+                                               Style="{StaticResource Muted}" Margin="0,0,0,12"/>
+                                    <WrapPanel>
+                                        <Button x:Name="btnNetTracert" Content="tracert google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnNetPing4" Content="ping -4 google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnNetPing6" Content="ping -6 google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnNetTracert4" Content="tracert -4 google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnNetTracert6" Content="tracert -6 google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnNetTracert6Dns" Content="tracert -6 2001:4860:4860::8888" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock Text="Network Operation Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                                        <Button x:Name="btnClearNetworkOutput" Content="Clear" Width="75" Height="30"
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                    </DockPanel>
+                                    <TextBox x:Name="txtNetworkOutput" Style="{StaticResource OutputBox}" MinHeight="170" MaxHeight="300"
+                                             Text="Network tool results will appear here..."/>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- ================================== -->
+                <!-- WINDOWS MAINTENANCE -->
+                <!-- ================================== -->
+
+                <ScrollViewer x:Name="pageMaintenance" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid>
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" MaxHeight="300">
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="Cleanup" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                                    <CheckBox x:Name="chkDryRun" Content="Preview only (do not delete anything)"
+                                              DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <WrapPanel Margin="0,0,0,8">
+                                    <Button x:Name="btnCleanTemp" Content="Clean Temp Files" Height="34" Margin="0,0,8,8"/>
+                                    <Button x:Name="btnEmptyRecycle" Content="Empty Recycle Bin" Height="34" Margin="0,0,8,8"/>
+                                    <Button x:Name="btnCleanBrowser" Content="Clear Browser Cache" Height="34" Margin="0,0,8,8"/>
+                                    <Button x:Name="btnCleanWU" Content="Clear Windows Update Cache" Height="34" Margin="0,0,8,8"/>
+                                </WrapPanel>
+
+                                <TextBlock Text="Repair" Style="{StaticResource CardTitle}" Margin="0,4,0,6"/>
+                                <WrapPanel Margin="0,0,0,8">
+                                    <Button x:Name="btnFullRepair" Content="Full Repair (DISM + SFC)" Height="34" Margin="0,0,8,8" FontWeight="Bold"/>
+                                    <Button x:Name="btnDISM" Content="DISM RestoreHealth" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                    <Button x:Name="btnSFC" Content="SFC Scan" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                    <Button x:Name="btnResetWinsock" Content="Reset Winsock" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                    <Button x:Name="btnResetTcp" Content="Reset TCP/IP" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                    <Button x:Name="btnResetWU" Content="Reset Windows Update" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                </WrapPanel>
+
+                                <TextBlock Text="Information" Style="{StaticResource CardTitle}" Margin="0,4,0,6"/>
+                                <WrapPanel>
+                                    <Button x:Name="btnDiskReport" Content="Disk Space Report" Height="34" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnStartupApps" Content="Startup Programs" Height="34" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnRestorePoint" Content="Create Restore Point" Height="34" Margin="0,0,8,0" Background="#414957"/>
+                                </WrapPanel>
+
+                            </StackPanel>
+                        </Border>
+                    </ScrollViewer>
+
+                    <Border Grid.Row="1" Height="300" Style="{StaticResource Card}" Margin="0">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <TextBlock Text="Maintenance Output" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                                <Button x:Name="btnClearMaint" Content="Clear" Width="75" Height="30"
+                                        DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                            </DockPanel>
+                            <TextBox x:Name="txtMaintOutput" Style="{StaticResource OutputBox}"
+                                     Text="Maintenance results will appear here..."/>
+                        </DockPanel>
+                    </Border>
+
+                </Grid>
+                </ScrollViewer>
+
+                <!-- ================================== -->
+                <!-- SECURITY & FIREWALL -->
+                <!-- ================================== -->
+
+                <Grid x:Name="pageSecurity" Visibility="Collapsed">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+
+                            <TextBlock Text="Security &amp; Firewall" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
+                            <TextBlock Text="Firewall status, Defender, security health check and per-application internet blocking."
+                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Security Overview" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <WrapPanel>
+                                        <Button x:Name="btnSecurityCheck" Content="Run Security Check" Height="34" Margin="0,0,8,8" FontWeight="Bold"/>
+                                        <Button x:Name="btnFwEnableAll" Content="Enable Firewall (all profiles)" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                        <Button x:Name="btnDefenderUpdate" Content="Update Defender Signatures" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnDefenderScan" Content="Defender Quick Scan" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnCheckHosts" Content="Check Hosts File" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Block Applications from the Internet" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+                                    <TextBlock Text="Creates inbound + outbound block rules for every .exe found under the selected folder. System folders are protected and refused."
+                                               Style="{StaticResource Muted}" Margin="0,0,0,10"/>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <Button x:Name="btnBrowseFolder" Content="Browse..." Width="100" Height="36" DockPanel.Dock="Right" Background="#414957"/>
+                                        <TextBox x:Name="txtFwFolder" Style="{StaticResource InputBox}" IsReadOnly="True" Margin="0,0,10,0"/>
+                                    </DockPanel>
+                                    <WrapPanel>
+                                        <Button x:Name="btnFwStatus" Content="Scan Folder Status" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnFwBlock" Content="Block All EXE" Height="34" Margin="0,0,8,8" Background="#B83232"/>
+                                        <Button x:Name="btnFwUnblock" Content="Unblock All EXE" Height="34" Margin="0,0,8,8" Background="#2E8B57"/>
+                                        <Button x:Name="btnFwRules" Content="List All Block Rules" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock Text="Security Output" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                                        <Button x:Name="btnClearSecurity" Content="Clear" Width="75" Height="30"
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                    </DockPanel>
+                                    <TextBox x:Name="txtSecurityOutput" Style="{StaticResource OutputBox}" MinHeight="240" MaxHeight="400"
+                                             Text="Security results will appear here..."/>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- ================================== -->
+                <!-- PRINTER MANAGEMENT -->
+                <!-- ================================== -->
+
+                <Grid x:Name="pagePrinters" Visibility="Collapsed">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+
+                            <TextBlock Text="Printer Management" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
+                            <TextBlock Text="Printer discovery, queue and spooler management."
+                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <WrapPanel Margin="0,0,0,10">
+                                        <Button x:Name="btnPrinterRefresh" Content="Refresh Printers" Height="34" Margin="0,0,8,8"/>
+                                        <Button x:Name="btnSetDefault" Content="Set as Default" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnTestPage" Content="Print Test Page" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnSpoolerRestart" Content="Restart Spooler" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                        <Button x:Name="btnClearQueue" Content="Clear Print Queue" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                        <Button x:Name="btnFix11b" Content="Fix Error 0x0000011b" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                    </WrapPanel>
+                                    <DataGrid x:Name="dgPrinters" Height="230" SelectionMode="Extended">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Printer" Binding="{Binding Name}" Width="2*"/>
+                                            <DataGridTextColumn Header="Driver" Binding="{Binding Driver}" Width="2*"/>
+                                            <DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="*"/>
+                                            <DataGridTextColumn Header="Default" Binding="{Binding IsDefault}" Width="70"/>
+                                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*"/>
+                                            <DataGridTextColumn Header="Jobs" Binding="{Binding Jobs}" Width="60"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Backup &amp; Restore Printers" Style="{StaticResource CardTitle}" Margin="0,0,0,6"/>
+                                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                               Text="Select one or more printers in the list above (Ctrl / Shift to select several), then press Backup. The backup keeps the printer name, driver files, port / IP address and settings. Backups are stored in the Data folder next to the program (for example on your USB drive) so you can restore them on any other PC. Restoring needs Administrator."/>
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <Button x:Name="btnPrnBackup" Content="Backup Selected Printers" Height="34" Margin="0,0,8,8"/>
+                                        <Button x:Name="btnPrnFullBackup" Content="Full Backup (PrintBrm)" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnPrnRestore" Content="Restore Selected Backup" Height="34" Margin="0,0,8,8" Background="#1F8A4C"/>
+                                        <Button x:Name="btnPrnRestoreBrowse" Content="Restore From File..." Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnPrnBackupFolder" Content="Open Backups Folder" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnPrnBackupDelete" Content="Delete Backup" Height="34" Margin="0,0,8,8" Background="#B83232"/>
+                                    </WrapPanel>
+                                    <DataGrid x:Name="dgPrinterBackups" Height="150">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Backup" Binding="{Binding Name}" Width="2*"/>
+                                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="*"/>
+                                            <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="*"/>
+                                            <DataGridTextColumn Header="Details" Binding="{Binding Info}" Width="2*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Add a New Printer" Style="{StaticResource CardTitle}" Margin="0,0,0,6"/>
+                                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                               Text="Network printer (TCP/IP): enter the IP address, pick an installed driver from the list (or install a new one from its .inf file first), then press Add Printer. For USB printers use the Windows wizard button. Requires Administrator."/>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Printer name (optional)" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
+                                            <TextBox x:Name="txtNewPrnName" Style="{StaticResource InputBox}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="IP address or host name" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
+                                            <TextBox x:Name="txtNewPrnIp" Style="{StaticResource InputBox}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="Installed drivers (select one)" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
+                                    <DataGrid x:Name="dgDrivers" Height="130" Margin="0,0,0,8">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Driver" Binding="{Binding Name}" Width="3*"/>
+                                            <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <WrapPanel>
+                                        <Button x:Name="btnPrnDrivers" Content="Refresh Drivers" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnPrnInstallInf" Content="Install Driver From .inf..." Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnPrnAdd" Content="Add Printer" Height="34" Margin="0,0,8,8" Background="#1F8A4C"/>
+                                        <Button x:Name="btnPrnWizard" Content="Windows Add Printer Wizard" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock Text="Printer Output" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                                        <Button x:Name="btnClearPrinter" Content="Clear" Width="75" Height="30"
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                    </DockPanel>
+                                    <TextBox x:Name="txtPrinterOutput" Style="{StaticResource OutputBox}" MinHeight="150" MaxHeight="260"
+                                             Text="Printer results will appear here..."/>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- ================================== -->
+                <!-- ACCOUNTS & ACTIVE DIRECTORY -->
+                <!-- ================================== -->
+
+                <Grid x:Name="pageAD" Visibility="Collapsed">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+
+                            <TextBlock Text="Accounts &amp; Active Directory" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
+                            <TextBlock Text="Domain / workgroup status, Group Policy tools, directory user lookup and local account management."
+                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Domain / Workgroup" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <TextBox x:Name="txtDomainInfo" Style="{StaticResource OutputBox}" Height="150"
+                                             Text="Click Refresh to load domain information."/>
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button x:Name="btnDomainRefresh" Content="Refresh" Height="34" Margin="0,0,8,0"/>
+                                        <Button x:Name="btnWhoami" Content="Current User &amp; Groups" Height="34" Margin="0,0,8,0" Background="#414957"/>
+                                        <Button x:Name="btnGpUpdate" Content="GPUpdate /force" Height="34" Margin="0,0,8,0" Background="#414957"/>
+                                        <Button x:Name="btnGpResult" Content="GPResult Summary" Height="34" Margin="0,0,8,0" Background="#414957"/>
+                                        <Button x:Name="btnSecureChannel" Content="Test Secure Channel" Height="34" Margin="0,0,8,0" Background="#414957"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Directory User Lookup (domain-joined PCs)" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <DockPanel>
+                                        <Button x:Name="btnAdLookup" Content="Lookup" Width="115" Height="36" DockPanel.Dock="Right"/>
+                                        <TextBox x:Name="txtAdUser" Style="{StaticResource InputBox}" Margin="0,0,10,0"/>
+                                    </DockPanel>
+                                    <TextBlock Text="Enter a sAMAccountName. Read-only: shows enabled / locked state, password age and group count."
+                                               Style="{StaticResource Muted}" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Local Accounts" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <WrapPanel Margin="0,0,0,10">
+                                        <Button x:Name="btnUsersRefresh" Content="Refresh Users" Height="34" Margin="0,0,8,0"/>
+                                        <Button x:Name="btnToggleUser" Content="Enable / Disable Selected" Height="34" Margin="0,0,8,0" Background="#B7791F"/>
+                                        <Button x:Name="btnResetPassword" Content="Reset Password" Height="34" Margin="0,0,8,0" Background="#B7791F"/>
+                                    </WrapPanel>
+                                    <DataGrid x:Name="dgUsers" Height="200">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="User" Binding="{Binding Name}" Width="*"/>
+                                            <DataGridTextColumn Header="Enabled" Binding="{Binding Enabled}" Width="80"/>
+                                            <DataGridTextColumn Header="Last Logon" Binding="{Binding LastLogon}" Width="*"/>
+                                            <DataGridTextColumn Header="Password Set" Binding="{Binding PasswordSet}" Width="*"/>
+                                            <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="2*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock Text="Account Output" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                                        <Button x:Name="btnClearAd" Content="Clear" Width="75" Height="30"
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                    </DockPanel>
+                                    <TextBox x:Name="txtAdOutput" Style="{StaticResource OutputBox}" MinHeight="170" MaxHeight="300"
+                                             Text="Results will appear here..."/>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- ================================== -->
+                <!-- REPORTS AND LOGS -->
+                <!-- ================================== -->
+
+                <ScrollViewer x:Name="pageTweaks" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid>
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                        <TextBlock Text="Windows Tweaks" FontSize="22" FontWeight="Bold" Margin="0,0,0,4"/>
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,10"
+                                   Text="Quick fixes for common user requests. Each change asks for confirmation first."/>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Keyboard language switch (Alt + Shift)" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                           Text="Maps the right Alt key to the left Alt key so Alt + Shift switches the language from either side of the keyboard and stops accidental layout changes. Takes effect after sign-out / restart."/>
+                                <WrapPanel>
+                                    <Button x:Name="btnKbApply" Content="Apply Fix" Height="32" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnKbRevert" Content="Revert to Default" Height="32" Background="#414957"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Windows edition: switch to Pro" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                           Text="Upgrades Windows 10/11 Home to Pro using Microsoft's generic Pro edition key. This changes the edition only: it does NOT activate Windows. Activation needs your own valid license. A restart is required."/>
+                                <WrapPanel>
+                                    <Button x:Name="btnEditionInfo" Content="Show Current Edition" Height="32" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnEditionPro" Content="Switch to Pro" Height="32"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Office: fix update-channel policy blocking install" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                           Text="Removes the Office 16.0 update-channel policy keys (machine and current user) that make Office disappear and Microsoft 365 install in its place or fail to install. Restart Windows, then run Office setup again."/>
+                                <WrapPanel>
+                                    <Button x:Name="btnOfficeChannel" Content="Fix Office Update Channel" Height="32"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Outlook: set OST / PST size limit" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                           Text="Type the maximum size you want in GB (default Outlook limit is 50 GB). The warning size is set 5 GB below it. Works for Outlook 2016 / 2019 / 2021 / Microsoft 365, for the current user. Close Outlook first."/>
+                                <WrapPanel>
+                                    <TextBlock Text="Size (GB):" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBox x:Name="txtOstGb" Text="75" Width="70" Height="32" Style="{StaticResource InputBox}" Margin="0,0,10,0"/>
+                                    <Button x:Name="btnOstApply" Content="Apply Size Limit" Height="32" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnOstRevert" Content="Revert to Default" Height="32" Background="#414957"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="System tools and fixes" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                           Text="Windows activation status (read only), WMI repair, time server fix and power plans."/>
+                                <WrapPanel>
+                                    <Button x:Name="btnActStatus" Content="Check Activation Status" Height="32" Margin="0,0,8,8"/>
+                                    <Button x:Name="btnWmiRepair" Content="Check / Repair WMI" Height="32" Margin="0,0,8,8" Background="#414957"/>
+                                    <Button x:Name="btnNtpFix" Content="Time Server: pool.ntp.org" Height="32" Margin="0,0,8,8" Background="#414957"/>
+                                    <Button x:Name="btnUltPerfOn" Content="Ultimate Performance: On" Height="32" Margin="0,0,8,8" Background="#414957"/>
+                                    <Button x:Name="btnUltPerfOff" Content="Reset Power Plans" Height="32" Margin="0,0,8,8" Background="#414957"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Open Windows panels" Style="{StaticResource CardTitle}"/>
+                                <WrapPanel x:Name="wpPanels" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="My Commands" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                           Text="Every command you save in Custom Commands appears here automatically as a button. Click a button to run it (you confirm first)."/>
+                                <WrapPanel x:Name="wpTweakCommands"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Button x:Name="btnClearTweaks" Content="Clear Output" Height="30" Width="110" HorizontalAlignment="Left" Background="#414957"/>
+                    </StackPanel>
+
+                    <Border Grid.Row="1" Height="300" Style="{StaticResource Card}" Margin="0" Padding="0">
+                        <TextBox x:Name="txtTweaksOutput" Style="{StaticResource OutputBox}"/>
+                    </Border>
+
+                </Grid>
+                </ScrollViewer>
+
+                <ScrollViewer x:Name="pageCommands" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid>
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                        <TextBlock Text="Custom Commands" FontSize="22" FontWeight="Bold" Margin="0,0,0,4"/>
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,10" TextWrapping="Wrap"
+                                   Text="Save your own PowerShell commands and run them with one click. Everything you add stays saved: it is kept in Config\CustomCommands.json and is loaded every time the program opens. Use Edit Selected to change a command (you can also rename it), then Save Command."/>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Command name" Style="{StaticResource CardTitle}"/>
+                                <TextBox x:Name="txtCmdName" Style="{StaticResource InputBox}" Margin="0,0,0,8"/>
+                                <TextBlock Text="PowerShell code" Style="{StaticResource CardTitle}"/>
+                                <TextBox x:Name="txtCmdCode" Style="{StaticResource InputBox}" Height="90"
+                                         AcceptsReturn="True" TextWrapping="NoWrap" FontFamily="Consolas"
+                                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
+                                <WrapPanel>
+                                    <Button x:Name="btnCmdSave" Content="Save Command" Height="32" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnCmdRunNow" Content="Run Without Saving" Height="32" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnCmdNew" Content="New / Clear Fields" Height="32" Background="#414957"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Saved commands" Style="{StaticResource CardTitle}"/>
+                                <WrapPanel Margin="0,0,0,8">
+                                    <Button x:Name="btnCmdRun" Content="Run Selected" Height="32" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnCmdEdit" Content="Edit Selected" Height="32" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnCmdDelete" Content="Delete Selected" Height="32" Margin="0,0,8,0" Background="#B83232"/>
+                                    <Button x:Name="btnCmdExport" Content="Export Backup" Height="32" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnCmdImport" Content="Import" Height="32" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnCmdFolder" Content="Open Folder" Height="32" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnClearCmd" Content="Clear Output" Height="32" Background="#414957"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="dgCommands" Height="150">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
+                                        <DataGridTextColumn Header="Command" Binding="{Binding Preview}" Width="3*"/>
+                                        <DataGridTextColumn Header="Saved" Binding="{Binding Saved}" Width="130"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <Border Grid.Row="1" Height="300" Style="{StaticResource Card}" Margin="0" Padding="0">
+                        <TextBox x:Name="txtCmdOutput" Style="{StaticResource OutputBox}"/>
+                    </Border>
+
+                </Grid>
+                </ScrollViewer>
+
+                <ScrollViewer x:Name="pageOptimizer" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid MinHeight="700" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="170"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="Windows Optimizer" FontSize="22" FontWeight="Bold" Margin="0,0,0,4"/>
+                        <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Text="Tick the items you want, then press Apply Selected. Every item can be undone with Undo Selected. A restore point is created first when it is enabled in Settings. Items in the Advanced group change deeper parts of Windows - read the description first."/>
+                        <WrapPanel Margin="0,0,0,6">
+                            <RadioButton x:Name="rbOptEssential" Content="Essential" GroupName="OptKind" IsChecked="True" VerticalAlignment="Center" Margin="0,0,16,6"/>
+                            <RadioButton x:Name="rbOptPrefs" Content="Preferences" GroupName="OptKind" VerticalAlignment="Center" Margin="0,0,16,6"/>
+                            <RadioButton x:Name="rbOptAdvanced" Content="Advanced (caution)" GroupName="OptKind" VerticalAlignment="Center" Margin="0,0,16,6"/>
+                            <RadioButton x:Name="rbOptFeatures" Content="Windows Features" GroupName="OptKind" VerticalAlignment="Center" Margin="0,0,16,6"/>
+                            <RadioButton x:Name="rbOptDebloat" Content="Remove Built-in Apps" GroupName="OptKind" VerticalAlignment="Center" Margin="0,0,16,6"/>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <Button x:Name="btnOptApply" Content="Apply Selected" Height="32" Margin="0,0,8,6"/>
+                            <Button x:Name="btnOptUndo" Content="Undo Selected" Height="32" Margin="0,0,8,6" Background="#B7791F"/>
+                            <Button x:Name="btnOptStatus" Content="Check Status" Height="32" Margin="0,0,8,6" Background="#414957"/>
+                            <Button x:Name="btnOptStandard" Content="Select: Standard" Height="32" Margin="0,0,8,6" Background="#414957"/>
+                            <Button x:Name="btnOptMinimal" Content="Select: Minimal" Height="32" Margin="0,0,8,6" Background="#414957"/>
+                            <Button x:Name="btnOptAdvancedPreset" Content="Select: Advanced" Height="32" Margin="0,0,8,6" Background="#414957"/>
+                            <Button x:Name="btnOptClear" Content="Clear Selection" Height="32" Margin="0,0,8,6" Background="#414957"/>
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,10" Padding="0">
+                        <DataGrid x:Name="dgOptimizer" SelectionMode="Single">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Width="46">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Item" Width="2*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="2,2"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="110"/>
+                                <DataGridTemplateColumn Header="Description" Width="4*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="2,2"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+
+                    <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0" Padding="0">
+                        <TextBox x:Name="txtOptOutput" Style="{StaticResource OutputBox}"/>
+                    </Border>
+
+                </Grid>
+                </ScrollViewer>
+
+                <ScrollViewer x:Name="pagePrograms" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid MinHeight="700" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="150"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="Install Programs" FontSize="22" FontWeight="Bold" Margin="0,0,0,4"/>
+                        <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Text="Install or remove common programs silently with Windows Package Manager (winget). Needs internet and winget. Type in the search box to filter by name or category, tick the programs, then press Install Selected."/>
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,8,0" DockPanel.Dock="Left"/>
+                            <TextBox x:Name="txtAppSearch" Style="{StaticResource InputBox}"/>
+                        </DockPanel>
+                        <WrapPanel>
+                            <Button x:Name="btnAppInstall" Content="Install Selected" Height="32" Margin="0,0,8,6" Background="#1F8A4C"/>
+                            <Button x:Name="btnAppUninstall" Content="Uninstall Selected" Height="32" Margin="0,0,8,6" Background="#B83232"/>
+                            <Button x:Name="btnAppUpgrade" Content="Update All Programs" Height="32" Margin="0,0,8,6"/>
+                            <Button x:Name="btnAppClear" Content="Clear Selection" Height="32" Margin="0,0,8,6" Background="#414957"/>
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,10" Padding="0">
+                        <DataGrid x:Name="dgApps" SelectionMode="Single" MinHeight="260">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Width="46">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Width="54">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Image Source="{Binding Icon}" Width="32" Height="32" Margin="4,3" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Program" Binding="{Binding Name}" Width="2*"/>
+                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="*"/>
+                                <DataGridTemplateColumn Header="Description" Width="4*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="2,2"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+
+                    <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0" Padding="0">
+                        <TextBox x:Name="txtAppOutput" Style="{StaticResource OutputBox}"/>
+                    </Border>
+
+                </Grid>
+                </ScrollViewer>
+
+                <ScrollViewer x:Name="pageReports" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid MinHeight="560" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                        <TextBlock Text="Reports &amp; Logs" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
+                        <WrapPanel>
+                            <RadioButton x:Name="rbReports" Content="Reports" GroupName="ReportKind" IsChecked="True"
+                                         VerticalAlignment="Center" Margin="0,0,16,8"/>
+                            <RadioButton x:Name="rbLogs" Content="Logs" GroupName="ReportKind"
+                                         VerticalAlignment="Center" Margin="0,0,24,8"/>
+                            <Button x:Name="btnReportsRefresh" Content="Refresh" Height="32" Margin="0,0,8,8"/>
+                            <Button x:Name="btnReportGenerate" Content="New Device Report" Height="32" Margin="0,0,8,8" Padding="14,0" Background="#1F8A4C"/>
+                            <Button x:Name="btnReportOpen" Content="Open Externally" Height="32" Margin="0,0,8,8" Background="#414957"/>
+                            <Button x:Name="btnReportDelete" Content="Delete Selected" Height="32" Margin="0,0,8,8" Background="#B83232"/>
+                            <Button x:Name="btnPurgeOld" Content="Delete Old Files" Height="32" Margin="0,0,8,8" Background="#B7791F"/>
+                            <Button x:Name="btnReportsFolder" Content="Open Folder" Height="32" Margin="0,0,8,8" Background="#414957"/>
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="1.4*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0" Padding="0">
+                            <DataGrid x:Name="dgReports">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="File" Binding="{Binding Name}" Width="2*"/>
+                                    <DataGridTextColumn Header="Modified" Binding="{Binding Modified}" Width="*"/>
+                                    <DataGridTextColumn Header="Size" Binding="{Binding Size}" Width="80"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+
+                        <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0" Padding="0">
+                            <TextBox x:Name="txtReportPreview" Style="{StaticResource OutputBox}"
+                                     Text="Select a file to preview it here."/>
+                        </Border>
+                    </Grid>
+
+                </Grid>
+                </ScrollViewer>
+
+                <!-- ================================== -->
+                <!-- SETTINGS -->
+                <!-- ================================== -->
+
+                <Grid x:Name="pageSettings" Visibility="Collapsed">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+
+                            <TextBlock Text="Settings" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
+                            <TextBlock Text="Application preferences and storage settings."
+                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Behavior" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <CheckBox x:Name="chkConfirm" Content="Ask for confirmation before making changes" Margin="0,0,0,8"/>
+                                    <CheckBox x:Name="chkRestorePoint" Content="Create a restore point before risky actions (Winsock / TCP-IP / Windows Update resets, printer RPC fix)" Margin="0,0,0,8"/>
+                                    <CheckBox x:Name="chkAutoScan" Content="Scan the dashboard summary automatically at startup"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Defaults" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Default ping host" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="txtSetPing" Style="{StaticResource InputBox}" Width="260" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Default DNS lookup host" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="txtSetDns" Style="{StaticResource InputBox}" Width="260" HorizontalAlignment="Left"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Retention" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Delete log files older than (days, 1-3650)" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="txtSetLogDays" Style="{StaticResource InputBox}" Width="120" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Delete report files older than (days, 1-3650)" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="txtSetReportDays" Style="{StaticResource InputBox}" Width="120" HorizontalAlignment="Left"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Language" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Menus, titles and buttons. Messages and reports stay in English." Style="{StaticResource Muted}" Margin="0,0,0,8"/>
+                                    <WrapPanel>
+                                        <RadioButton x:Name="rbLangEn" Content="English" GroupName="UiLang" Margin="0,0,20,0"/>
+                                        <RadioButton x:Name="rbLangAr" Content="العربية" GroupName="UiLang"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Updates" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Update folder (a shared folder with version.txt and the new exe)" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="txtSetUpdate" Style="{StaticResource InputBox}" HorizontalAlignment="Stretch" Margin="0,0,0,10"/>
+                                    <CheckBox x:Name="chkAutoUpdate" Content="Check for updates when the program starts" Margin="0,0,0,10"/>
+                                    <Button x:Name="btnUpdateCheck" Content="Check for Updates" Width="160" Height="34" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                                    <TextBox x:Name="txtUpdateOutput" Style="{StaticResource OutputBox}" Height="90"/>
+                                </StackPanel>
+                            </Border>
+
+                            <WrapPanel Margin="0,0,0,15">
+                                <Button x:Name="btnSaveSettings" Content="Save Settings" Width="140" Height="38" FontWeight="Bold" Margin="0,0,8,0"/>
+                                <Button x:Name="btnResetSettings" Content="Restore Defaults" Width="140" Height="38" Background="#414957"/>
+                            </WrapPanel>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Storage" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <TextBlock x:Name="txtStorageInfo" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
+                                    <Button x:Name="btnOpenData" Content="Open Data Folder" Width="160" Height="34" HorizontalAlignment="Left" Background="#414957"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="About" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <TextBlock x:Name="txtAbout" Style="{StaticResource Muted}"/>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+            </Grid>
+
+            <!-- STATUS BAR -->
+
+            <Grid Grid.Row="3" Margin="0,10,0,0">
+                <TextBlock x:Name="txtStatus" Text="Ready" Foreground="#929BAA" VerticalAlignment="Center"/>
+                <ProgressBar x:Name="progressMain" IsIndeterminate="True" Width="170" Height="6"
+                             HorizontalAlignment="Right" VerticalAlignment="Center"
+                             Foreground="#1877C9" Background="#2A3040" BorderThickness="0"
+                             Visibility="Collapsed"/>
+            </Grid>
+
+        </Grid>
+
+    </Grid>
+
+</Window>

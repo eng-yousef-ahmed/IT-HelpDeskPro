@@ -1,0 +1,1282 @@
+[
+{
+"e": "HELP DESK",
+"a": "مكتب المساعدة"
+},
+{
+"e": "Quick Fixes",
+"a": "حلول سريعة"
+},
+{
+"e": "Service Log",
+"a": "سجل الخدمة"
+},
+{
+"e": "Remote Computers",
+"a": "الأجهزة البعيدة"
+},
+{
+"e": "OVERVIEW",
+"a": "نظرة عامة"
+},
+{
+"e": "Dashboard",
+"a": "لوحة التحكم"
+},
+{
+"e": "System Diagnostics",
+"a": "تشخيص النظام"
+},
+{
+"e": "TROUBLESHOOT",
+"a": "استكشاف الأعطال"
+},
+{
+"e": "Network Tools",
+"a": "أدوات الشبكة"
+},
+{
+"e": "Network Scanner",
+"a": "ماسح الشبكة"
+},
+{
+"e": "Printer Management",
+"a": "إدارة الطابعات"
+},
+{
+"e": "Hardware & Drivers",
+"a": "الأجهزة والتعريفات"
+},
+{
+"e": "Accounts & Active Directory",
+"a": "الحسابات و Active Directory"
+},
+{
+"e": "MAINTAIN & PROTECT",
+"a": "الصيانة والحماية"
+},
+{
+"e": "Windows Maintenance",
+"a": "صيانة Windows"
+},
+{
+"e": "Security & Firewall",
+"a": "الأمان والجدار الناري"
+},
+{
+"e": "CUSTOMIZE & INSTALL",
+"a": "التخصيص والتثبيت"
+},
+{
+"e": "Windows Tweaks",
+"a": "تعديلات Windows"
+},
+{
+"e": "Windows Optimizer",
+"a": "محسّن Windows"
+},
+{
+"e": "Install Programs",
+"a": "تثبيت البرامج"
+},
+{
+"e": "Custom Commands",
+"a": "الأوامر المخصصة"
+},
+{
+"e": "SYSTEM",
+"a": "النظام"
+},
+{
+"e": "Reports & Logs",
+"a": "التقارير والسجلات"
+},
+{
+"e": "Settings",
+"a": "الإعدادات"
+},
+{
+"e": "IT Support & Maintenance Center",
+"a": "مركز الدعم الفني والصيانة"
+},
+{
+"e": "Restart as Administrator",
+"a": "إعادة التشغيل كمسؤول"
+},
+{
+"e": "Limited mode: maintenance, firewall, printer-spooler and account actions need Administrator rights. Read-only tools still work.",
+"a": "وضع محدود: أوامر الصيانة والجدار الناري والطابعات والحسابات تحتاج صلاحيات المسؤول. أدوات القراءة فقط تعمل."
+},
+{
+"e": "Welcome to IT Help Desk Pro",
+"a": "مرحبًا بك في IT Help Desk Pro"
+},
+{
+"e": "Your centralized IT support and maintenance workspace.",
+"a": "مساحة عملك المركزية للدعم الفني والصيانة."
+},
+{
+"e": "COMPUTER",
+"a": "الجهاز"
+},
+{
+"e": "Not scanned",
+"a": "لم يتم الفحص"
+},
+{
+"e": "WINDOWS",
+"a": "ويندوز"
+},
+{
+"e": "INSTALLED RAM",
+"a": "الذاكرة (RAM)"
+},
+{
+"e": "SERIAL NUMBER",
+"a": "الرقم التسلسلي"
+},
+{
+"e": "PROCESSOR",
+"a": "المعالج"
+},
+{
+"e": "UPTIME",
+"a": "مدة التشغيل"
+},
+{
+"e": "SYSTEM DRIVE",
+"a": "قرص النظام"
+},
+{
+"e": "IPv4 ADDRESS",
+"a": "عنوان IPv4"
+},
+{
+"e": "PRIVILEGES",
+"a": "الصلاحيات"
+},
+{
+"e": "System Overview",
+"a": "ملخص النظام"
+},
+{
+"e": "Run a diagnostic scan to collect system, hardware, disk, network and health-finding information. The scan runs in the background.",
+"a": "شغّل فحص التشخيص لجمع معلومات النظام والعتاد والأقراص والشبكة ونتائج الفحص الصحي. الفحص يعمل في الخلفية."
+},
+{
+"e": "Run System Diagnostics",
+"a": "تشغيل تشخيص النظام"
+},
+{
+"e": "Refresh Summary",
+"a": "تحديث الملخص"
+},
+{
+"e": "Reports Folder",
+"a": "مجلد التقارير"
+},
+{
+"e": "Copy",
+"a": "نسخ"
+},
+{
+"e": "Run Diagnostics",
+"a": "تشغيل التشخيص"
+},
+{
+"e": "Diagnostics results will appear here...",
+"a": "ستظهر نتائج التشخيص هنا..."
+},
+{
+"e": "Pick the problem the user reports and press Run Fix. Each fix runs the usual troubleshooting steps for you and shows what it found.",
+"a": "اختر المشكلة التي يشتكي منها المستخدم واضغط تشغيل الحل. كل حل ينفذ خطوات الفحص المعتادة ويعرض ما وجده."
+},
+{
+"e": "Problem",
+"a": "المشكلة"
+},
+{
+"e": "What the fix does",
+"a": "ماذا يفعل الحل"
+},
+{
+"e": "Run Fix",
+"a": "تشغيل الحل"
+},
+{
+"e": "Add Result to Service Log",
+"a": "إضافة النتيجة إلى سجل الخدمة"
+},
+{
+"e": "Clear Output",
+"a": "مسح النتائج"
+},
+{
+"e": "Fix results will appear here...",
+"a": "ستظهر نتائج الحل هنا..."
+},
+{
+"e": "Client / user",
+"a": "العميل / المستخدم"
+},
+{
+"e": "Device",
+"a": "الجهاز"
+},
+{
+"e": "Technician",
+"a": "الفني"
+},
+{
+"e": "Issue (what the user reported)",
+"a": "المشكلة (كما أبلغ المستخدم)"
+},
+{
+"e": "Action taken",
+"a": "الإجراء المتخذ"
+},
+{
+"e": "Status:",
+"a": "الحالة:"
+},
+{
+"e": "Done",
+"a": "تم"
+},
+{
+"e": "Pending",
+"a": "معلّق"
+},
+{
+"e": "Escalated",
+"a": "تم التصعيد"
+},
+{
+"e": "Add Entry",
+"a": "إضافة سجل"
+},
+{
+"e": "Update Selected",
+"a": "تحديث المحدد"
+},
+{
+"e": "Clear Form",
+"a": "مسح النموذج"
+},
+{
+"e": "Device Health Report",
+"a": "تقرير صحة الجهاز"
+},
+{
+"e": "Search:",
+"a": "بحث:"
+},
+{
+"e": "Date",
+"a": "التاريخ"
+},
+{
+"e": "Client",
+"a": "العميل"
+},
+{
+"e": "Issue",
+"a": "المشكلة"
+},
+{
+"e": "Action",
+"a": "الإجراء"
+},
+{
+"e": "Status",
+"a": "الحالة"
+},
+{
+"e": "Tech",
+"a": "الفني"
+},
+{
+"e": "Load Selected to Form",
+"a": "تحميل المحدد في النموذج"
+},
+{
+"e": "Delete Selected",
+"a": "حذف المحدد"
+},
+{
+"e": "Export to CSV",
+"a": "تصدير CSV"
+},
+{
+"e": "Report and export results will appear here...",
+"a": "ستظهر نتائج التقرير والتصدير هنا..."
+},
+{
+"e": "Scan the local network",
+"a": "فحص الشبكة المحلية"
+},
+{
+"e": "Network range (the first three numbers of the IP address; the range is filled in automatically).",
+"a": "نطاق الشبكة (أول ثلاثة أرقام من عنوان IP؛ يُملأ تلقائيًا)."
+},
+{
+"e": "Scan Network",
+"a": "فحص الشبكة"
+},
+{
+"e": "Port check",
+"a": "فحص المنافذ"
+},
+{
+"e": "Host name or IP, and the ports to test separated by commas (80 web, 445 file sharing, 3389 remote desktop, 9100 network printer).",
+"a": "اسم الجهاز أو IP، والمنافذ المراد اختبارها مفصولة بفواصل (80 ويب، 445 مشاركة ملفات، 3389 سطح المكتب البعيد، 9100 طابعة شبكة)."
+},
+{
+"e": "Host:",
+"a": "الجهاز:"
+},
+{
+"e": "Ports:",
+"a": "المنافذ:"
+},
+{
+"e": "Check Ports",
+"a": "فحص المنافذ"
+},
+{
+"e": "Internet speed",
+"a": "سرعة الإنترنت"
+},
+{
+"e": "Measures the latency and the download speed (downloads a 25 MB test file).",
+"a": "يقيس زمن الاستجابة وسرعة التحميل (يحمّل ملف اختبار 25 ميجا)."
+},
+{
+"e": "Run Speed Test",
+"a": "اختبار السرعة"
+},
+{
+"e": "Results",
+"a": "النتائج"
+},
+{
+"e": "Clear",
+"a": "مسح"
+},
+{
+"e": "Scan results will appear here...",
+"a": "ستظهر نتائج الفحص هنا..."
+},
+{
+"e": "Drivers",
+"a": "التعريفات"
+},
+{
+"e": "Find Problem Devices",
+"a": "البحث عن أجهزة بها مشاكل"
+},
+{
+"e": "Back Up All Drivers",
+"a": "نسخ احتياطي لكل التعريفات"
+},
+{
+"e": "Open Backups Folder",
+"a": "فتح مجلد النسخ الاحتياطية"
+},
+{
+"e": "Reports",
+"a": "التقارير"
+},
+{
+"e": "Battery Report",
+"a": "تقرير البطارية"
+},
+{
+"e": "Installed Programs (CSV)",
+"a": "البرامج المثبتة (CSV)"
+},
+{
+"e": "Recent System Errors",
+"a": "أحدث أخطاء النظام"
+},
+{
+"e": "Results will appear here...",
+"a": "ستظهر النتائج هنا..."
+},
+{
+"e": "Test Connection",
+"a": "اختبار الاتصال"
+},
+{
+"e": "System Info",
+"a": "معلومات النظام"
+},
+{
+"e": "Signed-in Users",
+"a": "المستخدمون المتصلون"
+},
+{
+"e": "Update Group Policy",
+"a": "تحديث سياسات المجموعة"
+},
+{
+"e": "Open",
+"a": "فتح"
+},
+{
+"e": "Remote Desktop",
+"a": "سطح المكتب البعيد"
+},
+{
+"e": "Remote Assistance",
+"a": "المساعدة عن بعد"
+},
+{
+"e": "Open C$ Share",
+"a": "فتح المشاركة C$"
+},
+{
+"e": "Power",
+"a": "الطاقة"
+},
+{
+"e": "Restart and shutdown start a 30 second countdown, so the user sees a warning. You can cancel it.",
+"a": "إعادة التشغيل والإيقاف يبدآن عدًّا تنازليًا 30 ثانية ليرى المستخدم تحذيرًا. يمكنك إلغاؤه."
+},
+{
+"e": "Restart",
+"a": "إعادة التشغيل"
+},
+{
+"e": "Shut Down",
+"a": "إيقاف التشغيل"
+},
+{
+"e": "Cancel Shutdown",
+"a": "إلغاء الإيقاف"
+},
+{
+"e": "Run a PowerShell command on the remote PC",
+"a": "تشغيل أمر PowerShell على الجهاز البعيد"
+},
+{
+"e": "Run Command",
+"a": "تشغيل الأمر"
+},
+{
+"e": "Remoting setup",
+"a": "إعداد التحكم عن بعد"
+},
+{
+"e": "Enable Remoting on This PC",
+"a": "تفعيل التحكم عن بعد على هذا الجهاز"
+},
+{
+"e": "Add Computer to TrustedHosts",
+"a": "إضافة الجهاز إلى TrustedHosts"
+},
+{
+"e": "Network adapter information and connectivity troubleshooting.",
+"a": "معلومات كروت الشبكة واستكشاف مشاكل الاتصال."
+},
+{
+"e": "Network Adapters",
+"a": "كروت الشبكة"
+},
+{
+"e": "Refresh Adapters",
+"a": "تحديث الكروت"
+},
+{
+"e": "Click Refresh Adapters to load network information.",
+"a": "اضغط تحديث الكروت لعرض معلومات الشبكة."
+},
+{
+"e": "Connectivity Test",
+"a": "اختبار الاتصال"
+},
+{
+"e": "Run Test",
+"a": "تشغيل الاختبار"
+},
+{
+"e": "Checks step by step: default gateway, DNS resolution, then internet access.",
+"a": "يفحص خطوة بخطوة: البوابة الافتراضية، ثم DNS، ثم الإنترنت."
+},
+{
+"e": "Ping Test",
+"a": "اختبار Ping"
+},
+{
+"e": "Enter a hostname or IP address:",
+"a": "أدخل اسم الجهاز أو عنوان IP:"
+},
+{
+"e": "Run Ping",
+"a": "تشغيل Ping"
+},
+{
+"e": "DNS Lookup",
+"a": "استعلام DNS"
+},
+{
+"e": "Enter a hostname:",
+"a": "أدخل اسم الموقع:"
+},
+{
+"e": "Lookup DNS",
+"a": "استعلام"
+},
+{
+"e": "DNS Settings",
+"a": "إعدادات DNS"
+},
+{
+"e": "Change the DNS servers of all connected physical adapters, or clear the local resolver cache. Requires Administrator.",
+"a": "غيّر خوادم DNS لكل كروت الشبكة المتصلة، أو امسح ذاكرة DNS المؤقتة. يتطلب صلاحيات المسؤول."
+},
+{
+"e": "Use Cloudflare (1.1.1.1)",
+"a": "استخدام Cloudflare (1.1.1.1)"
+},
+{
+"e": "Use Google (8.8.8.8)",
+"a": "استخدام Google (8.8.8.8)"
+},
+{
+"e": "Automatic (DHCP)",
+"a": "تلقائي (DHCP)"
+},
+{
+"e": "Flush DNS Cache",
+"a": "مسح ذاكرة DNS"
+},
+{
+"e": "DNS Providers",
+"a": "مزودو DNS"
+},
+{
+"e": "Select a provider and press Apply. Applies to all connected physical adapters. Requires Administrator.",
+"a": "اختر المزود واضغط تطبيق. يُطبَّق على كل كروت الشبكة المتصلة. يتطلب صلاحيات المسؤول."
+},
+{
+"e": "Provider",
+"a": "المزود"
+},
+{
+"e": "Primary",
+"a": "الأساسي"
+},
+{
+"e": "Secondary",
+"a": "الثانوي"
+},
+{
+"e": "Apply Selected Provider",
+"a": "تطبيق المزود المحدد"
+},
+{
+"e": "Quick Network Commands",
+"a": "أوامر شبكة سريعة"
+},
+{
+"e": "Each command runs on its own and its result appears in the results box below.",
+"a": "كل أمر يعمل بمفرده وتظهر نتيجته في المربع بالأسفل."
+},
+{
+"e": "Network Operation Results",
+"a": "نتائج عمليات الشبكة"
+},
+{
+"e": "Network tool results will appear here...",
+"a": "ستظهر نتائج أدوات الشبكة هنا..."
+},
+{
+"e": "Cleanup",
+"a": "التنظيف"
+},
+{
+"e": "Preview only (do not delete anything)",
+"a": "معاينة فقط (بدون حذف أي شيء)"
+},
+{
+"e": "Clean Temp Files",
+"a": "حذف الملفات المؤقتة"
+},
+{
+"e": "Empty Recycle Bin",
+"a": "إفراغ سلة المحذوفات"
+},
+{
+"e": "Clear Browser Cache",
+"a": "مسح ذاكرة المتصفحات"
+},
+{
+"e": "Clear Windows Update Cache",
+"a": "مسح ذاكرة Windows Update"
+},
+{
+"e": "Repair",
+"a": "الإصلاح"
+},
+{
+"e": "Full Repair (DISM + SFC)",
+"a": "إصلاح شامل (DISM + SFC)"
+},
+{
+"e": "DISM RestoreHealth",
+"a": "DISM RestoreHealth"
+},
+{
+"e": "SFC Scan",
+"a": "فحص SFC"
+},
+{
+"e": "Reset Winsock",
+"a": "إعادة ضبط Winsock"
+},
+{
+"e": "Reset TCP/IP",
+"a": "إعادة ضبط TCP/IP"
+},
+{
+"e": "Reset Windows Update",
+"a": "إعادة ضبط Windows Update"
+},
+{
+"e": "Information",
+"a": "معلومات"
+},
+{
+"e": "Disk Space Report",
+"a": "تقرير مساحة الأقراص"
+},
+{
+"e": "Startup Programs",
+"a": "برامج بدء التشغيل"
+},
+{
+"e": "Create Restore Point",
+"a": "إنشاء نقطة استعادة"
+},
+{
+"e": "Maintenance Output",
+"a": "نتائج الصيانة"
+},
+{
+"e": "Maintenance results will appear here...",
+"a": "ستظهر نتائج الصيانة هنا..."
+},
+{
+"e": "Firewall status, Defender, security health check and per-application internet blocking.",
+"a": "حالة الجدار الناري و Defender وفحص الأمان وحظر الإنترنت لكل برنامج."
+},
+{
+"e": "Security Overview",
+"a": "ملخص الأمان"
+},
+{
+"e": "Run Security Check",
+"a": "تشغيل فحص الأمان"
+},
+{
+"e": "Enable Firewall (all profiles)",
+"a": "تفعيل الجدار الناري (كل الملفات)"
+},
+{
+"e": "Update Defender Signatures",
+"a": "تحديث تعريفات Defender"
+},
+{
+"e": "Defender Quick Scan",
+"a": "فحص Defender السريع"
+},
+{
+"e": "Check Hosts File",
+"a": "فحص ملف Hosts"
+},
+{
+"e": "Block Applications from the Internet",
+"a": "حظر البرامج من الإنترنت"
+},
+{
+"e": "Creates inbound + outbound block rules for every .exe found under the selected folder. System folders are protected and refused.",
+"a": "ينشئ قواعد حظر للدخول والخروج لكل ملف .exe داخل المجلد المحدد. مجلدات النظام محمية ومرفوضة."
+},
+{
+"e": "Browse...",
+"a": "استعراض..."
+},
+{
+"e": "Scan Folder Status",
+"a": "حالة المجلد"
+},
+{
+"e": "Block All EXE",
+"a": "حظر كل ملفات EXE"
+},
+{
+"e": "Unblock All EXE",
+"a": "إلغاء حظر كل ملفات EXE"
+},
+{
+"e": "List All Block Rules",
+"a": "عرض كل قواعد الحظر"
+},
+{
+"e": "Security Output",
+"a": "نتائج الأمان"
+},
+{
+"e": "Security results will appear here...",
+"a": "ستظهر نتائج الأمان هنا..."
+},
+{
+"e": "Printer discovery, queue and spooler management.",
+"a": "اكتشاف الطابعات وإدارة قائمة الطباعة والـ Spooler."
+},
+{
+"e": "Refresh Printers",
+"a": "تحديث الطابعات"
+},
+{
+"e": "Set as Default",
+"a": "تعيين كافتراضية"
+},
+{
+"e": "Print Test Page",
+"a": "طباعة صفحة اختبار"
+},
+{
+"e": "Restart Spooler",
+"a": "إعادة تشغيل Spooler"
+},
+{
+"e": "Clear Print Queue",
+"a": "مسح قائمة الطباعة"
+},
+{
+"e": "Fix Error 0x0000011b",
+"a": "إصلاح الخطأ 0x0000011b"
+},
+{
+"e": "Printer",
+"a": "الطابعة"
+},
+{
+"e": "Driver",
+"a": "التعريف"
+},
+{
+"e": "Port",
+"a": "المنفذ"
+},
+{
+"e": "Default",
+"a": "افتراضية"
+},
+{
+"e": "Jobs",
+"a": "المهام"
+},
+{
+"e": "Backup & Restore Printers",
+"a": "نسخ واسترجاع الطابعات"
+},
+{
+"e": "Backup Selected Printers",
+"a": "نسخ احتياطي للطابعات المحددة"
+},
+{
+"e": "Full Backup (PrintBrm)",
+"a": "نسخ احتياطي كامل (PrintBrm)"
+},
+{
+"e": "Restore Selected Backup",
+"a": "استرجاع النسخة المحددة"
+},
+{
+"e": "Restore From File...",
+"a": "استرجاع من ملف..."
+},
+{
+"e": "Delete Backup",
+"a": "حذف النسخة"
+},
+{
+"e": "Backup",
+"a": "النسخة"
+},
+{
+"e": "Type",
+"a": "النوع"
+},
+{
+"e": "Details",
+"a": "التفاصيل"
+},
+{
+"e": "Add a New Printer",
+"a": "إضافة طابعة جديدة"
+},
+{
+"e": "Printer name (optional)",
+"a": "اسم الطابعة (اختياري)"
+},
+{
+"e": "IP address or host name",
+"a": "عنوان IP أو اسم الجهاز"
+},
+{
+"e": "Installed drivers (select one)",
+"a": "التعريفات المثبتة (اختر واحدًا)"
+},
+{
+"e": "Source",
+"a": "المصدر"
+},
+{
+"e": "Refresh Drivers",
+"a": "تحديث التعريفات"
+},
+{
+"e": "Install Driver From .inf...",
+"a": "تثبيت تعريف من ملف .inf..."
+},
+{
+"e": "Add Printer",
+"a": "إضافة الطابعة"
+},
+{
+"e": "Windows Add Printer Wizard",
+"a": "معالج إضافة طابعة في Windows"
+},
+{
+"e": "Printer Output",
+"a": "نتائج الطابعات"
+},
+{
+"e": "Printer results will appear here...",
+"a": "ستظهر نتائج الطابعات هنا..."
+},
+{
+"e": "Domain / workgroup status, Group Policy tools, directory user lookup and local account management.",
+"a": "حالة الدومين / مجموعة العمل وأدوات سياسات المجموعة والبحث عن المستخدمين وإدارة الحسابات المحلية."
+},
+{
+"e": "Domain / Workgroup",
+"a": "الدومين / مجموعة العمل"
+},
+{
+"e": "Click Refresh to load domain information.",
+"a": "اضغط تحديث لعرض معلومات الدومين."
+},
+{
+"e": "Refresh",
+"a": "تحديث"
+},
+{
+"e": "Current User & Groups",
+"a": "المستخدم الحالي ومجموعاته"
+},
+{
+"e": "GPUpdate /force",
+"a": "GPUpdate /force"
+},
+{
+"e": "GPResult Summary",
+"a": "ملخص GPResult"
+},
+{
+"e": "Test Secure Channel",
+"a": "اختبار القناة الآمنة"
+},
+{
+"e": "Directory User Lookup (domain-joined PCs)",
+"a": "البحث عن مستخدم في الدليل (أجهزة الدومين)"
+},
+{
+"e": "Lookup",
+"a": "بحث"
+},
+{
+"e": "Enter a sAMAccountName. Read-only: shows enabled / locked state, password age and group count.",
+"a": "أدخل sAMAccountName. للقراءة فقط: يعرض حالة التفعيل والقفل وعمر كلمة المرور وعدد المجموعات."
+},
+{
+"e": "Local Accounts",
+"a": "الحسابات المحلية"
+},
+{
+"e": "Refresh Users",
+"a": "تحديث المستخدمين"
+},
+{
+"e": "Enable / Disable Selected",
+"a": "تفعيل / تعطيل المحدد"
+},
+{
+"e": "Reset Password",
+"a": "إعادة تعيين كلمة المرور"
+},
+{
+"e": "User",
+"a": "المستخدم"
+},
+{
+"e": "Enabled",
+"a": "مفعّل"
+},
+{
+"e": "Last Logon",
+"a": "آخر دخول"
+},
+{
+"e": "Password Set",
+"a": "تاريخ كلمة المرور"
+},
+{
+"e": "Description",
+"a": "الوصف"
+},
+{
+"e": "Account Output",
+"a": "نتائج الحسابات"
+},
+{
+"e": "Quick fixes for common user requests. Each change asks for confirmation first.",
+"a": "حلول سريعة لطلبات المستخدمين الشائعة. كل تغيير يطلب تأكيدًا أولًا."
+},
+{
+"e": "Keyboard language switch (Alt + Shift)",
+"a": "تبديل لغة الكيبورد (Alt + Shift)"
+},
+{
+"e": "Apply Fix",
+"a": "تطبيق الحل"
+},
+{
+"e": "Revert to Default",
+"a": "الرجوع للوضع الافتراضي"
+},
+{
+"e": "Windows edition: switch to Pro",
+"a": "إصدار Windows: التحويل إلى Pro"
+},
+{
+"e": "Show Current Edition",
+"a": "عرض الإصدار الحالي"
+},
+{
+"e": "Switch to Pro",
+"a": "التحويل إلى Pro"
+},
+{
+"e": "Office: fix update-channel policy blocking install",
+"a": "Office: إصلاح سياسة قناة التحديث التي تمنع التثبيت"
+},
+{
+"e": "Fix Office Update Channel",
+"a": "إصلاح قناة تحديث Office"
+},
+{
+"e": "Outlook: set OST / PST size limit",
+"a": "Outlook: تحديد حجم ملف OST / PST"
+},
+{
+"e": "Size (GB):",
+"a": "الحجم (جيجا):"
+},
+{
+"e": "Apply Size Limit",
+"a": "تطبيق الحد"
+},
+{
+"e": "System tools and fixes",
+"a": "أدوات وإصلاحات النظام"
+},
+{
+"e": "Windows activation status (read only), WMI repair, time server fix and power plans.",
+"a": "حالة تنشيط Windows (للقراءة فقط)، وإصلاح WMI، وسيرفر الوقت، وخطط الطاقة."
+},
+{
+"e": "Check Activation Status",
+"a": "فحص حالة التنشيط"
+},
+{
+"e": "Check / Repair WMI",
+"a": "فحص / إصلاح WMI"
+},
+{
+"e": "Time Server: pool.ntp.org",
+"a": "سيرفر الوقت: pool.ntp.org"
+},
+{
+"e": "Ultimate Performance: On",
+"a": "الأداء الأقصى: تشغيل"
+},
+{
+"e": "Reset Power Plans",
+"a": "إعادة ضبط خطط الطاقة"
+},
+{
+"e": "Open Windows panels",
+"a": "فتح لوحات Windows"
+},
+{
+"e": "My Commands",
+"a": "أوامري"
+},
+{
+"e": "Every command you save in Custom Commands appears here automatically as a button. Click a button to run it (you confirm first).",
+"a": "كل أمر تحفظه في الأوامر المخصصة يظهر هنا كزر. اضغط الزر لتشغيله (مع تأكيد قبل التنفيذ)."
+},
+{
+"e": "Command name",
+"a": "اسم الأمر"
+},
+{
+"e": "PowerShell code",
+"a": "كود PowerShell"
+},
+{
+"e": "Save Command",
+"a": "حفظ الأمر"
+},
+{
+"e": "Run Without Saving",
+"a": "تشغيل بدون حفظ"
+},
+{
+"e": "New / Clear Fields",
+"a": "جديد / مسح الحقول"
+},
+{
+"e": "Saved commands",
+"a": "الأوامر المحفوظة"
+},
+{
+"e": "Run Selected",
+"a": "تشغيل المحدد"
+},
+{
+"e": "Edit Selected",
+"a": "تعديل المحدد"
+},
+{
+"e": "Export Backup",
+"a": "تصدير نسخة احتياطية"
+},
+{
+"e": "Import",
+"a": "استيراد"
+},
+{
+"e": "Open Folder",
+"a": "فتح المجلد"
+},
+{
+"e": "Name",
+"a": "الاسم"
+},
+{
+"e": "Command",
+"a": "الأمر"
+},
+{
+"e": "Saved",
+"a": "تاريخ الحفظ"
+},
+{
+"e": "Essential",
+"a": "أساسية"
+},
+{
+"e": "Preferences",
+"a": "التفضيلات"
+},
+{
+"e": "Advanced (caution)",
+"a": "متقدمة (بحذر)"
+},
+{
+"e": "Windows Features",
+"a": "ميزات Windows"
+},
+{
+"e": "Remove Built-in Apps",
+"a": "إزالة البرامج المدمجة"
+},
+{
+"e": "Apply Selected",
+"a": "تطبيق المحدد"
+},
+{
+"e": "Undo Selected",
+"a": "التراجع عن المحدد"
+},
+{
+"e": "Check Status",
+"a": "فحص الحالة"
+},
+{
+"e": "Select: Standard",
+"a": "تحديد: قياسي"
+},
+{
+"e": "Select: Minimal",
+"a": "تحديد: أدنى"
+},
+{
+"e": "Select: Advanced",
+"a": "تحديد: متقدم"
+},
+{
+"e": "Clear Selection",
+"a": "مسح التحديد"
+},
+{
+"e": "Item",
+"a": "العنصر"
+},
+{
+"e": "Install Selected",
+"a": "تثبيت المحدد"
+},
+{
+"e": "Uninstall Selected",
+"a": "إزالة المحدد"
+},
+{
+"e": "Update All Programs",
+"a": "تحديث كل البرامج"
+},
+{
+"e": "Program",
+"a": "البرنامج"
+},
+{
+"e": "Category",
+"a": "الفئة"
+},
+{
+"e": "Logs",
+"a": "السجلات"
+},
+{
+"e": "New Device Report",
+"a": "تقرير جهاز جديد"
+},
+{
+"e": "Open Externally",
+"a": "فتح خارجيًا"
+},
+{
+"e": "Delete Old Files",
+"a": "حذف الملفات القديمة"
+},
+{
+"e": "File",
+"a": "الملف"
+},
+{
+"e": "Modified",
+"a": "آخر تعديل"
+},
+{
+"e": "Size",
+"a": "الحجم"
+},
+{
+"e": "Select a file to preview it here.",
+"a": "اختر ملفًا لمعاينته هنا."
+},
+{
+"e": "Application preferences and storage settings.",
+"a": "تفضيلات البرنامج وإعدادات التخزين."
+},
+{
+"e": "Behavior",
+"a": "السلوك"
+},
+{
+"e": "Ask for confirmation before making changes",
+"a": "اطلب تأكيدًا قبل إجراء التغييرات"
+},
+{
+"e": "Create a restore point before risky actions (Winsock / TCP-IP / Windows Update resets, printer RPC fix)",
+"a": "إنشاء نقطة استعادة قبل الإجراءات الخطرة (Winsock / TCP-IP / Windows Update / إصلاح RPC للطابعة)"
+},
+{
+"e": "Scan the dashboard summary automatically at startup",
+"a": "فحص ملخص لوحة التحكم تلقائيًا عند التشغيل"
+},
+{
+"e": "Defaults",
+"a": "القيم الافتراضية"
+},
+{
+"e": "Default ping host",
+"a": "عنوان Ping الافتراضي"
+},
+{
+"e": "Default DNS lookup host",
+"a": "موقع DNS الافتراضي"
+},
+{
+"e": "Retention",
+"a": "مدة الاحتفاظ"
+},
+{
+"e": "Delete log files older than (days, 1-3650)",
+"a": "حذف ملفات السجل الأقدم من (أيام، 1-3650)"
+},
+{
+"e": "Delete report files older than (days, 1-3650)",
+"a": "حذف ملفات التقارير الأقدم من (أيام، 1-3650)"
+},
+{
+"e": "Language",
+"a": "اللغة"
+},
+{
+"e": "Menus, titles and buttons. Messages and reports stay in English.",
+"a": "القوائم والعناوين والأزرار. الرسائل والتقارير تبقى بالإنجليزية."
+},
+{
+"e": "Updates",
+"a": "التحديثات"
+},
+{
+"e": "Update folder (a shared folder with version.txt and the new exe)",
+"a": "مجلد التحديث (مجلد مشترك فيه version.txt والـ exe الجديد)"
+},
+{
+"e": "Check for updates when the program starts",
+"a": "فحص التحديثات عند تشغيل البرنامج"
+},
+{
+"e": "Check for Updates",
+"a": "فحص التحديثات"
+},
+{
+"e": "Save Settings",
+"a": "حفظ الإعدادات"
+},
+{
+"e": "Restore Defaults",
+"a": "استعادة الافتراضي"
+},
+{
+"e": "Storage",
+"a": "التخزين"
+},
+{
+"e": "Open Data Folder",
+"a": "فتح مجلد البيانات"
+},
+{
+"e": "About",
+"a": "حول البرنامج"
+}
+]
