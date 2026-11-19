@@ -1,0 +1,44 @@
+# IT Help Desk Pro
+
+Portable Windows IT-support toolkit — PowerShell 5.1 + WPF, shipped as a single exe (ps2exe). No installation, runs as Administrator. English / Arabic UI.
+
+أداة دعم فني محمولة لأجهزة Windows: ملف exe واحد بدون تثبيت، بصلاحيات Administrator، وواجهة عربي وإنجليزي.
+
+By **Eng.Yousef Ahmed** · Version 9.8
+
+## Features / المميزات
+
+18 pages in 6 sidebar groups:
+
+| Group | Pages |
+| --- | --- |
+| HELP DESK | Quick Fixes (8 playbooks), Service Log + Device Health Report (HTML), Remote Computers |
+| OVERVIEW | Dashboard, System Diagnostics |
+| TROUBLESHOOT | Network Tools, Network Scanner, Printers, Hardware & Drivers, Accounts & AD |
+| MAINTAIN & PROTECT | Windows Maintenance, Security & Firewall |
+| CUSTOMIZE & INSTALL | Windows Tweaks (65), Optimizer (34 debloat items, 3 presets), Install Programs (236), Custom Commands |
+| SYSTEM | Reports & Logs, Settings (language, updates) |
+
+Custom Commands: any PowerShell code can be saved as a button and runs as admin, with no safety filtering — you are responsible for what you save.
+
+## Run from source
+
+```
+Start-ITHelpDeskPro.cmd
+```
+(or run `IT-HelpDeskPro.ps1` from an elevated PowerShell).
+
+## Build the single exe
+
+1. `python build/bundle.py` — inlines code, XAML, logo, catalog and Arabic strings into one `.ps1` (UTF-8 with BOM).
+2. `build/Build-Exe.ps1` — compiles it with ps2exe.
+3. `build/Sign-Exe.ps1` — optional code signing.
+4. `build/Publish-Update.ps1` — publishes a new version to a shared folder for auto-update.
+
+See `build/README-build.txt` for details. Auto-update works only with the compiled exe.
+
+## Status
+
+Logic was verified with parse checks and stubbed test harnesses on Linux. Real-Windows runs (WPF UI, ps2exe build, Windows cmdlets) have **not** been tested yet — test on a few machines before wide rollout.
+
+No Windows/Office activation tools are included; "Check Activation Status" is read-only.
