@@ -55,3 +55,5 @@ Silent-argument examples (verify against your own installer):
 ## Program icons
 
 Icons in `Core/Catalog.json` (`icon` = 48x48 PNG, base64) come from the programs' own logos (dashboard-icons, selfh.st icons, Simple Icons, Papirus, Iconify "logos"/"devicon"), all rendered to the same size. Programs whose logo could not be fetched keep a lettered placeholder; to replace one, put a 48x48 PNG (base64) in its `icon` field and run `python build/bundle.py`.
+
+Local programs can keep a **copy of the installer inside the Data folder** (`Data\Installers\<id>\`), so they keep working even if the original file is moved or deleted. Tick *Copy the whole folder* for installers that come with extra files. Move the `Data` folder together with the exe to use the list on another PC.

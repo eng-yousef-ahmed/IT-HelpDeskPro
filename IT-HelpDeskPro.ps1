@@ -2677,8 +2677,11 @@ function Invoke-WorkerWingetRun {
             $Path = [string]$Item.Path
             if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
                 # allow a path relative to the program folder (e.g. Installers\Setup.exe next to the exe)
-                $Alt = Join-Path ([string]$A.AppRoot) $Path
-                if (Test-Path -LiteralPath $Alt -PathType Leaf) { $Path = $Alt }
+                foreach ($Base in @([string]$A.DataRoot, [string]$A.AppRoot)) {
+                    if ([string]::IsNullOrWhiteSpace($Base)) { continue }
+                    $Alt = Join-Path $Base $Path
+                    if (Test-Path -LiteralPath $Alt -PathType Leaf) { $Path = $Alt; break }
+                }
             }
             if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
                 Write-Sink $Sink ('[FAILED] {0}: installer not found: {1}' -f $Item.Name, $Item.Path); $Failed++; continue
@@ -5808,6 +5811,8 @@ function Show-LocalAppDialog {
       <Button x:Name="dIconBrowse" Content="Browse..." Width="90" Height="30" DockPanel.Dock="Right" Margin="8,0,0,0"/>
       <TextBox x:Name="dIcon" Height="30"/>
     </DockPanel>
+    <CheckBox x:Name="dCopy" IsChecked="True" Foreground="#E6EAF2" Margin="0,0,0,6" Content="Keep a copy of the installer inside the program's Data folder (works even if the original file is moved or deleted)"/>
+    <CheckBox x:Name="dCopyDir" IsChecked="False" Foreground="#E6EAF2" Margin="0,0,0,14" Content="Copy the whole folder of the installer (for installers with extra files, e.g. Office / AutoCAD)"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
       <Button x:Name="dOk" Content="Save" Width="100" Height="32" Margin="0,0,8,0" IsDefault="True"/>
       <Button x:Name="dCancel" Content="Cancel" Width="100" Height="32" IsCancel="True"/>
@@ -5818,7 +5823,7 @@ function Show-LocalAppDialog {
     $Win = [System.Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml]$Xaml)))
     if ($null -ne $script:Window) { $Win.Owner = $script:Window }
 
-    $Name = $Win.FindName('dName'); $PathBox = $Win.FindName('dPath'); $ArgBox = $Win.FindName('dArgs'); $DescBox = $Win.FindName('dDesc'); $IconBox = $Win.FindName('dIcon')
+    $Name = $Win.FindName('dName'); $PathBox = $Win.FindName('dPath'); $ArgBox = $Win.FindName('dArgs'); $DescBox = $Win.FindName('dDesc'); $IconBox = $Win.FindName('dIcon'); $CopyBox = $Win.FindName('dCopy'); $CopyDirBox = $Win.FindName('dCopyDir')
     $Holder = @{ Value = $null }
 
     $Win.FindName('dBrowse').Add_Click({
@@ -5843,7 +5848,7 @@ function Show-LocalAppDialog {
             [void][System.Windows.MessageBox]::Show($Win, 'Enter the name and choose the installer file.', 'Add Local Program')
             return
         }
-        $Holder.Value = @{ Name = $Name.Text.Trim(); Path = $PathBox.Text.Trim().Trim('"'); Args = $ArgBox.Text.Trim(); Desc = $DescBox.Text.Trim(); Icon = $IconBox.Text.Trim().Trim('"') }
+        $Holder.Value = @{ Name = $Name.Text.Trim(); Path = $PathBox.Text.Trim().Trim('"'); Args = $ArgBox.Text.Trim(); Desc = $DescBox.Text.Trim(); Icon = $IconBox.Text.Trim().Trim('"'); Copy = [bool]$CopyBox.IsChecked; CopyDir = [bool]$CopyDirBox.IsChecked }
         $Win.DialogResult = $true
     }.GetNewClosure())
 
@@ -5863,8 +5868,37 @@ function Add-LocalApp {
     $N = 2
     while (@($Items | Where-Object { [string]$_.id -eq $Id }).Count -gt 0) { $Id = 'local.{0}-{1}' -f $Slug, $N; $N++ }
 
+    $StoredPath = $R.Path
+
+    if ($R.Copy -or $R.CopyDir) {
+        if (-not (Test-Path -LiteralPath $R.Path -PathType Leaf)) { Show-AppMessage ('Installer not found: ' + $R.Path) 'Add Local Program' 'Warning'; return }
+
+        $SrcDir = Split-Path -Parent $R.Path
+        if ($R.CopyDir) { $Bytes = (Get-ChildItem -LiteralPath $SrcDir -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum }
+        else { $Bytes = (Get-Item -LiteralPath $R.Path).Length }
+        $MB = [Math]::Round([double]$Bytes / 1MB)
+
+        if (-not (Confirm-AppAction ("Copy {0} MB into the program's Data folder?`n`nFrom: {1}" -f $MB, $(if ($R.CopyDir) { $SrcDir } else { $R.Path })) 'Add Local Program')) { return }
+
+        $Dest = Join-Path (Join-Path (Get-AppStoragePaths).Base 'Installers') $Id
+        try {
+            $Old = $null
+            if ($null -ne $script:Window) { $Old = $script:Window.Cursor; $script:Window.Cursor = [System.Windows.Input.Cursors]::Wait }
+            [void](New-Item -ItemType Directory -Path $Dest -Force)
+            if ($R.CopyDir) { Copy-Item -Path (Join-Path $SrcDir '*') -Destination $Dest -Recurse -Force -ErrorAction Stop }
+            else { Copy-Item -LiteralPath $R.Path -Destination $Dest -Force -ErrorAction Stop }
+            $StoredPath = Join-Path (Join-Path 'Installers' $Id) ([IO.Path]::GetFileName($R.Path))
+        }
+        catch {
+            if (Test-Path -LiteralPath $Dest) { Remove-Item -LiteralPath $Dest -Recurse -Force -ErrorAction SilentlyContinue }
+            Show-AppMessage ("The installer could not be copied, so nothing was added:`n{0}" -f $_.Exception.Message) 'Add Local Program' 'Warning'
+            return
+        }
+        finally { if ($null -ne $script:Window) { $script:Window.Cursor = $Old } }
+    }
+
     $Desc = $R.Desc
-    if ($Desc -eq '') { $Desc = 'Local installer: ' + $R.Path }
+    if ($Desc -eq '') { $Desc = 'Local installer: ' + $StoredPath }
 
     $IconB64 = ''
     if ($R.Icon -ne '') {
@@ -5872,7 +5906,7 @@ function Add-LocalApp {
         catch { Show-AppMessage ("The icon could not be used and was skipped:`n{0}" -f $_.Exception.Message) 'Add Local Program' 'Warning' }
     }
 
-    $Items += [pscustomobject]@{ id = $Id; name = $R.Name; path = $R.Path; args = $R.Args; desc = $Desc; icon = $IconB64 }
+    $Items += [pscustomobject]@{ id = $Id; name = $R.Name; path = $StoredPath; args = $R.Args; desc = $Desc; icon = $IconB64 }
     Write-LocalApps $Items
     Update-AppGrid
     Show-AppMessage ("'{0}' was added under the category 'My Programs'. Tick it and press Install Selected." -f $R.Name) 'Add Local Program' 'Information'
@@ -5883,12 +5917,19 @@ function Remove-LocalApp {
     $Ids = @($script:AppSelected.Keys | Where-Object { ([string]$_).StartsWith('local.') })
 
     if ($Ids.Count -eq 0) { Show-AppMessage "Tick one or more programs from the 'My Programs' category first." 'Remove Local Program' 'Information'; return }
-    if (-not (Confirm-AppAction ("Remove {0} local program(s) from the list? (the installer files are not deleted)" -f $Ids.Count) 'Remove Local Program')) { return }
+    if (-not (Confirm-AppAction ("Remove {0} local program(s) from the list? (your original installer files are not deleted; copies kept inside the program's Data folder are)" -f $Ids.Count) 'Remove Local Program')) { return }
 
     try { $Items = @(Read-LocalApps) } catch { Show-AppMessage $_.Exception.Message 'Remove Local Program' 'Warning'; return }
 
     $Keep = @($Items | Where-Object { $Ids -notcontains [string]$_.id })
     Write-LocalApps $Keep
+
+    # delete the copies kept inside the Data folder (never anything outside Data\Installers)
+    $InstRoot = Join-Path (Get-AppStoragePaths).Base 'Installers'
+    foreach ($Id in $Ids) {
+        $Copy = Join-Path $InstRoot $Id
+        if ((Test-Path -LiteralPath $Copy) -and $Id -match '^local\.[a-z0-9\-]+$') { Remove-Item -LiteralPath $Copy -Recurse -Force -ErrorAction SilentlyContinue }
+    }
     foreach ($Id in $Ids) { $script:AppSelected.Remove($Id) }
     Update-AppGrid
 }
@@ -5964,7 +6005,7 @@ function Start-AppRun {
     try { foreach ($L in @(Read-LocalApps)) { $LocalTable[[string]$L.id] = @{ Name = [string]$L.name; Path = [string]$L.path; Args = [string]$L.args } } } catch { }
 
     [void](Invoke-AppTask -Name 'AppRun' -Worker 'Invoke-WorkerWingetRun' -Box 'txtAppOutput' -Title ('Programs: ' + $Mode) `
-        -Arguments @{ Mode = $Mode; Ids = $Ids; Local = $LocalTable; AppRoot = [string]$script:AppRoot } -Buttons $script:AppButtons -Group 'Programs')
+        -Arguments @{ Mode = $Mode; Ids = $Ids; Local = $LocalTable; AppRoot = [string]$script:AppRoot; DataRoot = [string](Get-AppStoragePaths).Base } -Buttons $script:AppButtons -Group 'Programs')
 }
 
 function Clear-AppSelection {
