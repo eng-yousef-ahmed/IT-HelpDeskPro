@@ -5737,12 +5737,52 @@ function Get-AllApps {
 
     try {
         foreach ($L in @(Read-LocalApps)) {
-            $All += [pscustomobject]@{ id = [string]$L.id; name = [string]$L.name; cat = 'My Programs'; desc = [string]$L.desc; icon = '' }
+            $All += [pscustomobject]@{ id = [string]$L.id; name = [string]$L.name; cat = 'My Programs'; desc = [string]$L.desc; icon = [string]$L.icon }
         }
     }
     catch { Write-AppLog -Level WARN -Source 'Programs' -Message $_.Exception.Message }
 
     return $All
+}
+
+function ConvertTo-IconBase64 {
+    # picture or program (.exe/.dll/.ico) -> 48x48 PNG as base64 (optional icon of a local program)
+    param([string]$Path)
+
+    Add-Type -AssemblyName System.Drawing
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Icon file not found: $Path" }
+
+    $Ext = [IO.Path]::GetExtension($Path).ToLowerInvariant()
+    $Source = $null
+    $Icon = $null
+
+    if ($Ext -eq '.exe' -or $Ext -eq '.dll' -or $Ext -eq '.ico') {
+        $Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($Path)
+        if ($null -eq $Icon) { throw 'No icon could be read from that file.' }
+        $Source = $Icon.ToBitmap()
+    }
+    else {
+        $Bytes = [System.IO.File]::ReadAllBytes($Path)
+        $Source = [System.Drawing.Image]::FromStream((New-Object System.IO.MemoryStream (, $Bytes)))
+    }
+
+    $Bmp = New-Object System.Drawing.Bitmap 48, 48
+    $G = [System.Drawing.Graphics]::FromImage($Bmp)
+    $G.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $G.Clear([System.Drawing.Color]::Transparent)
+    $Scale = [Math]::Min(44.0 / $Source.Width, 44.0 / $Source.Height)
+    $W = [int][Math]::Max(1, [Math]::Round($Source.Width * $Scale))
+    $H = [int][Math]::Max(1, [Math]::Round($Source.Height * $Scale))
+    $G.DrawImage($Source, [int]((48 - $W) / 2), [int]((48 - $H) / 2), $W, $H)
+    $G.Dispose()
+
+    $Out = New-Object System.IO.MemoryStream
+    $Bmp.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)
+    $Result = [Convert]::ToBase64String($Out.ToArray())
+
+    $Out.Dispose(); $Bmp.Dispose(); $Source.Dispose()
+    if ($null -ne $Icon) { $Icon.Dispose() }
+    return $Result
 }
 
 function Show-LocalAppDialog {
@@ -5762,7 +5802,12 @@ function Show-LocalAppDialog {
     <TextBlock Text="Silent arguments (leave empty for .msi to use /qn /norestart)" Margin="0,0,0,4"/>
     <TextBox x:Name="dArgs" Height="30" Margin="0,0,0,10"/>
     <TextBlock Text="Description (optional)" Margin="0,0,0,4"/>
-    <TextBox x:Name="dDesc" Height="30" Margin="0,0,0,14"/>
+    <TextBox x:Name="dDesc" Height="30" Margin="0,0,0,10"/>
+    <TextBlock Text="Icon (optional: .png / .ico / .jpg or a program .exe to take its icon)" Margin="0,0,0,4"/>
+    <DockPanel Margin="0,0,0,14">
+      <Button x:Name="dIconBrowse" Content="Browse..." Width="90" Height="30" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+      <TextBox x:Name="dIcon" Height="30"/>
+    </DockPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
       <Button x:Name="dOk" Content="Save" Width="100" Height="32" Margin="0,0,8,0" IsDefault="True"/>
       <Button x:Name="dCancel" Content="Cancel" Width="100" Height="32" IsCancel="True"/>
@@ -5773,7 +5818,7 @@ function Show-LocalAppDialog {
     $Win = [System.Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml]$Xaml)))
     if ($null -ne $script:Window) { $Win.Owner = $script:Window }
 
-    $Name = $Win.FindName('dName'); $PathBox = $Win.FindName('dPath'); $ArgBox = $Win.FindName('dArgs'); $DescBox = $Win.FindName('dDesc')
+    $Name = $Win.FindName('dName'); $PathBox = $Win.FindName('dPath'); $ArgBox = $Win.FindName('dArgs'); $DescBox = $Win.FindName('dDesc'); $IconBox = $Win.FindName('dIcon')
     $Holder = @{ Value = $null }
 
     $Win.FindName('dBrowse').Add_Click({
@@ -5786,12 +5831,19 @@ function Show-LocalAppDialog {
         }
     }.GetNewClosure())
 
+    $Win.FindName('dIconBrowse').Add_Click({
+        $D = New-Object Microsoft.Win32.OpenFileDialog
+        $D.Title = 'Choose an icon (optional)'
+        $D.Filter = 'Icon sources|*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.exe|All files|*.*'
+        if ($D.ShowDialog() -eq $true) { $IconBox.Text = $D.FileName }
+    }.GetNewClosure())
+
     $Win.FindName('dOk').Add_Click({
         if ($Name.Text.Trim() -eq '' -or $PathBox.Text.Trim() -eq '') {
             [void][System.Windows.MessageBox]::Show($Win, 'Enter the name and choose the installer file.', 'Add Local Program')
             return
         }
-        $Holder.Value = @{ Name = $Name.Text.Trim(); Path = $PathBox.Text.Trim().Trim('"'); Args = $ArgBox.Text.Trim(); Desc = $DescBox.Text.Trim() }
+        $Holder.Value = @{ Name = $Name.Text.Trim(); Path = $PathBox.Text.Trim().Trim('"'); Args = $ArgBox.Text.Trim(); Desc = $DescBox.Text.Trim(); Icon = $IconBox.Text.Trim().Trim('"') }
         $Win.DialogResult = $true
     }.GetNewClosure())
 
@@ -5814,7 +5866,13 @@ function Add-LocalApp {
     $Desc = $R.Desc
     if ($Desc -eq '') { $Desc = 'Local installer: ' + $R.Path }
 
-    $Items += [pscustomobject]@{ id = $Id; name = $R.Name; path = $R.Path; args = $R.Args; desc = $Desc }
+    $IconB64 = ''
+    if ($R.Icon -ne '') {
+        try { $IconB64 = ConvertTo-IconBase64 $R.Icon }
+        catch { Show-AppMessage ("The icon could not be used and was skipped:`n{0}" -f $_.Exception.Message) 'Add Local Program' 'Warning' }
+    }
+
+    $Items += [pscustomobject]@{ id = $Id; name = $R.Name; path = $R.Path; args = $R.Args; desc = $Desc; icon = $IconB64 }
     Write-LocalApps $Items
     Update-AppGrid
     Show-AppMessage ("'{0}' was added under the category 'My Programs'. Tick it and press Install Selected." -f $R.Name) 'Add Local Program' 'Information'

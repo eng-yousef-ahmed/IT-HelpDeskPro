@@ -45,7 +45,7 @@ No Windows/Office activation tools are included; "Check Activation Status" is re
 
 ## Adding your own programs (Office, AutoCAD, ...)
 
-Install Programs → **Add Local Program...** → pick the installer, give it a name and the silent arguments. It appears under the category *My Programs* and installs like any other entry (saved in `Config\LocalApps.json`). Use **Remove Local Program** to take it off the list. Foxit PDF Reader is already in the built-in catalog.
+Install Programs → **Add Local Program...** → pick the installer, give it a name and the silent arguments (an icon is optional: a .png/.ico/.jpg, or a program .exe to take its icon). It appears under the category *My Programs* and installs like any other entry (saved in `Config\LocalApps.json`). Use **Remove Local Program** to take it off the list. Foxit PDF Reader is already in the built-in catalog.
 
 Silent-argument examples (verify against your own installer):
 - Microsoft Office (Office Deployment Tool `setup.exe`): `/configure Configuration.xml`
