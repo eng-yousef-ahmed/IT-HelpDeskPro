@@ -1,6 +1,8 @@
-import base64, io, re
+import base64, io, re, os
 from PIL import Image
-R='/home/claude/ITHelpDeskPro-v9.1/'
+HERE=os.path.dirname(os.path.abspath(__file__))
+R=os.path.join(os.path.dirname(HERE),'')   # repo root
+OUT=HERE
 s=open(R+'IT-HelpDeskPro.ps1',encoding='utf8').read()
 stor=open(R+'Core/Storage.ps1',encoding='utf8').read()
 xaml=open(R+'UI/MainWindow.xaml',encoding='utf8').read()
@@ -11,7 +13,7 @@ assert "\n'@" not in xaml
 im=Image.open(R+'Assets/Logo.png').convert('RGBA')
 buf=io.BytesIO(); im.resize((256,256),Image.LANCZOS).save(buf,'PNG',optimize=True)
 b64=base64.b64encode(buf.getvalue()).decode()
-im.save('/home/claude/build/Logo.ico',sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])
+im.save(os.path.join(OUT,'Logo.ico'),sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])
 
 # 1. exe / script location
 old="""if ([string]::IsNullOrWhiteSpace($script:AppRoot)) {
@@ -93,5 +95,5 @@ new="""function Restart-AsAdministrator {
 new=new.replace("`\\n","`n")
 assert old in s; s=s.replace(old,new,1)
 s=s.replace("# Portable Edition","# Portable Edition - single file",1)
-open('/home/claude/build/IT-HelpDeskPro-Single.ps1','w',encoding='utf-8-sig').write(s)
+open(os.path.join(OUT,'IT-HelpDeskPro-Single.ps1'),'w',encoding='utf-8-sig').write(s)
 print(len(s))

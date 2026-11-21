@@ -30,8 +30,8 @@ Start-ITHelpDeskPro.cmd
 
 ## Build the single exe
 
-1. `python build/bundle.py` — inlines code, XAML, logo, catalog and Arabic strings into one `.ps1` (UTF-8 with BOM).
-2. `build/Build-Exe.ps1` — compiles it with ps2exe.
+1. (Optional — the generated file is already committed) `python build/bundle.py` — needs Python + Pillow; inlines code, XAML, logo, catalog and Arabic strings into one `.ps1` (UTF-8 with BOM).
+2. On Windows: right-click `build/Build-Exe.ps1` > Run with PowerShell — compiles `build/IT-HelpDeskPro-Single.ps1` with ps2exe (needs internet the first time).
 3. `build/Sign-Exe.ps1` — optional code signing.
 4. `build/Publish-Update.ps1` — publishes a new version to a shared folder for auto-update.
 

@@ -1,4 +1,4 @@
-# ==========================================================
+﻿# ==========================================================
 # Build-Exe.ps1  -  turns IT-HelpDeskPro-Single.ps1 into ONE .exe
 # Run once on a Windows PC with internet access (right-click > Run with PowerShell).
 # Result: IT-HelpDeskPro.exe  (icon, asks for Administrator automatically, no console window)
@@ -6,6 +6,11 @@
 
 $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+$Single = Join-Path $Here 'IT-HelpDeskPro-Single.ps1'
+foreach ($Need in @($Single, (Join-Path $Here 'Logo.ico'))) {
+    if (-not (Test-Path -LiteralPath $Need)) { throw "Missing file: $Need  (run 'python bundle.py' first, or download the repo again)" }
+}
 
 if (-not (Get-Module -ListAvailable -Name ps2exe)) {
     Write-Host 'Installing the ps2exe module (one time)...'
