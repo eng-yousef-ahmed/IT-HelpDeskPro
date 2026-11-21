@@ -51,3 +51,7 @@ Silent-argument examples (verify against your own installer):
 - Microsoft Office (Office Deployment Tool `setup.exe`): `/configure Configuration.xml`
 - Any `.msi`: leave empty (`/qn /norestart` is used)
 - Installers on a network share or flash drive work; a path relative to the program folder (e.g. `Installers\Setup.exe`) works too.
+
+## Program icons
+
+Icons in `Core/Catalog.json` (`icon` = 48x48 PNG, base64) come from the programs' own logos (dashboard-icons, selfh.st icons, Simple Icons, Papirus, Iconify "logos"/"devicon"), all rendered to the same size. Programs whose logo could not be fetched keep a lettered placeholder; to replace one, put a 48x48 PNG (base64) in its `icon` field and run `python build/bundle.py`.
