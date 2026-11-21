@@ -42,3 +42,12 @@ See `build/README-build.txt` for details. Auto-update works only with the compil
 Logic was verified with parse checks and stubbed test harnesses on Linux. Real-Windows runs (WPF UI, ps2exe build, Windows cmdlets) have **not** been tested yet — test on a few machines before wide rollout.
 
 No Windows/Office activation tools are included; "Check Activation Status" is read-only.
+
+## Adding your own programs (Office, AutoCAD, ...)
+
+Install Programs → **Add Local Program...** → pick the installer, give it a name and the silent arguments. It appears under the category *My Programs* and installs like any other entry (saved in `Config\LocalApps.json`). Use **Remove Local Program** to take it off the list. Foxit PDF Reader is already in the built-in catalog.
+
+Silent-argument examples (verify against your own installer):
+- Microsoft Office (Office Deployment Tool `setup.exe`): `/configure Configuration.xml`
+- Any `.msi`: leave empty (`/qn /norestart` is used)
+- Installers on a network share or flash drive work; a path relative to the program folder (e.g. `Installers\Setup.exe`) works too.

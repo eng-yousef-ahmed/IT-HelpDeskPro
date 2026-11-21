@@ -1470,6 +1470,8 @@
                             <Button x:Name="btnAppUninstall" Content="Uninstall Selected" Height="32" Margin="0,0,8,6" Background="#B83232"/>
                             <Button x:Name="btnAppUpgrade" Content="Update All Programs" Height="32" Margin="0,0,8,6"/>
                             <Button x:Name="btnAppClear" Content="Clear Selection" Height="32" Margin="0,0,8,6" Background="#414957"/>
+                            <Button x:Name="btnAppAddLocal" Content="Add Local Program..." Height="32" Margin="0,0,8,6" Background="#2F6FB5"/>
+                            <Button x:Name="btnAppRemoveLocal" Content="Remove Local Program" Height="32" Margin="0,0,8,6" Background="#414957"/>
                         </WrapPanel>
                     </StackPanel>
 

@@ -2665,6 +2665,44 @@ function Invoke-WorkerWingetRun {
         $Id = [string]$Id
         if ($Id -notmatch '^[A-Za-z0-9\.\-_+]{1,120}$') { Write-Sink $Sink ('[SKIPPED] invalid package id: ' + $Id); $Failed++; continue }
 
+        # programs added by the user from a local installer (Config\LocalApps.json)
+        if ($Id.StartsWith('local.')) {
+            $Item = $A.Local[$Id]
+            if ($null -eq $Item) { Write-Sink $Sink ('[SKIPPED] unknown local program: ' + $Id); $Failed++; continue }
+            if ($Mode -eq 'uninstall') {
+                Write-Sink $Sink ('[SKIPPED] {0}: uninstall it from Windows Settings > Apps (the program has no silent uninstall saved).' -f $Item.Name)
+                $Failed++; continue
+            }
+
+            $Path = [string]$Item.Path
+            if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+                # allow a path relative to the program folder (e.g. Installers\Setup.exe next to the exe)
+                $Alt = Join-Path ([string]$A.AppRoot) $Path
+                if (Test-Path -LiteralPath $Alt -PathType Leaf) { $Path = $Alt }
+            }
+            if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+                Write-Sink $Sink ('[FAILED] {0}: installer not found: {1}' -f $Item.Name, $Item.Path); $Failed++; continue
+            }
+
+            $Ext = [IO.Path]::GetExtension($Path).ToLowerInvariant()
+            $InstArgs = [string]$Item.Args
+            $File = $Path
+            if ($Ext -eq '.msi') { $File = 'msiexec.exe'; if ($InstArgs.Trim() -eq '') { $InstArgs = '/qn /norestart' }; $InstArgs = ('/i "{0}" {1}' -f $Path, $InstArgs) }
+            elseif ($Ext -eq '.bat' -or $Ext -eq '.cmd') { $File = 'cmd.exe'; $InstArgs = ('/c ""{0}" {1}"' -f $Path, $InstArgs) }
+
+            Write-Sink $Sink ('install (local): {0}  [{1}]' -f $Item.Name, $Path)
+            $R = Invoke-ExternalTool -FilePath $File -Arguments $InstArgs -Sink $Sink -HeartbeatSeconds 15
+
+            # 3010 = success, restart required; 1641 = success, restarting
+            if ($R.ExitCode -eq 0 -or $R.ExitCode -eq 3010 -or $R.ExitCode -eq 1641) {
+                $Note = ''
+                if ($R.ExitCode -ne 0) { $Note = ' (restart required)' }
+                Write-Sink $Sink ('[OK] ' + $Item.Name + $Note); $Ok++
+            }
+            else { Write-Sink $Sink ('[FAILED] {0} (exit code {1})' -f $Item.Name, $R.ExitCode); $Failed++ }
+            continue
+        }
+
         if ($Mode -eq 'uninstall') { $Cmd = 'uninstall --id {0} -e --silent --disable-interactivity' -f $Id }
         else { $Cmd = 'install --id {0} -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity' -f $Id }
 
@@ -5652,12 +5690,155 @@ $script:AppSelected = @{}
 
 $script:AppView = $null
 
-$script:AppButtons = @('btnAppInstall', 'btnAppUninstall', 'btnAppUpgrade')
+$script:AppButtons = @('btnAppInstall', 'btnAppUninstall', 'btnAppUpgrade', 'btnAppAddLocal', 'btnAppRemoveLocal')
+
+# ---- local programs (installers the user already owns: Office, AutoCAD, ...) ----
+
+function Get-LocalAppsFile {
+    return (Join-Path (Get-AppStoragePaths).Config 'LocalApps.json')
+}
+
+function Read-LocalApps {
+    $File = Get-LocalAppsFile
+    if (-not (Test-Path -LiteralPath $File)) { return @() }
+
+    try {
+        $Raw = Get-Content -LiteralPath $File -Raw -Encoding UTF8 -ErrorAction Stop
+        if ([string]::IsNullOrWhiteSpace($Raw)) { return @() }
+        $Out = @()
+        foreach ($Item in @(ConvertFrom-Json -InputObject $Raw)) {
+            if ($null -ne $Item -and $Item.id -and $Item.path) { $Out += $Item }
+        }
+        return $Out
+    }
+    catch {
+        Write-AppLog -Level ERROR -Source 'Programs' -Message ('Could not read LocalApps.json: ' + $_.Exception.Message)
+        throw 'LocalApps.json could not be read, so nothing was changed. Fix or delete it in the Config folder.'
+    }
+}
+
+function Write-LocalApps {
+    param($Items)
+
+    $File = Get-LocalAppsFile
+    $Dir = Split-Path -Parent $File
+    if (-not (Test-Path -LiteralPath $Dir)) { [void](New-Item -ItemType Directory -Path $Dir -Force) }
+    if (Test-Path -LiteralPath $File) { Copy-Item -LiteralPath $File -Destination ($File + '.bak') -Force }
+
+    $Json = '[]'
+    if (@($Items).Count -gt 0) { $Json = ConvertTo-Json -InputObject @($Items) -Depth 4 }
+    [System.IO.File]::WriteAllText($File, $Json, (New-Object System.Text.UTF8Encoding($true)))
+}
+
+function Get-AllApps {
+    # the built-in catalog plus the user's own local programs
+    $All = @()
+    foreach ($App in @((Get-Catalog).apps)) { $All += $App }
+
+    try {
+        foreach ($L in @(Read-LocalApps)) {
+            $All += [pscustomobject]@{ id = [string]$L.id; name = [string]$L.name; cat = 'My Programs'; desc = [string]$L.desc; icon = '' }
+        }
+    }
+    catch { Write-AppLog -Level WARN -Source 'Programs' -Message $_.Exception.Message }
+
+    return $All
+}
+
+function Show-LocalAppDialog {
+    $Xaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add Local Program" Width="620" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize" Background="#1E2430" Foreground="#E6EAF2">
+  <StackPanel Margin="18">
+    <TextBlock Text="Program name" Margin="0,0,0,4"/>
+    <TextBox x:Name="dName" Height="30" Margin="0,0,0,10"/>
+    <TextBlock Text="Installer file (.exe / .msi / .bat / .cmd)" Margin="0,0,0,4"/>
+    <DockPanel Margin="0,0,0,10">
+      <Button x:Name="dBrowse" Content="Browse..." Width="90" Height="30" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+      <TextBox x:Name="dPath" Height="30"/>
+    </DockPanel>
+    <TextBlock Text="Silent arguments (leave empty for .msi to use /qn /norestart)" Margin="0,0,0,4"/>
+    <TextBox x:Name="dArgs" Height="30" Margin="0,0,0,10"/>
+    <TextBlock Text="Description (optional)" Margin="0,0,0,4"/>
+    <TextBox x:Name="dDesc" Height="30" Margin="0,0,0,14"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="dOk" Content="Save" Width="100" Height="32" Margin="0,0,8,0" IsDefault="True"/>
+      <Button x:Name="dCancel" Content="Cancel" Width="100" Height="32" IsCancel="True"/>
+    </StackPanel>
+  </StackPanel>
+</Window>
+'@
+    $Win = [System.Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml]$Xaml)))
+    if ($null -ne $script:Window) { $Win.Owner = $script:Window }
+
+    $Name = $Win.FindName('dName'); $PathBox = $Win.FindName('dPath'); $ArgBox = $Win.FindName('dArgs'); $DescBox = $Win.FindName('dDesc')
+    $Holder = @{ Value = $null }
+
+    $Win.FindName('dBrowse').Add_Click({
+        $D = New-Object Microsoft.Win32.OpenFileDialog
+        $D.Title = 'Choose the installer'
+        $D.Filter = 'Installers|*.exe;*.msi;*.bat;*.cmd|All files|*.*'
+        if ($D.ShowDialog() -eq $true) {
+            $PathBox.Text = $D.FileName
+            if ($Name.Text.Trim() -eq '') { $Name.Text = [IO.Path]::GetFileNameWithoutExtension($D.FileName) }
+        }
+    }.GetNewClosure())
+
+    $Win.FindName('dOk').Add_Click({
+        if ($Name.Text.Trim() -eq '' -or $PathBox.Text.Trim() -eq '') {
+            [void][System.Windows.MessageBox]::Show($Win, 'Enter the name and choose the installer file.', 'Add Local Program')
+            return
+        }
+        $Holder.Value = @{ Name = $Name.Text.Trim(); Path = $PathBox.Text.Trim().Trim('"'); Args = $ArgBox.Text.Trim(); Desc = $DescBox.Text.Trim() }
+        $Win.DialogResult = $true
+    }.GetNewClosure())
+
+    [void]$Win.ShowDialog()
+    return $Holder.Value
+}
+
+function Add-LocalApp {
+    $R = Show-LocalAppDialog
+    if ($null -eq $R) { return }
+
+    try { $Items = @(Read-LocalApps) } catch { Show-AppMessage $_.Exception.Message 'Add Local Program' 'Warning'; return }
+
+    $Slug = ($R.Name.ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
+    if ($Slug -eq '') { $Slug = 'app' }
+    $Id = 'local.' + $Slug
+    $N = 2
+    while (@($Items | Where-Object { [string]$_.id -eq $Id }).Count -gt 0) { $Id = 'local.{0}-{1}' -f $Slug, $N; $N++ }
+
+    $Desc = $R.Desc
+    if ($Desc -eq '') { $Desc = 'Local installer: ' + $R.Path }
+
+    $Items += [pscustomobject]@{ id = $Id; name = $R.Name; path = $R.Path; args = $R.Args; desc = $Desc }
+    Write-LocalApps $Items
+    Update-AppGrid
+    Show-AppMessage ("'{0}' was added under the category 'My Programs'. Tick it and press Install Selected." -f $R.Name) 'Add Local Program' 'Information'
+}
+
+function Remove-LocalApp {
+    Save-AppSelection
+    $Ids = @($script:AppSelected.Keys | Where-Object { ([string]$_).StartsWith('local.') })
+
+    if ($Ids.Count -eq 0) { Show-AppMessage "Tick one or more programs from the 'My Programs' category first." 'Remove Local Program' 'Information'; return }
+    if (-not (Confirm-AppAction ("Remove {0} local program(s) from the list? (the installer files are not deleted)" -f $Ids.Count) 'Remove Local Program')) { return }
+
+    try { $Items = @(Read-LocalApps) } catch { Show-AppMessage $_.Exception.Message 'Remove Local Program' 'Warning'; return }
+
+    $Keep = @($Items | Where-Object { $Ids -notcontains [string]$_.id })
+    Write-LocalApps $Keep
+    foreach ($Id in $Ids) { $script:AppSelected.Remove($Id) }
+    Update-AppGrid
+}
 
 function Update-AppGrid {
     if ($null -ne $script:AppView) { Save-AppSelection }
 
-    $Rows = foreach ($App in @((Get-Catalog).apps)) {
+    $Rows = foreach ($App in @(Get-AllApps)) {
         [pscustomobject]@{
             Selected    = $script:AppSelected.ContainsKey([string]$App.id)
             Id          = [string]$App.id
@@ -5706,7 +5887,7 @@ function Start-AppRun {
     if ($Mode -ne 'upgrade') {
         Save-AppSelection
 
-        foreach ($App in @((Get-Catalog).apps)) {
+        foreach ($App in @(Get-AllApps)) {
             if ($script:AppSelected.ContainsKey([string]$App.id)) { $Ids += [string]$App.id; $Names += ('- ' + [string]$App.name) }
         }
 
@@ -5721,8 +5902,11 @@ function Start-AppRun {
 
     if (-not (Confirm-AppAction $Question 'Confirm programs' -Force)) { return }
 
+    $LocalTable = @{}
+    try { foreach ($L in @(Read-LocalApps)) { $LocalTable[[string]$L.id] = @{ Name = [string]$L.name; Path = [string]$L.path; Args = [string]$L.args } } } catch { }
+
     [void](Invoke-AppTask -Name 'AppRun' -Worker 'Invoke-WorkerWingetRun' -Box 'txtAppOutput' -Title ('Programs: ' + $Mode) `
-        -Arguments @{ Mode = $Mode; Ids = $Ids } -Buttons $script:AppButtons -Group 'Programs')
+        -Arguments @{ Mode = $Mode; Ids = $Ids; Local = $LocalTable; AppRoot = [string]$script:AppRoot } -Buttons $script:AppButtons -Group 'Programs')
 }
 
 function Clear-AppSelection {
@@ -6756,6 +6940,8 @@ $script:ClickActions = @{
     btnAppUninstall            = { Start-AppRun 'uninstall' }
     btnAppUpgrade              = { Start-AppRun 'upgrade' }
     btnAppClear                = { Clear-AppSelection }
+    btnAppAddLocal             = { Add-LocalApp }
+    btnAppRemoveLocal          = { Remove-LocalApp }
 
     # Windows Tweaks
     btnKbApply                 = { Start-KeyboardFix 'apply' }
