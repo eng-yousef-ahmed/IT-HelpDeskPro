@@ -16,7 +16,7 @@ By **Eng.Yousef Ahmed** · Version 9.8
 | OVERVIEW | Dashboard, System Diagnostics |
 | TROUBLESHOOT | Network Tools, Network Scanner, Printers, Hardware & Drivers, Accounts & AD |
 | MAINTAIN & PROTECT | Windows Maintenance, Security & Firewall |
-| CUSTOMIZE & INSTALL | Windows Tweaks (65), Optimizer (34 debloat items, 3 presets), Install Programs (237), Custom Commands |
+| CUSTOMIZE & INSTALL | Windows Tweaks (65), Optimizer (34 debloat items, 3 presets), Install Programs (239), Custom Commands |
 | SYSTEM | Reports & Logs, Settings (language, updates) |
 
 Custom Commands: any PowerShell code can be saved as a button and runs as admin, with no safety filtering — you are responsible for what you save.
