@@ -128,6 +128,15 @@ if (-not (Test-Path -LiteralPath $AdminToolsModule)) {
 
 . $AdminToolsModule
 
+$BuiltinCommandsModule = Join-Path $script:AppRoot 'Core\BuiltinCommands.ps1'
+
+if (-not (Test-Path -LiteralPath $BuiltinCommandsModule)) {
+    Show-FatalError "Built-in commands module not found:`n$BuiltinCommandsModule"
+    return
+}
+
+. $BuiltinCommandsModule
+
 try {
     $null = Initialize-AppStorage -AppRoot $script:AppRoot
 }
@@ -6165,7 +6174,7 @@ function Update-TweakCommandButtons {
 
     $Panel.Children.Clear()
 
-    try { $Saved = @(Read-CustomCommands | Sort-Object Name) }
+    try { $Saved = @(Read-AllCommands) }
     catch { return }
 
     if ($Saved.Count -eq 0) {
@@ -6206,6 +6215,8 @@ function Get-CustomCommandFile {
 function Read-CustomCommands {
     $File = Get-CustomCommandFile
 
+    Restore-CommandMirror 'CustomCommands.json' $File
+
     if (-not (Test-Path -LiteralPath $File)) { return @() }
 
     try {
@@ -6234,20 +6245,21 @@ function Write-CustomCommands {
     if (Test-Path -LiteralPath $File) { Copy-Item -LiteralPath $File -Destination ($File + '.bak') -Force -ErrorAction SilentlyContinue }
 
     [System.IO.File]::WriteAllText($File, $Json, (New-Object System.Text.UTF8Encoding($true)))
+    Save-CommandMirror 'CustomCommands.json' $Json
 }
 
 function Update-CommandList {
-    try { $Saved = @(Read-CustomCommands) }
+    try { $Saved = @(Read-AllCommands) }
     catch { Set-Status $_.Exception.Message; return }
 
     $Rows = foreach ($Item in @($Saved | Sort-Object Name)) {
         $Line = (([string]$Item.Code) -replace '\s+', ' ').Trim()
         if ($Line.Length -gt 120) { $Line = $Line.Substring(0, 117) + '...' }
 
-        [pscustomobject]@{ Name = [string]$Item.Name; Preview = $Line; Saved = [string]$Item.Saved }
+        [pscustomobject]@{ Name = [string]$Item.Name; Preview = $Line; Saved = [string]$Item.Saved; Source = [string]$Item.Source }
     }
 
-    $script:UI.dgCommands.ItemsSource = ConvertTo-DataView $Rows @('Name', 'Preview', 'Saved')
+    $script:UI.dgCommands.ItemsSource = ConvertTo-DataView $Rows @('Name', 'Preview', 'Saved', 'Source')
     Update-TweakCommandButtons
 }
 
@@ -6259,7 +6271,7 @@ function Get-SelectedCommand {
         return $null
     }
 
-    $Found = @(Read-CustomCommands | Where-Object { [string]$_.Name -eq [string]$Row['Name'] })
+    $Found = @(Read-AllCommands | Where-Object { [string]$_.Name -eq [string]$Row['Name'] })
 
     if ($Found.Count -eq 0) { return $null }
 
@@ -6287,6 +6299,10 @@ function Save-CustomCommand {
 
     try {
         Write-CustomCommands $Items
+        # A built-in that was deleted earlier comes back when its name is saved again; renaming a built-in hides the old name.
+        $Hidden = @(Read-DeletedBuiltins | Where-Object { $_ -ne $Name })
+        if ($script:EditingCommand -and $script:EditingCommand -ne $Name -and (Test-IsBuiltinName $script:EditingCommand)) { $Hidden += $script:EditingCommand }
+        Write-DeletedBuiltins $Hidden
         $script:EditingCommand = ''
         Write-AppLog -Source 'Commands' -Message ('Saved custom command: ' + $Name)
         Update-CommandList
@@ -6390,6 +6406,7 @@ function Import-CustomCommands {
         $Merged = @(Read-CustomCommands | Where-Object { $Names -notcontains [string]$_.Name }) + $Incoming
 
         Write-CustomCommands $Merged
+        Write-DeletedBuiltins @(Read-DeletedBuiltins | Where-Object { $Names -notcontains $_ })
         Update-CommandList
         Set-Status ('{0} command(s) imported.' -f $Incoming.Count)
     }
@@ -6404,6 +6421,7 @@ function Remove-SavedCommand {
 
     try {
         Write-CustomCommands @(Read-CustomCommands | Where-Object { [string]$_.Name -ne [string]$Item.Name })
+        if (Test-IsBuiltinName ([string]$Item.Name)) { Write-DeletedBuiltins (@(Read-DeletedBuiltins) + [string]$Item.Name) }
         Write-AppLog -Source 'Commands' -Message ('Deleted custom command: ' + $Item.Name)
         Update-CommandList
     }
@@ -7091,6 +7109,7 @@ $script:ClickActions = @{
     btnCmdRunNow               = { Start-CustomCommandCode -Title 'Unsaved command' -Code ([string]$script:UI.txtCmdCode.Text) }
     btnCmdNew                  = { $script:UI.txtCmdName.Text = ''; $script:UI.txtCmdCode.Text = ''; $script:EditingCommand = '' }
     btnCmdExport               = { Export-CustomCommands }
+    btnCmdExportBuiltin        = { Export-BuiltinCommandSet }
     btnCmdImport               = { Import-CustomCommands }
     btnCmdFolder               = { Open-PathExternal ((Get-AppStoragePaths).Config) }
     btnCmdRun                  = { Start-SavedCommand }

@@ -54,3 +54,12 @@ Safe mode hides pages. It is not a security wall: the program still runs as admi
 
 You already use it daily on a real PC. If you want more coverage, use a free VM (Hyper-V or VirtualBox) and check on one Windows 10 and one Windows 11 (Home and Pro if you have them): the program starts, the language switch works, safe mode hides the 3 pages, Check for Updates installs a test update, and the Settings > Save works.
 أنت بتستخدمه يومياً على جهاز حقيقي، فده اختياري: جرّب على VM ويندوز 10 وواحد 11 (Home وPro): يفتح، تغيير اللغة، الوضع الآمن، التحديث التجريبي، حفظ الإعدادات.
+
+## 6. Make custom commands permanent / تثبيت الأوامر المخصصة
+
+Commands you add are saved in `Data\Config\CustomCommands.json`. An exe cannot rewrite itself, so to keep a command on every PC, move it into the **built-in set**:
+1. Custom Commands page > **Export as Built-in Set**. It writes `BuiltinCommands.json` with every command shown in the list.
+2. Save that file as `Core\BuiltinCommands.json` in the source, run `python build/bundle.py`, then `build/Build-Exe.ps1`. The commands are now inside the exe on every PC (shown under Windows Tweaks, same preview and audit log, hidden in safe mode).
+3. Without a rebuild: copy `BuiltinCommands.json` next to the exe on a PC and restart the program.
+
+Limits: delete in the program only hides a built-in on that PC (list kept in `Data\Config\DeletedBuiltins.json`); to remove it everywhere, export again and rebuild. A command added after the last build exists only in that PC's Data folder (mirrored in `%LOCALAPPDATA%\ITHelpDeskPro`, restored if Data is missing on the same PC) until you export again.
