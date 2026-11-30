@@ -10,7 +10,7 @@
 
 function Get-NavMatchText {
     param($Button)
-    return (([string]$Button.Content) + ' ' + ([string]$Button.Tag))
+    return (([string]$Button.Content) + ' ' + ([string]$Button.Tag) + ' ' + ([string]$Button.ToolTip))
 }
 
 function Test-NavButtonMatch {

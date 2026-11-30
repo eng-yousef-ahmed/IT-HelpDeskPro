@@ -6846,6 +6846,7 @@ function Invoke-PageEnter {
     switch ($PageName) {
 
         'Network' {
+            if ([string]::IsNullOrWhiteSpace([string]$script:UI.txtScanRange.Text)) { $script:UI.txtScanRange.Text = (Get-DefaultScanBase) + '.0/24' }
             if (-not $script:PageLoaded.ContainsKey('Network')) {
                 $script:PageLoaded['Network'] = $true
                 Update-DnsProviderGrid
@@ -6860,10 +6861,6 @@ function Invoke-PageEnter {
                 Start-PrinterDrivers
             }
             Update-PrinterBackupList
-        }
-
-        'Scanner' {
-            if ([string]::IsNullOrWhiteSpace([string]$script:UI.txtScanRange.Text)) { $script:UI.txtScanRange.Text = (Get-DefaultScanBase) + '.0/24' }
         }
 
         'Fixes' {
@@ -6900,8 +6897,22 @@ function Invoke-PageEnter {
     }
 }
 
+function Set-NetworkTab {
+    # The Network page has two panes: Network Tools and Network Scanner.
+    param([ValidateSet('Tools', 'Scanner')][string]$Tab)
+
+    $Scanner = ($Tab -eq 'Scanner')
+    $script:UI.paneNetTools.Visibility   = $(if ($Scanner) { [System.Windows.Visibility]::Collapsed } else { [System.Windows.Visibility]::Visible })
+    $script:UI.paneNetScanner.Visibility = $(if ($Scanner) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed })
+    $script:UI.btnNetTabTools.Background   = $(if ($Scanner) { New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#414957')) } else { $script:AccentBrush })
+    $script:UI.btnNetTabScanner.Background = $(if ($Scanner) { $script:AccentBrush } else { New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#414957')) })
+}
+
 function Show-AppPage {
     param([string]$PageName)
+
+    # Old name kept as an alias: the scanner is now a tab of the Network page.
+    if ($PageName -eq 'Scanner') { $PageName = 'Network'; Set-NetworkTab 'Scanner' }
 
     if (-not $script:Pages.ContainsKey($PageName)) { return }
 
@@ -7109,6 +7120,8 @@ $script:ClickActions = @{
     btnCmdRunNow               = { Start-CustomCommandCode -Title 'Unsaved command' -Code ([string]$script:UI.txtCmdCode.Text) }
     btnCmdNew                  = { $script:UI.txtCmdName.Text = ''; $script:UI.txtCmdCode.Text = ''; $script:EditingCommand = '' }
     btnCmdExport               = { Export-CustomCommands }
+    btnNetTabTools             = { Set-NetworkTab 'Tools' }
+    btnNetTabScanner           = { Set-NetworkTab 'Scanner' }
     btnCmdExportBuiltin        = { Export-BuiltinCommandSet }
     btnCmdImport               = { Import-CustomCommands }
     btnCmdFolder               = { Open-PathExternal ((Get-AppStoragePaths).Config) }
@@ -7180,7 +7193,7 @@ function Start-ITHelpDeskApp {
     $script:Pages = @{}
     $script:NavButtons = @{}
 
-    foreach ($Name in @('Dashboard', 'Diagnostics', 'Fixes', 'Log', 'Network', 'Scanner', 'Hardware', 'Remote', 'Maintenance', 'Security', 'Printers', 'AD', 'Tweaks', 'Commands', 'Optimizer', 'Programs', 'Reports', 'Settings')) {
+    foreach ($Name in @('Dashboard', 'Diagnostics', 'Fixes', 'Log', 'Network', 'Hardware', 'Remote', 'Maintenance', 'Security', 'Printers', 'AD', 'Tweaks', 'Commands', 'Optimizer', 'Programs', 'Reports', 'Settings')) {
         $script:Pages[$Name] = $script:UI['page' + $Name]
     }
 

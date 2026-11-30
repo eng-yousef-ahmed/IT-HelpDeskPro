@@ -178,5 +178,13 @@ try {
 finally { $env:HOME = $OldHome; $env:LOCALAPPDATA = $OldLocal; Remove-Item -LiteralPath $BTmp -Recurse -Force -ErrorAction SilentlyContinue }
 Check 'Core/BuiltinCommands.json is valid and is a list' ((Get-Content -LiteralPath (Join-Path $Root 'Core/BuiltinCommands.json') -Raw | ConvertFrom-Json -NoEnumerate) -is [array])
 
+# ---- Network page: Tools + Scanner panes ----
+$NetNeed = @('paneNetTools', 'paneNetScanner', 'btnNetTabTools', 'btnNetTabScanner', 'txtScanRange', 'btnScanRun', 'btnPortCheck', 'btnSpeedTest', 'txtScanOutput')
+$NetMissing = @($NetNeed | Where-Object { $XamlNames -notcontains $_ })
+Check 'network page: tool and scanner panes and tab buttons exist' ($NetMissing.Count -eq 0) ($NetMissing -join ', ')
+Check 'network page: no separate Scanner page or nav button left' (($XamlText -notmatch 'x:Name="pageScanner"') -and ($XamlText -notmatch 'Tag="Scanner"') -and ($MainText -notmatch "'Scanner',\s*'Hardware'"))
+$NetPage = [regex]::Match($XamlText, '(?s)<Grid x:Name="pageNetwork".*?\n                </Grid>\r?\n').Value
+Check 'network page: scanner pane is inside the Network page' ($NetPage -match 'paneNetScanner' -and $NetPage -match 'txtScanRange')
+
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green

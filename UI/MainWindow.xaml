@@ -233,11 +233,7 @@
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
-                        <Button x:Name="btnNetwork" Content="Network Tools" Tag="Network"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
-                                HorizontalContentAlignment="Left" Padding="15,0"/>
-
-                        <Button x:Name="btnScanner" Content="Network Scanner" Tag="Scanner"
+                        <Button x:Name="btnNetwork" Content="Network" Tag="Network" ToolTip="Network tools, network scanner, port check, speed test, DNS, ping"
                                 Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
@@ -618,63 +614,6 @@
                 </ScrollViewer>
 
                 <!-- ================================== -->
-                <!-- NETWORK SCANNER -->
-                <!-- ================================== -->
-
-                <ScrollViewer x:Name="pageScanner" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel>
-
-                    <TextBlock Text="Network Scanner" FontSize="20" FontWeight="Bold" Margin="0,0,0,4"/>
-                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"
-                               Text="Find the devices on the local network, check whether ports are open on a device (printers, servers, remote desktop) and measure the internet speed."/>
-
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Text="Scan the local network" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Style="{StaticResource Muted}" Text="Network range (the first three numbers of the IP address; the range is filled in automatically)." Margin="0,0,0,6"/>
-                            <WrapPanel>
-                                <TextBox x:Name="txtScanRange" Style="{StaticResource InputBox}" Width="200" Height="32" Margin="0,0,10,6"/>
-                                <Button x:Name="btnScanRun" Content="Scan Network" Height="32" Padding="16,0" Margin="0,0,8,6" FontWeight="Bold"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Text="Port check" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Style="{StaticResource Muted}" Text="Host name or IP, and the ports to test separated by commas (80 web, 445 file sharing, 3389 remote desktop, 9100 network printer)." TextWrapping="Wrap" Margin="0,0,0,6"/>
-                            <WrapPanel>
-                                <TextBlock Text="Host:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="#D5DCE5"/>
-                                <TextBox x:Name="txtPortHost" Style="{StaticResource InputBox}" Width="200" Height="32" Margin="0,0,12,6"/>
-                                <TextBlock Text="Ports:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="#D5DCE5"/>
-                                <TextBox x:Name="txtPortList" Style="{StaticResource InputBox}" Width="240" Height="32" Margin="0,0,12,6" Text="22,80,443,445,3389,9100"/>
-                                <Button x:Name="btnPortCheck" Content="Check Ports" Height="32" Padding="16,0" Margin="0,0,8,6"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Text="Internet speed" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Style="{StaticResource Muted}" Text="Measures the latency and the download speed (downloads a 25 MB test file)." Margin="0,0,0,6"/>
-                            <Button x:Name="btnSpeedTest" Content="Run Speed Test" Height="32" Padding="16,0" HorizontalAlignment="Left" Margin="0,0,0,2"/>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Height="330" Style="{StaticResource Card}" Margin="0,0,0,12">
-                        <DockPanel>
-                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                                <TextBlock Text="Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
-                                <Button x:Name="btnScanClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
-                            </DockPanel>
-                            <TextBox x:Name="txtScanOutput" Style="{StaticResource OutputBox}" Text="Scan results will appear here..."/>
-                        </DockPanel>
-                    </Border>
-
-                </StackPanel>
-                </ScrollViewer>
-
-                <!-- ================================== -->
                 <!-- HARDWARE AND DRIVERS -->
                 <!-- ================================== -->
 
@@ -809,7 +748,17 @@
                 <!-- ================================== -->
 
                 <Grid x:Name="pageNetwork" Visibility="Collapsed">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                        <Button x:Name="btnNetTabTools" Content="Network Tools" Height="34" Padding="18,0" Margin="0,0,8,0" FontWeight="Bold"/>
+                        <Button x:Name="btnNetTabScanner" Content="Network Scanner" Height="34" Padding="18,0" Background="#414957"/>
+                    </StackPanel>
+
+                    <ScrollViewer x:Name="paneNetTools" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
 
                             <TextBlock Text="Network Tools" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
@@ -920,6 +869,59 @@
                             </Border>
 
                         </StackPanel>
+                    </ScrollViewer>
+
+    <ScrollViewer x:Name="paneNetScanner" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+
+                        <TextBlock Text="Network Scanner" FontSize="20" FontWeight="Bold" Margin="0,0,0,4"/>
+                        <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"
+                                   Text="Find the devices on the local network, check whether ports are open on a device (printers, servers, remote desktop) and measure the internet speed."/>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Scan the local network" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Style="{StaticResource Muted}" Text="Network range (the first three numbers of the IP address; the range is filled in automatically)." Margin="0,0,0,6"/>
+                                <WrapPanel>
+                                    <TextBox x:Name="txtScanRange" Style="{StaticResource InputBox}" Width="200" Height="32" Margin="0,0,10,6"/>
+                                    <Button x:Name="btnScanRun" Content="Scan Network" Height="32" Padding="16,0" Margin="0,0,8,6" FontWeight="Bold"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Port check" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Style="{StaticResource Muted}" Text="Host name or IP, and the ports to test separated by commas (80 web, 445 file sharing, 3389 remote desktop, 9100 network printer)." TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                <WrapPanel>
+                                    <TextBlock Text="Host:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="#D5DCE5"/>
+                                    <TextBox x:Name="txtPortHost" Style="{StaticResource InputBox}" Width="200" Height="32" Margin="0,0,12,6"/>
+                                    <TextBlock Text="Ports:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="#D5DCE5"/>
+                                    <TextBox x:Name="txtPortList" Style="{StaticResource InputBox}" Width="240" Height="32" Margin="0,0,12,6" Text="22,80,443,445,3389,9100"/>
+                                    <Button x:Name="btnPortCheck" Content="Check Ports" Height="32" Padding="16,0" Margin="0,0,8,6"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Internet speed" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Style="{StaticResource Muted}" Text="Measures the latency and the download speed (downloads a 25 MB test file)." Margin="0,0,0,6"/>
+                                <Button x:Name="btnSpeedTest" Content="Run Speed Test" Height="32" Padding="16,0" HorizontalAlignment="Left" Margin="0,0,0,2"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Height="330" Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                    <TextBlock Text="Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                                    <Button x:Name="btnScanClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                </DockPanel>
+                                <TextBox x:Name="txtScanOutput" Style="{StaticResource OutputBox}" Text="Scan results will appear here..."/>
+                            </DockPanel>
+                        </Border>
+
+                    </StackPanel>
                     </ScrollViewer>
                 </Grid>
 
