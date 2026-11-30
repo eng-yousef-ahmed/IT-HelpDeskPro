@@ -1402,5 +1402,61 @@
  {
   "e": "OWNER",
   "a": "المالك"
+ },
+ {
+  "e": "Simple settings in groups. Press Save Settings to keep your changes.",
+  "a": "إعدادات بسيطة في مجموعات. اضغط حفظ الإعدادات لتثبيت تغييراتك."
+ },
+ {
+  "e": "Branding",
+  "a": "الهوية والشعار"
+ },
+ {
+  "e": "Name shown in the program (company, person or organization)",
+  "a": "الاسم الظاهر في البرنامج (شركة أو شخص أو مؤسسة)"
+ },
+ {
+  "e": "Logo shown in the program",
+  "a": "الشعار الظاهر في البرنامج"
+ },
+ {
+  "e": "Choose Logo...",
+  "a": "اختيار شعار..."
+ },
+ {
+  "e": "Use Default Logo",
+  "a": "استخدام الشعار الافتراضي"
+ },
+ {
+  "e": "Picture files only (png, jpg, bmp, gif, ico), up to 8 MB. Empty name = default name.",
+  "a": "ملفات صور فقط (png, jpg, bmp, gif, ico) حتى 8 ميجا. الاسم الفارغ = الاسم الافتراضي."
+ },
+ {
+  "e": "Language and start",
+  "a": "اللغة والبدء"
+ },
+ {
+  "e": "Page to open when the program starts",
+  "a": "الصفحة التي تفتح عند تشغيل البرنامج"
+ },
+ {
+  "e": "Create a restore point before risky actions",
+  "a": "إنشاء نقطة استعادة قبل الإجراءات الخطرة"
+ },
+ {
+  "e": "Defaults and cleanup",
+  "a": "الافتراضيات والتنظيف"
+ },
+ {
+  "e": "Backup and folders",
+  "a": "النسخ الاحتياطي والمجلدات"
+ },
+ {
+  "e": "Open Logs Folder",
+  "a": "فتح مجلد السجلات"
+ },
+ {
+  "e": "Import Settings",
+  "a": "استيراد الإعدادات"
  }
 ]

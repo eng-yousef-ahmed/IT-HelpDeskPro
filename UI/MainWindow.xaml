@@ -173,7 +173,7 @@
                            Stretch="Uniform"
                            HorizontalAlignment="Center"/>
 
-                    <TextBlock Text="IT HELP DESK PRO"
+                    <TextBlock x:Name="txtBrandTitle" Text="IT HELP DESK PRO"
                                FontSize="17"
                                FontWeight="Bold"
                                Margin="0,12,0,3"/>
@@ -184,12 +184,10 @@
 
                 </StackPanel>
 
-                <TextBlock x:Name="txtVersion"
-                           DockPanel.Dock="Bottom"
-                           Text="v10.0"
-                           Foreground="#6B7686"
-                           FontSize="11"
-                           Margin="18,8,0,14"/>
+                <StackPanel DockPanel.Dock="Bottom" Margin="18,8,0,14">
+                    <TextBlock x:Name="txtFounderCredit" Foreground="#6B7686" FontSize="10" Margin="0,0,0,2"/>
+                    <TextBlock x:Name="txtVersion" Text="v10.0" Foreground="#6B7686" FontSize="11"/>
+                </StackPanel>
 
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
 
@@ -1663,51 +1661,70 @@
                 <!-- ================================== -->
 
                 <Grid x:Name="pageSettings" Visibility="Collapsed">
+
+                    <!-- Founder watermark: fixed, set from code, behind the page, never clickable -->
+                    <Image x:Name="imgFounderWatermark" Stretch="Uniform" Opacity="0.10" Width="340" Height="340"
+                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,30,20"
+                           IsHitTestVisible="False"/>
+
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
 
                             <TextBlock Text="Settings" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
-                            <TextBlock Text="Application preferences and storage settings."
+                            <TextBlock Text="Simple settings in groups. Press Save Settings to keep your changes."
                                        Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Branding" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Name shown in the program (company, person or organization)" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="txtBrandName" Style="{StaticResource InputBox}" Width="320" MaxLength="40" HorizontalAlignment="Left" Margin="0,0,0,12"/>
+                                    <TextBlock Text="Logo shown in the program" Style="{StaticResource Muted}" Margin="0,0,0,6"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image x:Name="imgBrandPreview" Width="72" Height="72" Stretch="Uniform" Margin="0,0,14,0"/>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <Button x:Name="btnBrandLogo" Content="Choose Logo..." Width="160" Height="34" Margin="0,0,0,6"/>
+                                            <Button x:Name="btnBrandLogoReset" Content="Use Default Logo" Width="160" Height="34" Background="#414957"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <TextBlock Text="Picture files only (png, jpg, bmp, gif, ico), up to 8 MB. Empty name = default name." Style="{StaticResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Language and start" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <WrapPanel Margin="0,0,0,10">
+                                        <RadioButton x:Name="rbLangEn" Content="English" GroupName="UiLang" Margin="0,0,20,0"/>
+                                        <RadioButton x:Name="rbLangAr" Content="العربية" GroupName="UiLang"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="Page to open when the program starts" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
+                                    <ComboBox x:Name="cmbStartPage" Width="260" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                                    <CheckBox x:Name="chkAutoScan" Content="Scan the dashboard summary automatically at startup"/>
+                                </StackPanel>
+                            </Border>
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
                                     <TextBlock Text="Behavior" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
                                     <CheckBox x:Name="chkConfirm" Content="Ask for confirmation before making changes" Margin="0,0,0,8"/>
-                                    <CheckBox x:Name="chkRestorePoint" Content="Create a restore point before risky actions (Winsock / TCP-IP / Windows Update resets, printer RPC fix)" Margin="0,0,0,8"/>
-                                    <CheckBox x:Name="chkAutoScan" Content="Scan the dashboard summary automatically at startup" Margin="0,0,0,8"/>
-                                    <CheckBox x:Name="chkSafeMode" Content="Safe mode: hide Windows Tweaks, Optimizer and Custom Commands"/>
+                                    <CheckBox x:Name="chkRestorePoint" Content="Create a restore point before risky actions" Margin="0,0,0,8"/>
+                                    <CheckBox x:Name="chkSafeMode" Content="Safe mode: hide Windows Tweaks, Optimizer and Custom Commands" Margin="0,0,0,8"/>
+                                    <TextBlock x:Name="txtSafeStatus" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
-                                    <TextBlock Text="Defaults" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Defaults and cleanup" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
                                     <TextBlock Text="Default ping host" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="txtSetPing" Style="{StaticResource InputBox}" Width="260" HorizontalAlignment="Left" Margin="0,0,0,10"/>
                                     <TextBlock Text="Default DNS lookup host" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
-                                    <TextBox x:Name="txtSetDns" Style="{StaticResource InputBox}" Width="260" HorizontalAlignment="Left"/>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <TextBlock Text="Retention" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <TextBox x:Name="txtSetDns" Style="{StaticResource InputBox}" Width="260" HorizontalAlignment="Left" Margin="0,0,0,10"/>
                                     <TextBlock Text="Delete log files older than (days, 1-3650)" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="txtSetLogDays" Style="{StaticResource InputBox}" Width="120" HorizontalAlignment="Left" Margin="0,0,0,10"/>
                                     <TextBlock Text="Delete report files older than (days, 1-3650)" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="txtSetReportDays" Style="{StaticResource InputBox}" Width="120" HorizontalAlignment="Left"/>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <TextBlock Text="Language" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
-                                    <TextBlock Text="Menus, titles and buttons. Messages and reports stay in English." Style="{StaticResource Muted}" Margin="0,0,0,8"/>
-                                    <WrapPanel>
-                                        <RadioButton x:Name="rbLangEn" Content="English" GroupName="UiLang" Margin="0,0,20,0"/>
-                                        <RadioButton x:Name="rbLangAr" Content="العربية" GroupName="UiLang"/>
-                                    </WrapPanel>
                                 </StackPanel>
                             </Border>
 
@@ -1732,19 +1749,24 @@
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
-                                    <TextBlock Text="Storage" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
-                                    <TextBlock x:Name="txtStorageInfo" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
+                                    <TextBlock Text="Backup and folders" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                                    <TextBlock x:Name="txtStorageInfo" Style="{StaticResource Muted}" Margin="0,0,0,12" TextWrapping="Wrap"/>
                                     <WrapPanel>
-                                        <Button x:Name="btnOpenData" Content="Open Data Folder" Width="160" Height="34" Margin="0,0,8,0" Background="#414957"/>
-                                        <Button x:Name="btnExportSettings" Content="Export Settings" Width="160" Height="34" Background="#414957"/>
+                                        <Button x:Name="btnOpenData" Content="Open Data Folder" Width="160" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnOpenLogs" Content="Open Logs Folder" Width="160" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnExportSettings" Content="Export Settings" Width="160" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnImportSettings" Content="Import Settings" Width="160" Height="34" Margin="0,0,8,8" Background="#414957"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
 
-                            <Border Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <TextBlock Text="About" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
-                                    <TextBlock x:Name="txtAbout" Style="{StaticResource Muted}"/>
+                            <Border x:Name="cardFounder" Style="{StaticResource Card}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Image x:Name="imgFounderMark" Width="56" Height="56" Stretch="Uniform" Margin="0,0,14,0"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="txtFounderCard" FontWeight="Bold" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="txtAbout" Style="{StaticResource Muted}" Margin="0,4,0,0"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
 

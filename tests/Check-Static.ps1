@@ -85,7 +85,7 @@ $Wired = @([regex]::Matches($ClickBlock, '(?m)^\s*(btn[A-Za-z0-9_]+)\s*=') | For
 $MissingBtn = @($Wired | Where-Object { $XamlNames -notcontains $_ })
 Check ('xaml: all ' + $Wired.Count + ' wired buttons exist') ($MissingBtn.Count -eq 0) ($MissingBtn -join ', ')
 $Used = @()
-foreach ($M in 'NavTools', 'AdminTools', 'SafeMode', 'BuiltinCommands', 'AccessControl') {
+foreach ($M in 'NavTools', 'AdminTools', 'SafeMode', 'BuiltinCommands', 'AccessControl', 'Branding') {
     $T = Get-Content -LiteralPath (Join-Path $Root "Core/$M.ps1") -Raw -Encoding UTF8
     $Used += @([regex]::Matches($T, '\$script:UI\.([A-Za-z0-9_]+)') | ForEach-Object { $_.Groups[1].Value })
     $Used += @([regex]::Matches($T, "\$script:UI\.ContainsKey\('([A-Za-z0-9_]+)'\)") | ForEach-Object { $_.Groups[1].Value })
@@ -231,6 +231,34 @@ Check 'access: language button, access page and nav button exist in the window f
 $AccessCtl = [regex]::Match($XamlText, '(?s)x:Name="pageAccess".*?<!-- SETTINGS -->').Value
 Check 'access: page has no password box or secret field' ($AccessCtl -notmatch 'PasswordBox')
 Check 'Core/AccessPolicy.json default is valid and holds no owner' ((ConvertTo-AccessPolicy (Get-Content -LiteralPath (Join-Path $Root 'Core/AccessPolicy.json') -Raw)).Owner -eq $null)
+
+# ---- settings page rebuild: branding, founder mark, import, reset ----
+. (Join-Path $Root 'Core/Storage.ps1')
+. (Join-Path $Root 'Core/Branding.ps1')
+$SetPage = [regex]::Match($XamlText, '(?s)x:Name="pageSettings".*?(?=\r?\n            </Grid>)').Value
+foreach ($N in 'txtBrandName', 'btnBrandLogo', 'btnBrandLogoReset', 'imgBrandPreview', 'cmbStartPage', 'btnImportSettings', 'btnOpenLogs', 'txtSafeStatus', 'imgFounderWatermark', 'imgFounderMark', 'txtFounderCard', 'cardFounder', 'txtBrandTitle', 'txtFounderCredit') {
+    Check "settings: window has $N" ($XamlNames -contains $N)
+}
+Check 'settings: founder watermark is not clickable, not bound to any setting' (($SetPage -match 'x:Name="imgFounderWatermark"[^>]*IsHitTestVisible="False"') -and ($SetPage -notmatch 'Binding'))
+$Branding = Get-Content -LiteralPath (Join-Path $Root 'Core/Branding.ps1') -Raw -Encoding UTF8
+Check 'settings: founder name is fixed in code, not read from settings' (($Branding -match "FounderName = 'Eng. Yousef Ahmed'") -and ($Branding -notmatch 'Settings\.Founder'))
+$Defs = Get-AppDefaultSettings
+Check 'settings: founder is not a setting' (-not ($Defs.Keys -match 'Founder'))
+Check 'settings: new defaults exist' (($Defs.StartPage -eq 'Dashboard') -and ($Defs.BrandName -eq '') -and ($Defs.BrandLogoFile -eq ''))
+Check 'brand: name is trimmed and capped' ((Get-CleanBrandName ("  Acme`tCorp  ")) -eq 'Acme Corp' -and (Get-CleanBrandName ('x' * 100)).Length -eq 40)
+Check 'brand: bad names are refused' ((Test-BrandName ('x' * 41)) -ne '' -and (Test-BrandName 'a<b') -ne '' -and (Test-BrandName 'Acme IT') -eq '' -and (Test-BrandName '') -eq '')
+Check 'brand: logo file checks' ((Test-BrandLogoFile '/nonexistent/x.png') -ne '' -and (Test-BrandLogoFile (Join-Path $Root 'Core/Lang.ar.json')) -ne '')
+$Imp = '{"ConfirmActions":false,"LogRetentionDays":"99999","DefaultPingHost":"bad host!","DefaultDnsHost":"example.com","Language":"ar","SafeMode":false,"BrandLogoFile":"C:\\x.png","BrandName":"Acme","Unknown":1,"StartPage":"Network"}' | ConvertFrom-Json
+$Res = ConvertTo-ValidSettings $Imp $Defs
+Check 'import: valid values are kept' (($Res.Values.ConfirmActions -eq $false) -and ($Res.Values.DefaultDnsHost -eq 'example.com') -and ($Res.Values.Language -eq 'ar') -and ($Res.Values.BrandName -eq 'Acme') -and ($Res.Values.StartPage -eq 'Network'))
+Check 'import: invalid values are skipped' (($Res.Skipped -contains 'LogRetentionDays') -and ($Res.Skipped -contains 'DefaultPingHost') -and -not $Res.Values.ContainsKey('LogRetentionDays'))
+Check 'import: never imports SafeMode, logo path or unknown keys' (-not $Res.Values.ContainsKey('SafeMode') -and -not $Res.Values.ContainsKey('BrandLogoFile') -and -not $Res.Values.ContainsKey('Unknown'))
+$Cur = Get-AppDefaultSettings; $Cur.SafeMode = $true; $Cur.BrandName = 'Acme'; $Cur.BrandLogoFile = 'brand-logo.png'; $Cur.Language = 'ar'; $Cur.LogRetentionDays = 7
+$Rst = Get-ResetSettings $Cur (Get-AppDefaultSettings)
+Check 'reset: keeps safe mode and branding, resets the rest' (($Rst.SafeMode -eq $true) -and ($Rst.BrandName -eq 'Acme') -and ($Rst.BrandLogoFile -eq 'brand-logo.png') -and ($Rst.Language -eq 'en') -and ($Rst.LogRetentionDays -eq 30))
+$MainText = Get-Content -LiteralPath (Join-Path $Root 'IT-HelpDeskPro.ps1') -Raw -Encoding UTF8
+Check 'settings: founder mark is re-applied at startup and on the Settings page' (($MainText -match 'Initialize-Branding') -and ($MainText -match '(?s)function Show-SettingsPage.*?Assert-FounderMark') -and ($MainText -match '(?s)function Save-SettingsFromUI.*?Assert-FounderMark'))
+Check 'settings: Save validates the brand name and the Reset keeps safe mode' (($MainText -match 'Test-BrandName') -and ($MainText -match 'Get-ResetSettings'))
 
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green

@@ -146,6 +146,15 @@ if (-not (Test-Path -LiteralPath $AccessControlModule)) {
 
 . $AccessControlModule
 
+$BrandingModule = Join-Path $script:AppRoot 'Core\Branding.ps1'
+
+if (-not (Test-Path -LiteralPath $BrandingModule)) {
+    Show-FatalError "Branding module not found:`n$BrandingModule"
+    return
+}
+
+. $BrandingModule
+
 try {
     $null = Initialize-AppStorage -AppRoot $script:AppRoot
 }
@@ -4544,6 +4553,8 @@ function Export-ServiceLog {
 }
 
 function Get-LogoBase64 {
+    $Brand = Get-BrandLogoBase64
+    if ($Brand) { return $Brand }
     if ($script:LogoBase64) { return [string]$script:LogoBase64 }
 
     foreach ($File in @('Assets\Logo.png', 'Assets\logo.png')) {
@@ -6772,17 +6783,23 @@ function Show-SettingsPage {
     $script:UI.chkSafeMode.IsChecked     = (Test-SafeModeActive)
     $script:UI.chkSafeMode.IsEnabled     = (-not (Test-SafeModeLocked))
     $script:UI.rbLangEn.IsChecked        = ([string]$S.Language -ne 'ar')
+    $script:UI.txtBrandName.Text         = [string]$S.BrandName
+
+    Update-StartPageChoices
+    Update-SafeStatusText
+    Update-BrandUi
+    Assert-FounderMark
 
     $Paths = Get-AppStoragePaths
     $Mode  = 'User profile (%LOCALAPPDATA%)'
     if ($Paths.Portable) { $Mode = 'Portable (next to the application)' }
 
     $script:UI.txtStorageInfo.Text =
-        ("Mode: {0}`nData folder: {1}`nSettings: {2}`n`nTo keep all data next to the application, create an empty file named portable.flag in the application folder and restart." -f
-            $Mode, $Paths.Base, (Join-Path $Paths.Config 'Settings.json'))
+        ("Mode: {0}`nData folder: {1}`nSettings: {2}`nLogs: {3}" -f
+            $Mode, $Paths.Base, (Join-Path $Paths.Config 'Settings.json'), $Paths.Logs)
 
     $script:UI.txtAbout.Text =
-        ("IT Help Desk Pro v{0}`nPowerShell {1} | {2}`nAdministrator: {3}`n(c) Eng.Yousef Ahmed" -f
+        ("IT Help Desk Pro v{0}`nPowerShell {1} | {2}`nAdministrator: {3}" -f
             $script:AppVersion, $PSVersionTable.PSVersion, [System.Environment]::OSVersion.VersionString, $script:IsAdmin)
 }
 
@@ -6805,10 +6822,17 @@ function Save-SettingsFromUI {
         $Errors.Add('Report retention must be a number between 1 and 3650.')
     }
 
+    $BrandProblem = Test-BrandName ([string]$script:UI.txtBrandName.Text)
+    if ($BrandProblem) { $Errors.Add($BrandProblem) }
+
     if ($Errors.Count -gt 0) {
         Show-AppMessage ($Errors -join "`n") 'Settings not saved' 'Warning'
         return
     }
+
+    $StartPage = 'Dashboard'
+    $Picked = $script:UI.cmbStartPage.SelectedItem
+    if ($null -ne $Picked -and $null -ne $Picked.Tag -and $script:Pages.ContainsKey([string]$Picked.Tag)) { $StartPage = [string]$Picked.Tag }
 
     $script:Settings.ConfirmActions      = ($script:UI.chkConfirm.IsChecked -eq $true)
     $script:Settings.CreateRestorePoint  = ($script:UI.chkRestorePoint.IsChecked -eq $true)
@@ -6819,6 +6843,8 @@ function Save-SettingsFromUI {
     $script:Settings.ReportRetentionDays = $ReportDays
     $script:Settings.UpdateFolder        = ([string]$script:UI.txtSetUpdate.Text).Trim()
     $script:Settings.AutoCheckUpdates    = ($script:UI.chkAutoUpdate.IsChecked -eq $true)
+    $script:Settings.StartPage           = $StartPage
+    $script:Settings.BrandName           = (Get-CleanBrandName ([string]$script:UI.txtBrandName.Text))
     if (-not (Test-SafeModeLocked)) { $script:Settings.SafeMode = ($script:UI.chkSafeMode.IsChecked -eq $true) }
     $script:Settings.Language            = $(if ($script:UI.rbLangAr.IsChecked -eq $true) { 'ar' } else { 'en' })
 
@@ -6827,21 +6853,27 @@ function Save-SettingsFromUI {
         Write-AppLog -Source 'Settings' -Message 'Settings saved.'
         Set-UiLanguage ([string]$script:Settings.Language)
         Update-SafeModeUi
+        Update-BrandUi
+        Assert-FounderMark
+        Update-SafeStatusText
         Set-Status 'Settings saved.'
     }
     catch { Show-AppMessage ('Could not save settings:' + "`n" + $_.Exception.Message) 'Settings' 'Error' }
 }
 
 function Reset-SettingsToDefault {
-    if (-not (Confirm-AppAction 'Restore all settings to their defaults?' 'Restore defaults' -Force)) { return }
+    if (-not (Confirm-AppAction 'Restore all settings to their defaults? Safe mode, the name and the logo stay as they are.' 'Restore defaults' -Force)) { return }
 
-    $script:Settings = Get-AppDefaultSettings
+    # Safe mode and the branding are kept: a reset must not switch safe mode off.
+    $script:Settings = Get-ResetSettings $script:Settings (Get-AppDefaultSettings)
 
     try { Save-AppSettings -Settings $script:Settings } catch { }
 
     Show-SettingsPage
     Set-UiLanguage 'en'
     Update-SafeModeUi
+    Update-BrandUi
+    Assert-FounderMark
     Set-Status 'Default settings restored.'
 }
 
@@ -6996,6 +7028,10 @@ $script:ClickActions = @{
     btnLogCopyTicket           = { Copy-LogTicketText }
     btnUpdateFolderCheck       = { Start-UpdateFolderCheck }
     btnExportSettings          = { Export-AppSettingsFile }
+    btnImportSettings          = { Import-AppSettingsFile }
+    btnOpenLogs                = { Open-LogsFolder }
+    btnBrandLogo               = { Select-BrandLogo }
+    btnBrandLogoReset          = { Reset-BrandLogo }
     btnFixClear                = { Clear-Output 'txtFixOutput' }
 
     # Service log and device report
@@ -7303,6 +7339,7 @@ function Start-ITHelpDeskApp {
         $script:UI.txtPrivilege.Text = 'Standard user'
     }
 
+    Initialize-Branding
     Initialize-NavTools
     Initialize-AccessControl
     Update-SafeModeUi
@@ -7351,7 +7388,8 @@ function Start-ITHelpDeskApp {
         if ($script:AutoScanDone) { return }
         $script:AutoScanDone = $true
 
-        Show-AppPage 'Dashboard'
+        Assert-FounderMark
+        Show-AppPage (Get-StartPage)
         if ([bool]$script:Settings.AutoScanOnStart) { Start-DashboardScan }
         if ([bool]$script:Settings.AutoCheckUpdates -and -not [string]::IsNullOrWhiteSpace([string]$script:Settings.UpdateFolder)) { try { Start-UpdateCheck -Quiet } catch { } }
     })

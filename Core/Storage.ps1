@@ -32,6 +32,9 @@ function Get-AppDefaultSettings {
         Language            = 'en'
         SafeMode            = $false
         FavoriteFixes       = 'internet,dns,wifi,slowpc'
+        StartPage           = 'Dashboard'
+        BrandName           = ''
+        BrandLogoFile       = ''
     }
 }
 
