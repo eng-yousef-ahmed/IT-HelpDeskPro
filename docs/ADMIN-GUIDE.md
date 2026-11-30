@@ -63,3 +63,12 @@ Commands you add are saved in `Data\Config\CustomCommands.json`. An exe cannot r
 3. Without a rebuild: copy `BuiltinCommands.json` next to the exe on a PC and restart the program.
 
 Limits: delete in the program only hides a built-in on that PC (list kept in `Data\Config\DeletedBuiltins.json`); to remove it everywhere, export again and rebuild. A command added after the last build exists only in that PC's Data folder (mirrored in `%LOCALAPPDATA%\ITHelpDeskPro`, restored if Data is missing on the same PC) until you export again.
+
+## 7. Admin & Access (owner only) / الإدارة والصلاحيات
+
+- Menu: **OWNER > Admin & Access** (or **Ctrl+Shift+A** from anywhere, even when a profile hides the menu button).
+- First use: you choose the owner password in a dialog (8+ characters). Only a salted hash is stored, in `Data\Config\Access.json`. It cannot be recovered; if lost, delete that file and set a new one.
+- Profiles: Professional (everything, cannot be edited), Work (hides Tweaks, Optimizer, Custom Commands), Beginner (Quick Fixes, Service Log, Network, Printers, Reports). Create your own: tick pages, "Save as New Profile". "Use Selected Profile" sets the one the program starts with. Safe mode still hides its pages on top of the profile.
+- Giving the program to others: Export Policy for Build > save as `Core\AccessPolicy.json` > `python build/bundle.py` > `build/Build-Exe.ps1`. The exe carries your hash and profiles; others cannot set a different owner password. Give only the exe, not the source folder.
+- Limits: this is a convenience lock. A person with Administrator rights on the PC can edit or delete files in `Data`, change `Settings.json`, or run the source. A local `Access.json` with a different owner is ignored when the exe carries yours, but a copy that reuses your hash can change the profile on that PC. Keep AccessPolicy.json private (it holds the hash); use a long password.
+- Language: the **EN | عربي** button in the window header switches language for any user.

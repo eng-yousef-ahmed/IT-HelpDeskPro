@@ -33,23 +33,45 @@ function Test-SafeModeActive {
 }
 
 function Test-PageBlockedBySafeMode {
+    # Name kept for the callers: a page is blocked by safe mode OR by the active access profile (Core\AccessControl.ps1).
     param([string]$PageName)
-    return ((Test-SafeModeActive) -and ($script:SafeModePages -contains $PageName))
+
+    if ((Test-SafeModeActive) -and ($script:SafeModePages -contains $PageName)) { return $true }
+
+    if (Get-Command -Name Test-PageBlockedByProfile -CommandType Function -ErrorAction SilentlyContinue) { return (Test-PageBlockedByProfile $PageName) }
+
+    return $false
 }
 
-# Show or hide the risky navigation buttons to match the current mode.
+# Show or hide the navigation buttons to match safe mode and the active access profile.
 function Update-SafeModeUi {
     $Active = Test-SafeModeActive
 
-    foreach ($PageName in $script:SafeModePages) {
-        if (-not $script:NavButtons.ContainsKey($PageName)) { continue }
-        if ($Active) { $script:NavButtons[$PageName].Visibility = [System.Windows.Visibility]::Collapsed }
-        else         { $script:NavButtons[$PageName].Visibility = [System.Windows.Visibility]::Visible }
+    foreach ($PageName in @($script:NavButtons.Keys)) {
+        if ($PageName -eq 'Access') { continue }
+        if (Test-PageBlockedBySafeMode $PageName) { $script:NavButtons[$PageName].Visibility = [System.Windows.Visibility]::Collapsed }
+        else                                      { $script:NavButtons[$PageName].Visibility = [System.Windows.Visibility]::Visible }
+    }
+
+    # Admin & Access: its menu button is shown only for a profile that allows everything (open it with Ctrl+Shift+A otherwise).
+    $ShowOwner = $true
+    if (Get-Command -Name Get-AccessProfile -CommandType Function -ErrorAction SilentlyContinue) {
+        if ($null -ne $script:AccessPolicy) { $ShowOwner = Test-ProfileAllowsAll (Get-AccessProfile $script:AccessPolicy ([string]$script:AccessPolicy.ActiveProfile)) }
+    }
+    if ($script:NavButtons.ContainsKey('Access')) {
+        if ($ShowOwner) { $script:NavButtons['Access'].Visibility = [System.Windows.Visibility]::Visible }
+        else            { $script:NavButtons['Access'].Visibility = [System.Windows.Visibility]::Collapsed }
+    }
+    if ($script:UI.ContainsKey('lblNavOwner')) {
+        if ($ShowOwner) { $script:UI.lblNavOwner.Visibility = [System.Windows.Visibility]::Visible }
+        else            { $script:UI.lblNavOwner.Visibility = [System.Windows.Visibility]::Collapsed }
     }
 
     if ($script:UI.ContainsKey('lblNavAdvanced')) {
-        if ($Active) { $script:UI.lblNavAdvanced.Visibility = [System.Windows.Visibility]::Collapsed }
-        else         { $script:UI.lblNavAdvanced.Visibility = [System.Windows.Visibility]::Visible }
+        $AnyAdvanced = $false
+        foreach ($PageName in $script:SafeModePages) { if ($script:NavButtons.ContainsKey($PageName) -and $script:NavButtons[$PageName].Visibility -eq [System.Windows.Visibility]::Visible) { $AnyAdvanced = $true } }
+        if ($AnyAdvanced) { $script:UI.lblNavAdvanced.Visibility = [System.Windows.Visibility]::Visible }
+        else              { $script:UI.lblNavAdvanced.Visibility = [System.Windows.Visibility]::Collapsed }
     }
 
     if ($script:UI.ContainsKey('chkSafeMode')) {
@@ -57,21 +79,19 @@ function Update-SafeModeUi {
         $script:UI.chkSafeMode.IsEnabled = (-not (Test-SafeModeLocked))
     }
 
-    if ($script:UI.ContainsKey('txtPrivilege') -and $Active) {
-        $script:UI.txtPrivilege.Text = ([string]$script:UI.txtPrivilege.Text) -replace ' \(safe mode\)$', ''
-        $script:UI.txtPrivilege.Text = [string]$script:UI.txtPrivilege.Text + ' (safe mode)'
-    }
-    elseif ($script:UI.ContainsKey('txtPrivilege')) {
-        $script:UI.txtPrivilege.Text = ([string]$script:UI.txtPrivilege.Text) -replace ' \(safe mode\)$', ''
+    if ($script:UI.ContainsKey('txtPrivilege')) {
+        $Base = [string]$script:UI.txtPrivilege.Text
+        while ($Base -match ' \((safe mode|profile: [^)]*)\)$') { $Base = $Base -replace ' \((safe mode|profile: [^)]*)\)$', '' }
+        if ($Active) { $Base += ' (safe mode)' }
+        if ($null -ne $script:AccessPolicy -and [string]$script:AccessPolicy.ActiveProfile -ne 'Professional') { $Base += (' (profile: {0})' -f [string]$script:AccessPolicy.ActiveProfile) }
+        $script:UI.txtPrivilege.Text = $Base
     }
 
     # If the user is looking at a page that just became hidden, go back to the dashboard.
-    if ($Active) {
-        foreach ($PageName in $script:SafeModePages) {
-            if ($script:Pages.ContainsKey($PageName) -and $script:Pages[$PageName].Visibility -eq [System.Windows.Visibility]::Visible) {
-                Show-AppPage 'Dashboard'
-                break
-            }
+    foreach ($PageName in @($script:Pages.Keys)) {
+        if ($PageName -ne 'Access' -and (Test-PageBlockedBySafeMode $PageName) -and $script:Pages[$PageName].Visibility -eq [System.Windows.Visibility]::Visible) {
+            Show-AppPage 'Dashboard'
+            break
         }
     }
 }

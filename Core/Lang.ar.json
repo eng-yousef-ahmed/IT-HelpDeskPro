@@ -1330,5 +1330,77 @@
  {
   "e": "Network",
   "a": "الشبكة"
+ },
+ {
+  "e": "Access profiles",
+  "a": "ملفات الصلاحيات"
+ },
+ {
+  "e": "Active profile on this program: Professional",
+  "a": "الملف المفعّل في هذا البرنامج: Professional"
+ },
+ {
+  "e": "Admin & Access",
+  "a": "الإدارة والصلاحيات"
+ },
+ {
+  "e": "Change Owner Password",
+  "a": "تغيير كلمة مرور المالك"
+ },
+ {
+  "e": "Delete Selected Profile",
+  "a": "حذف الملف المحدد"
+ },
+ {
+  "e": "Export Policy for Build",
+  "a": "تصدير السياسة للبناء"
+ },
+ {
+  "e": "Lock Now",
+  "a": "قفل الآن"
+ },
+ {
+  "e": "Owner only. Choose which pages each kind of user can see. The program starts with the active profile. Leaving this page locks it again.",
+  "a": "للمالك فقط. اختر الصفحات التي يراها كل نوع من المستخدمين. يبدأ البرنامج بالملف المفعّل. مغادرة هذه الصفحة تقفلها من جديد."
+ },
+ {
+  "e": "Owner password and distribution",
+  "a": "كلمة مرور المالك والتوزيع"
+ },
+ {
+  "e": "Pages",
+  "a": "الصفحات"
+ },
+ {
+  "e": "Pages in the selected profile",
+  "a": "صفحات الملف المحدد"
+ },
+ {
+  "e": "Profile",
+  "a": "الملف"
+ },
+ {
+  "e": "Save Changes to Profile",
+  "a": "حفظ التغييرات في الملف"
+ },
+ {
+  "e": "Save as New Profile",
+  "a": "حفظ كملف جديد"
+ },
+ {
+  "e": "Select a profile above, tick the pages it may open, then Save Changes. Dashboard is always visible. Safe mode still hides its pages on top of the profile.",
+  "a": "اختر ملفاً من الأعلى، علّم الصفحات المسموحة ثم احفظ. لوحة المعلومات تظهر دائماً. الوضع الآمن يخفي صفحاته فوق الملف."
+ },
+ {
+  "e": "To lock a copy you give to others: Export Policy, save it as Core\\AccessPolicy.json, rebuild the exe. The exe then carries your password hash and profiles and nobody else can set a password. Give people only the compiled exe, not the source folder. This is a convenience lock: a person with Administrator rights on a PC can still edit or delete files in the Data folder.",
+  "a": "لقفل نسخة تعطيها لغيرك: صدّر السياسة واحفظها باسم Core\\AccessPolicy.json ثم أعد بناء الـ exe. يحمل الـ exe بصمة كلمة مرورك والملفات ولا يستطيع أحد تعيين كلمة أخرى. أعطِ الناس ملف الـ exe فقط وليس مجلد المصدر. هذا قفل للتنظيم وليس حماية مطلقة: من لديه صلاحيات مدير على الجهاز يستطيع تعديل ملفات Data أو حذفها."
+ },
+ {
+  "e": "Use Selected Profile",
+  "a": "استخدام الملف المحدد"
+ },
+ {
+  "e": "OWNER",
+  "a": "المالك"
  }
 ]

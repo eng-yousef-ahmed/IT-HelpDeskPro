@@ -85,7 +85,7 @@ $Wired = @([regex]::Matches($ClickBlock, '(?m)^\s*(btn[A-Za-z0-9_]+)\s*=') | For
 $MissingBtn = @($Wired | Where-Object { $XamlNames -notcontains $_ })
 Check ('xaml: all ' + $Wired.Count + ' wired buttons exist') ($MissingBtn.Count -eq 0) ($MissingBtn -join ', ')
 $Used = @()
-foreach ($M in 'NavTools', 'AdminTools', 'SafeMode', 'BuiltinCommands') {
+foreach ($M in 'NavTools', 'AdminTools', 'SafeMode', 'BuiltinCommands', 'AccessControl') {
     $T = Get-Content -LiteralPath (Join-Path $Root "Core/$M.ps1") -Raw -Encoding UTF8
     $Used += @([regex]::Matches($T, '\$script:UI\.([A-Za-z0-9_]+)') | ForEach-Object { $_.Groups[1].Value })
     $Used += @([regex]::Matches($T, "\$script:UI\.ContainsKey\('([A-Za-z0-9_]+)'\)") | ForEach-Object { $_.Groups[1].Value })
@@ -185,6 +185,52 @@ Check 'network page: tool and scanner panes and tab buttons exist' ($NetMissing.
 Check 'network page: no separate Scanner page or nav button left' (($XamlText -notmatch 'x:Name="pageScanner"') -and ($XamlText -notmatch 'Tag="Scanner"') -and ($MainText -notmatch "'Scanner',\s*'Hardware'"))
 $NetPage = [regex]::Match($XamlText, '(?s)<Grid x:Name="pageNetwork".*?\n                </Grid>\r?\n').Value
 Check 'network page: scanner pane is inside the Network page' ($NetPage -match 'paneNetScanner' -and $NetPage -match 'txtScanRange')
+
+# ---- Admin & Access: owner password, profiles, language button ----
+. (Join-Path $Root 'Core/AccessControl.ps1')
+$Rec = New-PasswordRecord 'correct horse battery'
+$Rec2 = New-PasswordRecord 'correct horse battery'
+Check 'access: right password is accepted' (Test-PasswordRecord $Rec 'correct horse battery')
+Check 'access: wrong, empty and near passwords are refused' (-not (Test-PasswordRecord $Rec 'wrong') -and -not (Test-PasswordRecord $Rec '') -and -not (Test-PasswordRecord $Rec 'correct horse batterY'))
+Check 'access: same password gets a different salt and hash each time' ($Rec.Salt -ne $Rec2.Salt -and $Rec.Hash -ne $Rec2.Hash)
+Check 'access: record holds no plain text' (($Rec | ConvertTo-Json) -notmatch 'correct horse')
+Check 'access: broken or missing record is refused' (-not (Test-PasswordRecord $null 'x') -and -not (Test-PasswordRecord ([pscustomobject]@{ Salt = '!!'; Hash = '??'; Iterations = 100000 }) 'x'))
+$Def = ConvertTo-AccessPolicy ''
+Check 'access: empty policy has no owner and the 3 default profiles' ($null -eq $Def.Owner -and $Def.Profiles.Count -eq 3 -and $Def.ActiveProfile -eq 'Professional')
+$Js = ConvertTo-AccessPolicyJson ([pscustomobject]@{ Owner = $Rec; ActiveProfile = 'Beginner'; Profiles = @(Get-DefaultAccessProfiles) })
+$Rt = ConvertTo-AccessPolicy $Js
+Check 'access: policy JSON round trip keeps owner, active profile and pages' ($Rt.Owner.Hash -eq $Rec.Hash -and $Rt.ActiveProfile -eq 'Beginner' -and (@((Get-AccessProfile $Rt 'Beginner').Pages) -contains 'Printers') -and (Test-PasswordRecord $Rt.Owner 'correct horse battery'))
+Check 'access: bad JSON gives the default policy' ((ConvertTo-AccessPolicy '{not json').Profiles.Count -eq 3)
+$Single = ConvertTo-AccessPolicy '{"Profiles":[{"Name":"Solo","Pages":"Fixes"}],"ActiveProfile":"Nope"}'
+Check 'access: single page string becomes a list, unknown active profile falls back, Professional is always kept' ((@((Get-AccessProfile $Single 'Solo').Pages) -join ',') -eq 'Fixes' -and $Single.ActiveProfile -eq 'Professional' -and $null -ne (Get-AccessProfile $Single 'Professional'))
+Check 'access: Professional is forced to allow everything' (Test-ProfileAllowsAll (Get-AccessProfile (ConvertTo-AccessPolicy '{"Profiles":[{"Name":"Professional","Pages":["Fixes"]}]}') 'Professional'))
+$Beg = Get-AccessProfile $Def 'Beginner'
+Check 'access: Beginner sees Dashboard and Fixes, not Tweaks, Commands or Security' ((Test-ProfileAllowsPage $Beg 'Dashboard') -and (Test-ProfileAllowsPage $Beg 'Fixes') -and -not (Test-ProfileAllowsPage $Beg 'Tweaks') -and -not (Test-ProfileAllowsPage $Beg 'Commands') -and -not (Test-ProfileAllowsPage $Beg 'Security'))
+Check 'access: Admin & Access is never decided by a profile' (Test-ProfileAllowsPage $Beg 'Access')
+Check 'access: Work hides only the 3 advanced pages' ((@($script:AccessPageList | Where-Object { -not (Test-ProfileAllowsPage (Get-AccessProfile $Def 'Work') $_) }) -join ',') -eq 'Tweaks,Optimizer,Commands')
+$Bund = ConvertTo-AccessPolicy $Js
+$Same = ConvertTo-AccessPolicy (ConvertTo-AccessPolicyJson ([pscustomobject]@{ Owner = $Rec; ActiveProfile = 'Work'; Profiles = @(Get-DefaultAccessProfiles) }))
+$Other = ConvertTo-AccessPolicy (ConvertTo-AccessPolicyJson ([pscustomobject]@{ Owner = (New-PasswordRecord 'stranger password'); ActiveProfile = 'Professional'; Profiles = @(Get-DefaultAccessProfiles) }))
+Check 'access: local file with the same owner as the built-in policy is used' ((Resolve-AccessPolicy $Bund $Same).ActiveProfile -eq 'Work')
+Check 'access: local file with another owner is ignored when the exe carries an owner' ((Resolve-AccessPolicy $Bund $Other).Owner.Hash -eq $Rec.Hash -and (Resolve-AccessPolicy $Bund $Other).ActiveProfile -eq 'Beginner')
+Check 'access: without a built-in owner the local policy is used' ((Resolve-AccessPolicy $Def $Other).Owner.Hash -eq $Other.Owner.Hash)
+# safe mode and profile together
+$script:Settings = @{ SafeMode = $false }
+$script:AppRoot = ''
+$script:AccessPolicy = $Bund
+Check 'access: active profile hides pages through the safe-mode check' ((Test-PageBlockedBySafeMode 'Tweaks') -and -not (Test-PageBlockedBySafeMode 'Fixes') -and -not (Test-PageBlockedBySafeMode 'Access'))
+$script:AccessPolicy = $Def
+Check 'access: Professional alone blocks nothing' (-not (Test-PageBlockedBySafeMode 'Tweaks') -and -not (Test-PageBlockedBySafeMode 'Commands'))
+$script:Settings = @{ SafeMode = $true }
+$script:AccessPolicy = $Same
+Check 'access: safe mode and Work profile together' ((Test-PageBlockedBySafeMode 'Commands') -and -not (Test-PageBlockedBySafeMode 'Network'))
+$script:Settings = @{ SafeMode = $false }
+$script:AccessPolicy = $null
+Check 'access: no policy blocks nothing' (-not (Test-PageBlockedBySafeMode 'Tweaks'))
+Check 'access: language button, access page and nav button exist in the window file' (($XamlNames -contains 'btnLangToggle') -and ($XamlNames -contains 'pageAccess') -and ($XamlNames -contains 'btnAccess') -and ($XamlNames -contains 'dgAccessProfiles') -and ($XamlNames -contains 'wpAccessPages'))
+$AccessCtl = [regex]::Match($XamlText, '(?s)x:Name="pageAccess".*?<!-- SETTINGS -->').Value
+Check 'access: page has no password box or secret field' ($AccessCtl -notmatch 'PasswordBox')
+Check 'Core/AccessPolicy.json default is valid and holds no owner' ((ConvertTo-AccessPolicy (Get-Content -LiteralPath (Join-Path $Root 'Core/AccessPolicy.json') -Raw)).Owner -eq $null)
 
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green

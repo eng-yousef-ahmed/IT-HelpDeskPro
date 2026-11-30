@@ -466,23 +466,45 @@ function Test-SafeModeActive {
 }
 
 function Test-PageBlockedBySafeMode {
+    # Name kept for the callers: a page is blocked by safe mode OR by the active access profile (Core\AccessControl.ps1).
     param([string]$PageName)
-    return ((Test-SafeModeActive) -and ($script:SafeModePages -contains $PageName))
+
+    if ((Test-SafeModeActive) -and ($script:SafeModePages -contains $PageName)) { return $true }
+
+    if (Get-Command -Name Test-PageBlockedByProfile -CommandType Function -ErrorAction SilentlyContinue) { return (Test-PageBlockedByProfile $PageName) }
+
+    return $false
 }
 
-# Show or hide the risky navigation buttons to match the current mode.
+# Show or hide the navigation buttons to match safe mode and the active access profile.
 function Update-SafeModeUi {
     $Active = Test-SafeModeActive
 
-    foreach ($PageName in $script:SafeModePages) {
-        if (-not $script:NavButtons.ContainsKey($PageName)) { continue }
-        if ($Active) { $script:NavButtons[$PageName].Visibility = [System.Windows.Visibility]::Collapsed }
-        else         { $script:NavButtons[$PageName].Visibility = [System.Windows.Visibility]::Visible }
+    foreach ($PageName in @($script:NavButtons.Keys)) {
+        if ($PageName -eq 'Access') { continue }
+        if (Test-PageBlockedBySafeMode $PageName) { $script:NavButtons[$PageName].Visibility = [System.Windows.Visibility]::Collapsed }
+        else                                      { $script:NavButtons[$PageName].Visibility = [System.Windows.Visibility]::Visible }
+    }
+
+    # Admin & Access: its menu button is shown only for a profile that allows everything (open it with Ctrl+Shift+A otherwise).
+    $ShowOwner = $true
+    if (Get-Command -Name Get-AccessProfile -CommandType Function -ErrorAction SilentlyContinue) {
+        if ($null -ne $script:AccessPolicy) { $ShowOwner = Test-ProfileAllowsAll (Get-AccessProfile $script:AccessPolicy ([string]$script:AccessPolicy.ActiveProfile)) }
+    }
+    if ($script:NavButtons.ContainsKey('Access')) {
+        if ($ShowOwner) { $script:NavButtons['Access'].Visibility = [System.Windows.Visibility]::Visible }
+        else            { $script:NavButtons['Access'].Visibility = [System.Windows.Visibility]::Collapsed }
+    }
+    if ($script:UI.ContainsKey('lblNavOwner')) {
+        if ($ShowOwner) { $script:UI.lblNavOwner.Visibility = [System.Windows.Visibility]::Visible }
+        else            { $script:UI.lblNavOwner.Visibility = [System.Windows.Visibility]::Collapsed }
     }
 
     if ($script:UI.ContainsKey('lblNavAdvanced')) {
-        if ($Active) { $script:UI.lblNavAdvanced.Visibility = [System.Windows.Visibility]::Collapsed }
-        else         { $script:UI.lblNavAdvanced.Visibility = [System.Windows.Visibility]::Visible }
+        $AnyAdvanced = $false
+        foreach ($PageName in $script:SafeModePages) { if ($script:NavButtons.ContainsKey($PageName) -and $script:NavButtons[$PageName].Visibility -eq [System.Windows.Visibility]::Visible) { $AnyAdvanced = $true } }
+        if ($AnyAdvanced) { $script:UI.lblNavAdvanced.Visibility = [System.Windows.Visibility]::Visible }
+        else              { $script:UI.lblNavAdvanced.Visibility = [System.Windows.Visibility]::Collapsed }
     }
 
     if ($script:UI.ContainsKey('chkSafeMode')) {
@@ -490,21 +512,19 @@ function Update-SafeModeUi {
         $script:UI.chkSafeMode.IsEnabled = (-not (Test-SafeModeLocked))
     }
 
-    if ($script:UI.ContainsKey('txtPrivilege') -and $Active) {
-        $script:UI.txtPrivilege.Text = ([string]$script:UI.txtPrivilege.Text) -replace ' \(safe mode\)$', ''
-        $script:UI.txtPrivilege.Text = [string]$script:UI.txtPrivilege.Text + ' (safe mode)'
-    }
-    elseif ($script:UI.ContainsKey('txtPrivilege')) {
-        $script:UI.txtPrivilege.Text = ([string]$script:UI.txtPrivilege.Text) -replace ' \(safe mode\)$', ''
+    if ($script:UI.ContainsKey('txtPrivilege')) {
+        $Base = [string]$script:UI.txtPrivilege.Text
+        while ($Base -match ' \((safe mode|profile: [^)]*)\)$') { $Base = $Base -replace ' \((safe mode|profile: [^)]*)\)$', '' }
+        if ($Active) { $Base += ' (safe mode)' }
+        if ($null -ne $script:AccessPolicy -and [string]$script:AccessPolicy.ActiveProfile -ne 'Professional') { $Base += (' (profile: {0})' -f [string]$script:AccessPolicy.ActiveProfile) }
+        $script:UI.txtPrivilege.Text = $Base
     }
 
     # If the user is looking at a page that just became hidden, go back to the dashboard.
-    if ($Active) {
-        foreach ($PageName in $script:SafeModePages) {
-            if ($script:Pages.ContainsKey($PageName) -and $script:Pages[$PageName].Visibility -eq [System.Windows.Visibility]::Visible) {
-                Show-AppPage 'Dashboard'
-                break
-            }
+    foreach ($PageName in @($script:Pages.Keys)) {
+        if ($PageName -ne 'Access' -and (Test-PageBlockedBySafeMode $PageName) -and $script:Pages[$PageName].Visibility -eq [System.Windows.Visibility]::Visible) {
+            Show-AppPage 'Dashboard'
+            break
         }
     }
 }
@@ -967,6 +987,475 @@ function Export-BuiltinCommandSet {
 }
 
 # ---- end BuiltinCommands module ----
+
+
+# ---- Embedded AccessControl module ----
+# ==========================================================
+# ADMIN & ACCESS CONTROL (owner only)
+#   - One page, "Admin & Access", opens only with the OWNER PASSWORD. The password is set inside the program on
+#     first use (typed in a dialog, never stored in plain text): only a salted PBKDF2 hash is kept.
+#   - Access profiles decide which pages a user sees (for example Professional / Work / Beginner). They are applied
+#     on top of safe mode: a page hidden by either one is hidden.
+#   - The owner can export the policy (hash + profiles) to Core\AccessPolicy.json; build/bundle.py inlines it into the
+#     exe, so a program given to someone else already carries the owner's lock and nobody else can set their own.
+#
+#   HONEST LIMITS: this is a convenience lock, not a security boundary. Someone with Administrator rights on the PC can
+#   edit or delete the files in the Data folder, run the .ps1 source with their own copy of Core\, or use other tools.
+#   Give people the compiled exe built with your AccessPolicy.json, never the source folder.
+#
+#   Dot-sourced by IT-HelpDeskPro.ps1 and inlined by build/bundle.py.
+# ==========================================================
+
+$script:AccessPolicyJson = $null      # filled by the single-file build from Core\AccessPolicy.json
+$script:AccessPolicy     = $null
+$script:AccessUnlocked   = $false
+$script:AccessFailCount  = 0
+$script:AccessLockUntil  = [datetime]::MinValue
+
+$script:AccessIterations = 100000
+
+# Pages a profile can allow (nav tags). Dashboard is always allowed; the Access page is gated by the password only.
+$script:AccessPageList = @('Fixes', 'Log', 'Remote', 'Diagnostics', 'Network', 'Printers', 'Hardware', 'AD', 'Maintenance', 'Security', 'Programs', 'Reports', 'Settings', 'Tweaks', 'Optimizer', 'Commands')
+
+# ---------- password hashing (pure logic) ----------
+
+function New-PasswordRecord {
+    param([string]$Password)
+
+    $Salt = New-Object byte[] 16
+    $Rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $Rng.GetBytes($Salt) } finally { $Rng.Dispose() }
+
+    $Kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($Password, $Salt, $script:AccessIterations)
+    try { $Hash = $Kdf.GetBytes(32) } finally { $Kdf.Dispose() }
+
+    return [pscustomobject]@{ Salt = [Convert]::ToBase64String($Salt); Hash = [Convert]::ToBase64String($Hash); Iterations = $script:AccessIterations }
+}
+
+function Test-PasswordRecord {
+    param($Record, [string]$Password)
+
+    if ($null -eq $Record -or [string]::IsNullOrWhiteSpace([string]$Record.Hash) -or [string]::IsNullOrWhiteSpace([string]$Record.Salt)) { return $false }
+
+    try {
+        $Salt = [Convert]::FromBase64String([string]$Record.Salt)
+        $Want = [Convert]::FromBase64String([string]$Record.Hash)
+        $Iter = [int]$Record.Iterations
+        if ($Iter -lt 1000) { return $false }
+
+        $Kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($Password, $Salt, $Iter)
+        try { $Got = $Kdf.GetBytes($Want.Length) } finally { $Kdf.Dispose() }
+
+        # constant-time comparison
+        $Diff = $Want.Length -bxor $Got.Length
+        for ($i = 0; $i -lt $Want.Length -and $i -lt $Got.Length; $i++) { $Diff = $Diff -bor ($Want[$i] -bxor $Got[$i]) }
+        return ($Diff -eq 0)
+    }
+    catch { return $false }
+}
+
+# ---------- profiles and policy (pure logic) ----------
+
+function Get-DefaultAccessProfiles {
+    return @(
+        [pscustomobject]@{ Name = 'Professional'; Pages = @('*') },
+        [pscustomobject]@{ Name = 'Work';         Pages = @('Fixes', 'Log', 'Remote', 'Diagnostics', 'Network', 'Printers', 'Hardware', 'AD', 'Maintenance', 'Security', 'Programs', 'Reports', 'Settings') },
+        [pscustomobject]@{ Name = 'Beginner';     Pages = @('Fixes', 'Log', 'Network', 'Printers', 'Reports') }
+    )
+}
+
+function ConvertTo-AccessPolicy {
+    # Parses JSON text into a normalized policy. Never throws; bad or empty input gives the default policy (no owner).
+    param([string]$Json)
+
+    $Policy = [pscustomobject]@{
+        Owner         = $null
+        ActiveProfile = 'Professional'
+        Profiles      = @(Get-DefaultAccessProfiles)
+    }
+
+    if ([string]::IsNullOrWhiteSpace($Json)) { return $Policy }
+
+    try {
+        $P = ConvertFrom-Json -InputObject $Json
+        if ($null -eq $P) { return $Policy }
+
+        if ($P.PSObject.Properties['Owner'] -and $null -ne $P.Owner -and $P.Owner.Hash -and $P.Owner.Salt) {
+            $Policy.Owner = [pscustomobject]@{ Salt = [string]$P.Owner.Salt; Hash = [string]$P.Owner.Hash; Iterations = [int]$P.Owner.Iterations }
+        }
+
+        $List = New-Object System.Collections.Generic.List[object]
+        if ($P.PSObject.Properties['Profiles']) {
+            foreach ($Item in $P.Profiles) {
+                if ($null -ne $Item -and $Item.Name) { $List.Add([pscustomobject]@{ Name = [string]$Item.Name; Pages = @(@($Item.Pages) | ForEach-Object { [string]$_ } | Where-Object { $_ }) }) }
+            }
+        }
+        if ($List.Count -gt 0) {
+            # The Professional profile always exists and always allows everything.
+            $Rest = @($List.ToArray() | Where-Object { $_.Name -ne 'Professional' })
+            $Policy.Profiles = @([pscustomobject]@{ Name = 'Professional'; Pages = @('*') }) + $Rest
+        }
+
+        if ($P.PSObject.Properties['ActiveProfile'] -and $P.ActiveProfile) {
+            $Name = [string]$P.ActiveProfile
+            if (@($Policy.Profiles | Where-Object { $_.Name -eq $Name }).Count -gt 0) { $Policy.ActiveProfile = $Name }
+        }
+    }
+    catch { }
+
+    return $Policy
+}
+
+function Resolve-AccessPolicy {
+    # Bundled policy (built into the exe) wins on the owner. A local file (Data\Config\Access.json) is used only when it
+    # carries the SAME owner hash, so a stranger cannot swap in their own password. Without a bundled owner, local is used.
+    param($Bundled, $Local)
+
+    $HasBundledOwner = ($null -ne $Bundled -and $null -ne $Bundled.Owner)
+
+    if (-not $HasBundledOwner) { return $Local }
+    if ($null -ne $Local -and $null -ne $Local.Owner -and [string]$Local.Owner.Hash -eq [string]$Bundled.Owner.Hash -and [string]$Local.Owner.Salt -eq [string]$Bundled.Owner.Salt) { return $Local }
+    return $Bundled
+}
+
+function Get-AccessProfile {
+    param($Policy, [string]$Name)
+    return (@($Policy.Profiles | Where-Object { $_.Name -eq $Name }) | Select-Object -First 1)
+}
+
+function Test-ProfileAllowsPage {
+    param($Profile, [string]$PageName)
+
+    if ($PageName -eq 'Dashboard' -or $PageName -eq 'Access') { return $true }
+    if ($null -eq $Profile) { return $true }
+    $Pages = @($Profile.Pages)
+    return (($Pages -contains '*') -or ($Pages -contains $PageName))
+}
+
+function Test-PageBlockedByProfile {
+    param([string]$PageName)
+
+    if ($null -eq $script:AccessPolicy) { return $false }
+    $Profile = Get-AccessProfile $script:AccessPolicy ([string]$script:AccessPolicy.ActiveProfile)
+    return (-not (Test-ProfileAllowsPage $Profile $PageName))
+}
+
+function Test-ProfileAllowsAll {
+    param($Profile)
+    return ($null -ne $Profile -and (@($Profile.Pages) -contains '*'))
+}
+
+function ConvertTo-AccessPolicyJson {
+    param($Policy)
+    $Owner = $null
+    if ($null -ne $Policy.Owner) { $Owner = [ordered]@{ Salt = [string]$Policy.Owner.Salt; Hash = [string]$Policy.Owner.Hash; Iterations = [int]$Policy.Owner.Iterations } }
+    $Profiles = @($Policy.Profiles | ForEach-Object { [ordered]@{ Name = [string]$_.Name; Pages = @($_.Pages) } })
+    return (ConvertTo-Json -InputObject ([ordered]@{ Version = 1; Owner = $Owner; ActiveProfile = [string]$Policy.ActiveProfile; Profiles = $Profiles }) -Depth 5)
+}
+
+# ---------- storage ----------
+
+function Get-AccessPolicyFile { return (Join-Path (Get-AppStoragePaths).Config 'Access.json') }
+
+function Import-AccessPolicy {
+    $Bundled = ConvertTo-AccessPolicy ([string]$script:AccessPolicyJson)
+    if ([string]::IsNullOrWhiteSpace([string]$script:AccessPolicyJson)) {
+        $File = Join-Path $script:AppRoot 'Core\AccessPolicy.json'
+        if (Test-Path -LiteralPath $File) { try { $Bundled = ConvertTo-AccessPolicy (Get-Content -LiteralPath $File -Raw -Encoding UTF8) } catch { } }
+    }
+
+    $Local = ConvertTo-AccessPolicy ''
+    try {
+        $LocalFile = Get-AccessPolicyFile
+        if (Test-Path -LiteralPath $LocalFile) { $Local = ConvertTo-AccessPolicy (Get-Content -LiteralPath $LocalFile -Raw -Encoding UTF8) }
+    }
+    catch { }
+
+    $script:AccessPolicy = Resolve-AccessPolicy $Bundled $Local
+}
+
+function Save-AccessPolicy {
+    [System.IO.File]::WriteAllText((Get-AccessPolicyFile), (ConvertTo-AccessPolicyJson $script:AccessPolicy), (New-Object System.Text.UTF8Encoding($true)))
+}
+
+# ---------- password prompts ----------
+
+function Show-OwnerPasswordDialog {
+    # Returns the typed password (string) or $null when cancelled. -Confirm asks twice (setting a new password).
+    param([string]$Title, [string]$Prompt, [switch]$Confirm)
+
+    [xml]$DialogXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="440" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="20">
+        <TextBlock x:Name="lblPrompt" TextWrapping="Wrap" Margin="0,0,0,12"/>
+        <PasswordBox x:Name="pw1" Height="28" Margin="0,0,0,10"/>
+        <TextBlock x:Name="lblConfirm" Text="Type it again" Margin="0,0,0,3" Visibility="Collapsed"/>
+        <PasswordBox x:Name="pw2" Height="28" Visibility="Collapsed"/>
+        <TextBlock x:Name="lblError" Foreground="#B00020" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="btnOk" Content="OK" Width="90" Height="30" Margin="0,0,8,0" IsDefault="True"/>
+            <Button x:Name="btnCancel" Content="Cancel" Width="90" Height="30" IsCancel="True"/>
+        </StackPanel>
+    </StackPanel>
+</Window>
+'@
+
+    $Dialog = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $DialogXaml))
+    $Dialog.Title = $Title
+    $Dialog.Owner = $script:Window
+
+    $Label  = $Dialog.FindName('lblPrompt'); $Label.Text = $Prompt
+    $Pw1    = $Dialog.FindName('pw1')
+    $Pw2    = $Dialog.FindName('pw2')
+    $ErrorL = $Dialog.FindName('lblError')
+    $Ok     = $Dialog.FindName('btnOk')
+    $NeedTwice = [bool]$Confirm
+
+    if ($NeedTwice) { $Pw2.Visibility = 'Visible'; $Dialog.FindName('lblConfirm').Visibility = 'Visible' }
+
+    $Ok.Add_Click({
+        if ($Pw1.Password.Length -lt 1) { $ErrorL.Text = 'Enter the password.'; return }
+        if ($NeedTwice -and $Pw1.Password.Length -lt 8) { $ErrorL.Text = 'Use at least 8 characters (a long phrase is best).'; return }
+        if ($NeedTwice -and $Pw1.Password -ne $Pw2.Password) { $ErrorL.Text = 'The two entries do not match.'; return }
+        $Dialog.DialogResult = $true
+    }.GetNewClosure())
+
+    $Result = $Dialog.ShowDialog()
+    if ($Result -eq $true) { return [string]$Pw1.Password }
+    return $null
+}
+
+function Test-OwnerPasswordInteractive {
+    # Asks for the owner password with a throttle: 5 wrong tries lock the prompt for 60 seconds.
+    param([string]$Prompt = 'Enter the owner password.')
+
+    if ([datetime]::Now -lt $script:AccessLockUntil) {
+        Show-AppMessage ('Too many wrong passwords. Try again in {0} seconds.' -f [int]($script:AccessLockUntil - [datetime]::Now).TotalSeconds) 'Admin & Access' 'Warning'
+        return $false
+    }
+
+    $Typed = Show-OwnerPasswordDialog -Title 'Admin & Access' -Prompt $Prompt
+    if ($null -eq $Typed) { return $false }
+
+    if (Test-PasswordRecord $script:AccessPolicy.Owner $Typed) { $script:AccessFailCount = 0; return $true }
+
+    $script:AccessFailCount++
+    Write-AppLog -Level WARN -Source 'Access' -Message ('Wrong owner password (try {0}) by {1}\{2}' -f $script:AccessFailCount, $env:USERDOMAIN, $env:USERNAME)
+    if ($script:AccessFailCount -ge 5) { $script:AccessLockUntil = [datetime]::Now.AddSeconds(60); $script:AccessFailCount = 0 }
+    Start-Sleep -Milliseconds 800
+    Show-AppMessage 'Wrong password.' 'Admin & Access' 'Warning'
+    return $false
+}
+
+function Request-OwnerAccess {
+    # Called by Show-AppPage before the Access page opens. First use: set the owner password. Later: ask for it.
+    if ($script:AccessUnlocked) { return $true }
+
+    if ($null -eq $script:AccessPolicy) { Import-AccessPolicy }
+
+    if ($null -eq $script:AccessPolicy.Owner) {
+        $New = Show-OwnerPasswordDialog -Title 'Admin & Access: set the owner password' -Confirm `
+            -Prompt 'First use: choose the owner password. Only you will know it. It is stored as a salted hash, never as text, and it cannot be recovered: if you forget it, you must delete Access.json in the Data folder and set a new one.'
+        if ($null -eq $New) { return $false }
+
+        $script:AccessPolicy.Owner = New-PasswordRecord $New
+        try { Save-AccessPolicy } catch { $script:AccessPolicy.Owner = $null; Show-AppMessage ('Could not save the owner password: ' + $_.Exception.Message) 'Admin & Access' 'Error'; return $false }
+        Write-AppLog -Source 'Access' -Message 'Owner password was set.'
+        $script:AccessUnlocked = $true
+        return $true
+    }
+
+    if (Test-OwnerPasswordInteractive) {
+        Write-AppLog -Source 'Access' -Message ('Admin & Access opened by {0}\{1}' -f $env:USERDOMAIN, $env:USERNAME)
+        $script:AccessUnlocked = $true
+        return $true
+    }
+
+    return $false
+}
+
+# ---------- the Admin & Access page ----------
+
+function Get-AccessPageTitles {
+    # tag -> button text, for the page checklist
+    $Map = [ordered]@{}
+    foreach ($Tag in $script:AccessPageList) {
+        if ($script:NavButtons.ContainsKey($Tag)) { $Map[$Tag] = [string]$script:NavButtons[$Tag].Content } else { $Map[$Tag] = $Tag }
+    }
+    return $Map
+}
+
+function Update-AccessProfileList {
+    if (-not $script:UI.ContainsKey('dgAccessProfiles')) { return }
+
+    $Rows = foreach ($P in @($script:AccessPolicy.Profiles)) {
+        $Count = 'all pages'
+        if (-not (Test-ProfileAllowsAll $P)) { $Count = ('{0} page(s)' -f @($P.Pages).Count) }
+        $Active = ''
+        if ($P.Name -eq $script:AccessPolicy.ActiveProfile) { $Active = 'ACTIVE' }
+        [pscustomobject]@{ Name = [string]$P.Name; Pages = $Count; Active = $Active }
+    }
+
+    $script:UI.dgAccessProfiles.ItemsSource = ConvertTo-DataView $Rows @('Name', 'Pages', 'Active')
+    if ($script:UI.ContainsKey('txtAccessActive')) { $script:UI.txtAccessActive.Text = 'Active profile on this program: ' + [string]$script:AccessPolicy.ActiveProfile }
+}
+
+function Update-AccessPageChecks {
+    param($Profile)
+
+    $Panel = $script:UI.wpAccessPages
+    $Panel.Children.Clear()
+
+    $All = Test-ProfileAllowsAll $Profile
+
+    foreach ($Entry in (Get-AccessPageTitles).GetEnumerator()) {
+        $Box = New-Object System.Windows.Controls.CheckBox
+        $Box.Content = [string]$Entry.Value
+        $Box.Tag = [string]$Entry.Key
+        $Box.Foreground = [System.Windows.Media.Brushes]::White
+        $Box.Margin = New-Object System.Windows.Thickness(0, 0, 18, 8)
+        $Box.IsChecked = ($All -or (@($Profile.Pages) -contains [string]$Entry.Key))
+        $Box.IsEnabled = (-not $All)
+        [void]$Panel.Children.Add($Box)
+    }
+}
+
+function Get-SelectedAccessProfile {
+    $Row = Get-SelectedRow 'dgAccessProfiles'
+    if ($null -eq $Row) { return $null }
+    return (Get-AccessProfile $script:AccessPolicy ([string]$Row['Name']))
+}
+
+function Get-CheckedAccessPages {
+    return @(@($script:UI.wpAccessPages.Children) | Where-Object { $_.IsChecked -eq $true } | ForEach-Object { [string]$_.Tag })
+}
+
+function Update-AccessView {
+    if ($null -eq $script:AccessPolicy) { Import-AccessPolicy }
+    Update-AccessProfileList
+    Update-AccessPageChecks (Get-AccessProfile $script:AccessPolicy ([string]$script:AccessPolicy.ActiveProfile))
+}
+
+function Save-AccessChange {
+    param([string]$Done)
+    try { Save-AccessPolicy; Update-SafeModeUi; Update-AccessProfileList; Set-Status $Done }
+    catch { Show-AppMessage ('Could not save: ' + $_.Exception.Message) 'Admin & Access' 'Error' }
+}
+
+function Use-AccessProfile {
+    $P = Get-SelectedAccessProfile
+    if ($null -eq $P) { Show-AppMessage 'Select a profile in the list first.' 'Admin & Access' 'Information'; return }
+    $script:AccessPolicy.ActiveProfile = [string]$P.Name
+    Write-AppLog -Source 'Access' -Message ('Active profile set to ' + $P.Name)
+    Save-AccessChange ("Profile '{0}' is now active on this program." -f $P.Name)
+}
+
+function Save-AccessProfileEdit {
+    $P = Get-SelectedAccessProfile
+    if ($null -eq $P) { Show-AppMessage 'Select a profile in the list first.' 'Admin & Access' 'Information'; return }
+    if (Test-ProfileAllowsAll $P) { Show-AppMessage 'The Professional profile always shows everything. Create a new profile for a restricted one.' 'Admin & Access' 'Information'; return }
+
+    $P.Pages = @(Get-CheckedAccessPages)
+    Write-AppLog -Source 'Access' -Message ("Profile '{0}' edited: {1}" -f $P.Name, ($P.Pages -join ','))
+    Save-AccessChange ("Profile '{0}' saved." -f $P.Name)
+}
+
+function New-AccessProfile {
+    $Name = ([string]$script:UI.txtProfileName.Text).Trim()
+    if ($Name.Length -eq 0 -or $Name.Length -gt 40) { Show-AppMessage 'Type a name for the new profile (up to 40 characters).' 'Admin & Access' 'Information'; return }
+    if ($null -ne (Get-AccessProfile $script:AccessPolicy $Name)) { Show-AppMessage 'A profile with this name already exists.' 'Admin & Access' 'Information'; return }
+
+    $script:AccessPolicy.Profiles = @($script:AccessPolicy.Profiles) + [pscustomobject]@{ Name = $Name; Pages = @(Get-CheckedAccessPages) }
+    $script:UI.txtProfileName.Text = ''
+    Write-AppLog -Source 'Access' -Message ("Profile '{0}' created." -f $Name)
+    Save-AccessChange ("Profile '{0}' created." -f $Name)
+}
+
+function Remove-AccessProfile {
+    $P = Get-SelectedAccessProfile
+    if ($null -eq $P) { Show-AppMessage 'Select a profile in the list first.' 'Admin & Access' 'Information'; return }
+    if ($P.Name -eq 'Professional') { Show-AppMessage 'The Professional profile cannot be deleted.' 'Admin & Access' 'Information'; return }
+    if ($P.Name -eq $script:AccessPolicy.ActiveProfile) { Show-AppMessage 'This profile is active. Activate another profile first.' 'Admin & Access' 'Information'; return }
+    if (-not (Confirm-AppAction ("Delete the profile '{0}'?" -f $P.Name) 'Delete profile' -Force)) { return }
+
+    $script:AccessPolicy.Profiles = @($script:AccessPolicy.Profiles | Where-Object { $_.Name -ne $P.Name })
+    Write-AppLog -Source 'Access' -Message ("Profile '{0}' deleted." -f $P.Name)
+    Save-AccessChange ("Profile '{0}' deleted." -f $P.Name)
+}
+
+function Edit-OwnerPassword {
+    if (-not (Test-OwnerPasswordInteractive 'Enter the CURRENT owner password.')) { return }
+
+    $New = Show-OwnerPasswordDialog -Title 'Admin & Access: new owner password' -Confirm -Prompt 'Type the new owner password.'
+    if ($null -eq $New) { return }
+
+    $script:AccessPolicy.Owner = New-PasswordRecord $New
+    Write-AppLog -Source 'Access' -Message 'Owner password was changed.'
+    Save-AccessChange 'Owner password changed. Export the policy again if you ship the program to others.'
+}
+
+function Export-AccessPolicyFile {
+    $Dialog = New-Object Microsoft.Win32.SaveFileDialog
+    $Dialog.Filter   = 'JSON file (*.json)|*.json'
+    $Dialog.FileName = 'AccessPolicy.json'
+    if ($Dialog.ShowDialog() -ne $true) { return }
+
+    try {
+        [System.IO.File]::WriteAllText($Dialog.FileName, (ConvertTo-AccessPolicyJson $script:AccessPolicy), (New-Object System.Text.UTF8Encoding($true)))
+        Write-AppLog -Source 'Access' -Message ('Access policy exported to ' + $Dialog.FileName)
+        Show-AppMessage ("Exported.`n`nTo lock a program you give to others: save this file as Core\AccessPolicy.json in the source, then rebuild (build\bundle.py, Build-Exe.ps1). The exe then carries your owner password and profiles; nobody else can set another password.`n`nKeep this file private: it contains the password hash.") 'Admin & Access' 'Information'
+    }
+    catch { Show-AppMessage ('Export failed:' + "`n" + $_.Exception.Message) 'Admin & Access' 'Error' }
+}
+
+function Lock-AccessPage {
+    $script:AccessUnlocked = $false
+    Show-AppPage 'Dashboard'
+    Set-Status 'Admin & Access locked.'
+}
+
+function Switch-UiLanguage {
+    # The language button in the window header: no settings page needed.
+    $New = 'ar'
+    if ($script:LangCode -eq 'ar') { $New = 'en' }
+
+    Set-UiLanguage $New
+
+    if ($script:LangCode -ne $New) { Set-Status 'Arabic translation is not available.'; return }
+
+    $script:Settings.Language = $New
+    if ($script:UI.ContainsKey('rbLangAr')) { $script:UI.rbLangAr.IsChecked = ($New -eq 'ar') }
+    if ($script:UI.ContainsKey('rbLangEn')) { $script:UI.rbLangEn.IsChecked = ($New -ne 'ar') }
+    try { Save-AppSettings -Settings $script:Settings } catch { }
+}
+
+function Initialize-AccessControl {
+    Import-AccessPolicy
+
+    if ($script:UI.ContainsKey('dgAccessProfiles')) {
+        $script:UI.dgAccessProfiles.Add_SelectionChanged({
+            try {
+                $P = Get-SelectedAccessProfile
+                if ($null -ne $P) { Update-AccessPageChecks $P }
+            } catch { }
+        })
+    }
+
+    # Ctrl+Shift+A opens Admin & Access even when the current profile hides its menu button.
+    $script:Window.Add_PreviewKeyDown({
+        param($Sender, $E)
+        $Mod = [System.Windows.Input.Keyboard]::Modifiers
+        if ($E.Key -eq [System.Windows.Input.Key]::A -and (($Mod -band [System.Windows.Input.ModifierKeys]::Control) -ne 0) -and (($Mod -band [System.Windows.Input.ModifierKeys]::Shift) -ne 0)) {
+            $E.Handled = $true
+            Show-AppPage 'Access'
+        }
+    })
+}
+
+# ---- end AccessControl module ----
 
 
 try {
@@ -7705,6 +8194,8 @@ function Invoke-PageEnter {
             Update-PrinterBackupList
         }
 
+        'Access' { Update-AccessView }
+
         'Fixes' {
             if (-not $script:PageLoaded.ContainsKey('Fixes')) { $script:PageLoaded['Fixes'] = $true; Update-FixList }
         }
@@ -7759,9 +8250,13 @@ function Show-AppPage {
     if (-not $script:Pages.ContainsKey($PageName)) { return }
 
     if (Test-PageBlockedBySafeMode $PageName) {
-        Set-Status 'Safe mode is on: this page is hidden. Ask your administrator.'
+        Set-Status 'This page is hidden for the current mode or profile. Ask your administrator.'
         return
     }
+
+    # Admin & Access needs the owner password every time; leaving the page locks it again.
+    if ($PageName -eq 'Access') { if (-not (Request-OwnerAccess)) { return } }
+    else                        { $script:AccessUnlocked = $false }
 
     foreach ($Page in $script:Pages.Values) {
         $Page.Visibility = [System.Windows.Visibility]::Collapsed
@@ -7962,6 +8457,14 @@ $script:ClickActions = @{
     btnCmdRunNow               = { Start-CustomCommandCode -Title 'Unsaved command' -Code ([string]$script:UI.txtCmdCode.Text) }
     btnCmdNew                  = { $script:UI.txtCmdName.Text = ''; $script:UI.txtCmdCode.Text = ''; $script:EditingCommand = '' }
     btnCmdExport               = { Export-CustomCommands }
+    btnLangToggle              = { Switch-UiLanguage }
+    btnAccessUse               = { Use-AccessProfile }
+    btnAccessSave              = { Save-AccessProfileEdit }
+    btnAccessNew               = { New-AccessProfile }
+    btnAccessDelete            = { Remove-AccessProfile }
+    btnAccessPassword          = { Edit-OwnerPassword }
+    btnAccessExport            = { Export-AccessPolicyFile }
+    btnAccessLock              = { Lock-AccessPage }
     btnNetTabTools             = { Set-NetworkTab 'Tools' }
     btnNetTabScanner           = { Set-NetworkTab 'Scanner' }
     btnCmdExportBuiltin        = { Export-BuiltinCommandSet }
@@ -11721,7 +12224,12 @@ $script:BuiltinCommandsJson = @'
 
 '@
 
-$script:LangJsonB64 = 'WwogewogICJlIjogIkhFTFAgREVTSyIsCiAgImEiOiAi2YXZg9iq2Kgg2KfZhNmF2LPYp9i52K/YqSIKIH0sCiB7CiAgImUiOiAiUXVpY2sgRml4ZXMiLAogICJhIjogItit2YTZiNmEINiz2LHZiti52KkiCiB9LAogewogICJlIjogIlNlcnZpY2UgTG9nIiwKICAiYSI6ICLYs9is2YQg2KfZhNiu2K/ZhdipIgogfSwKIHsKICAiZSI6ICJSZW1vdGUgQ29tcHV0ZXJzIiwKICAiYSI6ICLYp9mE2KPYrNmH2LLYqSDYp9mE2KjYudmK2K/YqSIKIH0sCiB7CiAgImUiOiAiT1ZFUlZJRVciLAogICJhIjogItmG2LjYsdipINi52KfZhdipIgogfSwKIHsKICAiZSI6ICJEYXNoYm9hcmQiLAogICJhIjogItmE2YjYrdipINin2YTYqtit2YPZhSIKIH0sCiB7CiAgImUiOiAiU3lzdGVtIERpYWdub3N0aWNzIiwKICAiYSI6ICLYqti02K7Ziti1INin2YTZhti42KfZhSIKIH0sCiB7CiAgImUiOiAiVFJPVUJMRVNIT09UIiwKICAiYSI6ICLYp9iz2KrZg9i02KfZgSDYp9mE2KPYudi32KfZhCIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBUb29scyIsCiAgImEiOiAi2KPYr9mI2KfYqiDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgU2Nhbm5lciIsCiAgImEiOiAi2YXYp9iz2K0g2KfZhNi02KjZg9ipIgogfSwKIHsKICAiZSI6ICJQcmludGVyIE1hbmFnZW1lbnQiLAogICJhIjogItil2K/Yp9ix2Kkg2KfZhNi32KfYqNi52KfYqiIKIH0sCiB7CiAgImUiOiAiSGFyZHdhcmUgJiBEcml2ZXJzIiwKICAiYSI6ICLYp9mE2KPYrNmH2LLYqSDZiNin2YTYqti52LHZitmB2KfYqiIKIH0sCiB7CiAgImUiOiAiVXNlcnMgJiBEb21haW4iLAogICJhIjogItin2YTZhdiz2KrYrtiv2YXZiNmGINmI2KfZhNiv2YjZhdmK2YYgKEFjdGl2ZSBEaXJlY3RvcnkpIgogfSwKIHsKICAiZSI6ICJNQUlOVEFJTiAmIFBST1RFQ1QiLAogICJhIjogItin2YTYtdmK2KfZhtipINmI2KfZhNit2YXYp9mK2KkiCiB9LAogewogICJlIjogIkNsZWFudXAgJiBSZXBhaXIiLAogICJhIjogItin2YTYqtmG2LjZitmBINmI2KfZhNil2LXZhNin2K0iCiB9LAogewogICJlIjogIlNlY3VyaXR5ICYgRmlyZXdhbGwiLAogICJhIjogItin2YTYo9mF2KfZhiDZiNin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2YoiCiB9LAogewogICJlIjogIklOU1RBTEwiLAogICJhIjogItin2YTYqtir2KjZitiqIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIFR3ZWFrcyIsCiAgImEiOiAi2KrYudiv2YrZhNin2KogV2luZG93cyIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBPcHRpbWl6ZXIiLAogICJhIjogItmF2K3Ys9mR2YYgV2luZG93cyIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbCBQcm9ncmFtcyIsCiAgImEiOiAi2KrYq9io2YrYqiDYp9mE2KjYsdin2YXYrCIKIH0sCiB7CiAgImUiOiAiQ3VzdG9tIENvbW1hbmRzIiwKICAiYSI6ICLYp9mE2KPZiNin2YXYsSDYp9mE2YXYrti12LXYqSIKIH0sCiB7CiAgImUiOiAiU1lTVEVNIiwKICAiYSI6ICLYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIlJlcG9ydHMgJiBMb2dzIiwKICAiYSI6ICLYp9mE2KrZgtin2LHZitixINmI2KfZhNiz2KzZhNin2KoiCiB9LAogewogICJlIjogIlNldHRpbmdzIiwKICAiYSI6ICLYp9mE2KXYudiv2KfYr9in2KoiCiB9LAogewogICJlIjogIklUIFN1cHBvcnQgJiBNYWludGVuYW5jZSBDZW50ZXIiLAogICJhIjogItmF2LHZg9iyINin2YTYr9i52YUg2KfZhNmB2YbZiiDZiNin2YTYtdmK2KfZhtipIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IGFzIEFkbWluaXN0cmF0b3IiLAogICJhIjogItil2LnYp9iv2Kkg2KfZhNiq2LTYutmK2YQg2YPZhdiz2KTZiNmEIgogfSwKIHsKICAiZSI6ICJMaW1pdGVkIG1vZGU6IG1haW50ZW5hbmNlLCBmaXJld2FsbCwgcHJpbnRlci1zcG9vbGVyIGFuZCBhY2NvdW50IGFjdGlvbnMgbmVlZCBBZG1pbmlzdHJhdG9yIHJpZ2h0cy4gUmVhZC1vbmx5IHRvb2xzIHN0aWxsIHdvcmsuIiwKICAiYSI6ICLZiNi22Lkg2YXYrdiv2YjYrzog2KPZiNin2YXYsSDYp9mE2LXZitin2YbYqSDZiNin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2Yog2YjYp9mE2LfYp9io2LnYp9iqINmI2KfZhNit2LPYp9io2KfYqiDYqtit2KrYp9isINi12YTYp9it2YrYp9iqINin2YTZhdiz2KTZiNmELiDYo9iv2YjYp9iqINin2YTZgtix2KfYodipINmB2YLYtyDYqti52YXZhC4iCiB9LAogewogICJlIjogIldlbGNvbWUgdG8gSVQgSGVscCBEZXNrIFBybyIsCiAgImEiOiAi2YXYsdit2KjZi9inINio2YMg2YHZiiBJVCBIZWxwIERlc2sgUHJvIgogfSwKIHsKICAiZSI6ICJZb3VyIGNlbnRyYWxpemVkIElUIHN1cHBvcnQgYW5kIG1haW50ZW5hbmNlIHdvcmtzcGFjZS4iLAogICJhIjogItmF2LPYp9it2Kkg2LnZhdmE2YMg2KfZhNmF2LHZg9iy2YrYqSDZhNmE2K/YudmFINin2YTZgdmG2Yog2YjYp9mE2LXZitin2YbYqS4iCiB9LAogewogICJlIjogIkNPTVBVVEVSIiwKICAiYSI6ICLYp9mE2KzZh9in2LIiCiB9LAogewogICJlIjogIk5vdCBzY2FubmVkIiwKICAiYSI6ICLZhNmFINmK2KrZhSDYp9mE2YHYrdi1IgogfSwKIHsKICAiZSI6ICJXSU5ET1dTIiwKICAiYSI6ICLZiNmK2YbYr9mI2LIiCiB9LAogewogICJlIjogIklOU1RBTExFRCBSQU0iLAogICJhIjogItin2YTYsNin2YPYsdipIChSQU0pIgogfSwKIHsKICAiZSI6ICJTRVJJQUwgTlVNQkVSIiwKICAiYSI6ICLYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YoiCiB9LAogewogICJlIjogIlBST0NFU1NPUiIsCiAgImEiOiAi2KfZhNmF2LnYp9mE2KwiCiB9LAogewogICJlIjogIlVQVElNRSIsCiAgImEiOiAi2YXYr9ipINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJTWVNURU0gRFJJVkUiLAogICJhIjogItmC2LHYtSDYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIklQdjQgQUREUkVTUyIsCiAgImEiOiAi2LnZhtmI2KfZhiBJUHY0IgogfSwKIHsKICAiZSI6ICJQUklWSUxFR0VTIiwKICAiYSI6ICLYp9mE2LXZhNin2K3Zitin2KoiCiB9LAogewogICJlIjogIlN5c3RlbSBPdmVydmlldyIsCiAgImEiOiAi2YXZhNiu2LUg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSdW4gYSBkaWFnbm9zdGljIHNjYW4gdG8gY29sbGVjdCBzeXN0ZW0sIGhhcmR3YXJlLCBkaXNrLCBuZXR3b3JrIGFuZCBoZWFsdGgtZmluZGluZyBpbmZvcm1hdGlvbi4gVGhlIHNjYW4gcnVucyBpbiB0aGUgYmFja2dyb3VuZC4iLAogICJhIjogIti02LrZkdmEINmB2K3YtSDYp9mE2KrYtNiu2YrYtSDZhNis2YXYuSDZhdi52YTZiNmF2KfYqiDYp9mE2YbYuNin2YUg2YjYp9mE2LnYqtin2K8g2YjYp9mE2KPZgtix2KfYtSDZiNin2YTYtNio2YPYqSDZiNmG2KrYp9im2Kwg2KfZhNmB2K3YtSDYp9mE2LXYrdmKLiDYp9mE2YHYrdi1INmK2LnZhdmEINmB2Yog2KfZhNiu2YTZgdmK2KkuIgogfSwKIHsKICAiZSI6ICJSdW4gU3lzdGVtIERpYWdub3N0aWNzIiwKICAiYSI6ICLYqti02LrZitmEINiq2LTYrtmK2LUg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIFN1bW1hcnkiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNmF2YTYrti1IgogfSwKIHsKICAiZSI6ICJSZXBvcnRzIEZvbGRlciIsCiAgImEiOiAi2YXYrNmE2K8g2KfZhNiq2YLYp9ix2YrYsSIKIH0sCiB7CiAgImUiOiAiQ29weSIsCiAgImEiOiAi2YbYs9iuIgogfSwKIHsKICAiZSI6ICJSdW4gRGlhZ25vc3RpY3MiLAogICJhIjogItiq2LTYutmK2YQg2KfZhNiq2LTYrtmK2LUiCiB9LAogewogICJlIjogIkRpYWdub3N0aWNzIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYqti02K7Ziti1INmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiUGljayB0aGUgcHJvYmxlbSB0aGUgdXNlciByZXBvcnRzIGFuZCBwcmVzcyBSdW4gRml4LiBFYWNoIGZpeCBydW5zIHRoZSB1c3VhbCB0cm91Ymxlc2hvb3Rpbmcgc3RlcHMgZm9yIHlvdSBhbmQgc2hvd3Mgd2hhdCBpdCBmb3VuZC4iLAogICJhIjogItin2K7YqtixINin2YTZhdi02YPZhNipINin2YTYqtmKINmK2LTYqtmD2Yog2YXZhtmH2Kcg2KfZhNmF2LPYqtiu2K/ZhSDZiNin2LbYuti3INiq2LTYutmK2YQg2KfZhNit2YQuINmD2YQg2K3ZhCDZitmG2YHYsCDYrti32YjYp9iqINin2YTZgdit2LUg2KfZhNmF2LnYqtin2K/YqSDZiNmK2LnYsdi2INmF2Kcg2YjYrNiv2YcuIgogfSwKIHsKICAiZSI6ICJQcm9ibGVtIiwKICAiYSI6ICLYp9mE2YXYtNmD2YTYqSIKIH0sCiB7CiAgImUiOiAiV2hhdCB0aGUgZml4IGRvZXMiLAogICJhIjogItmF2KfYsNinINmK2YHYudmEINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJSdW4gRml4IiwKICAiYSI6ICLYqti02LrZitmEINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJBZGQgUmVzdWx0IHRvIFNlcnZpY2UgTG9nIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTZhtiq2YrYrNipINil2YTZiSDYs9is2YQg2KfZhNiu2K/ZhdipIgogfSwKIHsKICAiZSI6ICJDbGVhciBPdXRwdXQiLAogICJhIjogItmF2LPYrSDYp9mE2YbYqtin2KbYrCIKIH0sCiB7CiAgImUiOiAiRml4IHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYrdmEINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiQ2xpZW50IC8gdXNlciIsCiAgImEiOiAi2KfZhNi52YXZitmEIC8g2KfZhNmF2LPYqtiu2K/ZhSIKIH0sCiB7CiAgImUiOiAiRGV2aWNlIiwKICAiYSI6ICLYp9mE2KzZh9in2LIiCiB9LAogewogICJlIjogIlRlY2huaWNpYW4iLAogICJhIjogItin2YTZgdmG2YoiCiB9LAogewogICJlIjogIklzc3VlICh3aGF0IHRoZSB1c2VyIHJlcG9ydGVkKSIsCiAgImEiOiAi2KfZhNmF2LTZg9mE2KkgKNmD2YXYpyDYo9io2YTYuiDYp9mE2YXYs9iq2K7Yr9mFKSIKIH0sCiB7CiAgImUiOiAiQWN0aW9uIHRha2VuIiwKICAiYSI6ICLYp9mE2KXYrNix2KfYoSDYp9mE2YXYqtiu2LAiCiB9LAogewogICJlIjogIlN0YXR1czoiLAogICJhIjogItin2YTYrdin2YTYqToiCiB9LAogewogICJlIjogIkRvbmUiLAogICJhIjogItiq2YUiCiB9LAogewogICJlIjogIlBlbmRpbmciLAogICJhIjogItmF2LnZhNmR2YIiCiB9LAogewogICJlIjogIkVzY2FsYXRlZCIsCiAgImEiOiAi2KrZhSDYp9mE2KrYtdi52YrYryIKIH0sCiB7CiAgImUiOiAiQWRkIEVudHJ5IiwKICAiYSI6ICLYpdi22KfZgdipINiz2KzZhCIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIFNlbGVjdGVkIiwKICAiYSI6ICLYqtit2K/ZitirINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiQ2xlYXIgRm9ybSIsCiAgImEiOiAi2YXYs9itINin2YTZhtmF2YjYsNisIgogfSwKIHsKICAiZSI6ICJEZXZpY2UgSGVhbHRoIFJlcG9ydCIsCiAgImEiOiAi2KrZgtix2YrYsSDYtdit2Kkg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJTZWFyY2g6IiwKICAiYSI6ICLYqNit2Ks6IgogfSwKIHsKICAiZSI6ICJEYXRlIiwKICAiYSI6ICLYp9mE2KrYp9ix2YrYriIKIH0sCiB7CiAgImUiOiAiQ2xpZW50IiwKICAiYSI6ICLYp9mE2LnZhdmK2YQiCiB9LAogewogICJlIjogIklzc3VlIiwKICAiYSI6ICLYp9mE2YXYtNmD2YTYqSIKIH0sCiB7CiAgImUiOiAiQWN0aW9uIiwKICAiYSI6ICLYp9mE2KXYrNix2KfYoSIKIH0sCiB7CiAgImUiOiAiU3RhdHVzIiwKICAiYSI6ICLYp9mE2K3Yp9mE2KkiCiB9LAogewogICJlIjogIlRlY2giLAogICJhIjogItin2YTZgdmG2YoiCiB9LAogewogICJlIjogIkxvYWQgU2VsZWN0ZWQgdG8gRm9ybSIsCiAgImEiOiAi2KrYrdmF2YrZhCDYp9mE2YXYrdiv2K8g2YHZiiDYp9mE2YbZhdmI2LDYrCIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIFNlbGVjdGVkIiwKICAiYSI6ICLYrdiw2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgdG8gQ1NWIiwKICAiYSI6ICLYqti12K/ZitixIENTViIKIH0sCiB7CiAgImUiOiAiUmVwb3J0IGFuZCBleHBvcnQgcmVzdWx0cyB3aWxsIGFwcGVhciBoZXJlLi4uIiwKICAiYSI6ICLYs9iq2LjZh9ixINmG2KrYp9im2Kwg2KfZhNiq2YLYsdmK2LEg2YjYp9mE2KrYtdiv2YrYsSDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIlNjYW4gdGhlIGxvY2FsIG5ldHdvcmsiLAogICJhIjogItmB2K3YtSDYp9mE2LTYqNmD2Kkg2KfZhNmF2K3ZhNmK2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgcmFuZ2UgKHRoZSBmaXJzdCB0aHJlZSBudW1iZXJzIG9mIHRoZSBJUCBhZGRyZXNzOyB0aGUgcmFuZ2UgaXMgZmlsbGVkIGluIGF1dG9tYXRpY2FsbHkpLiIsCiAgImEiOiAi2YbYt9in2YIg2KfZhNi02KjZg9ipICjYo9mI2YQg2KvZhNin2KvYqSDYo9ix2YLYp9mFINmF2YYg2LnZhtmI2KfZhiBJUNibINmK2Y/ZhdmE2KMg2KrZhNmC2KfYptmK2YvYpykuIgogfSwKIHsKICAiZSI6ICJTY2FuIE5ldHdvcmsiLAogICJhIjogItmB2K3YtSDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIlBvcnQgY2hlY2siLAogICJhIjogItmB2K3YtSDYp9mE2YXZhtin2YHYsCIKIH0sCiB7CiAgImUiOiAiSG9zdCBuYW1lIG9yIElQLCBhbmQgdGhlIHBvcnRzIHRvIHRlc3Qgc2VwYXJhdGVkIGJ5IGNvbW1hcyAoODAgd2ViLCA0NDUgZmlsZSBzaGFyaW5nLCAzMzg5IHJlbW90ZSBkZXNrdG9wLCA5MTAwIG5ldHdvcmsgcHJpbnRlcikuIiwKICAiYSI6ICLYp9iz2YUg2KfZhNis2YfYp9iyINij2YggSVDYjCDZiNin2YTZhdmG2KfZgdiwINin2YTZhdix2KfYryDYp9iu2KrYqNin2LHZh9inINmF2YHYtdmI2YTYqSDYqNmB2YjYp9i12YQgKDgwINmI2YrYqNiMIDQ0NSDZhdi02KfYsdmD2Kkg2YXZhNmB2KfYqtiMIDMzODkg2LPYt9itINin2YTZhdmD2KrYqCDYp9mE2KjYudmK2K/YjCA5MTAwINi32KfYqNi52Kkg2LTYqNmD2KkpLiIKIH0sCiB7CiAgImUiOiAiSG9zdDoiLAogICJhIjogItin2YTYrNmH2KfYsjoiCiB9LAogewogICJlIjogIlBvcnRzOiIsCiAgImEiOiAi2KfZhNmF2YbYp9mB2LA6IgogfSwKIHsKICAiZSI6ICJDaGVjayBQb3J0cyIsCiAgImEiOiAi2YHYrdi1INin2YTZhdmG2KfZgdiwIgogfSwKIHsKICAiZSI6ICJJbnRlcm5ldCBzcGVlZCIsCiAgImEiOiAi2LPYsdi52Kkg2KfZhNil2YbYqtix2YbYqiIKIH0sCiB7CiAgImUiOiAiTWVhc3VyZXMgdGhlIGxhdGVuY3kgYW5kIHRoZSBkb3dubG9hZCBzcGVlZCAoZG93bmxvYWRzIGEgMjUgTUIgdGVzdCBmaWxlKS4iLAogICJhIjogItmK2YLZitizINiy2YXZhiDYp9mE2KfYs9iq2KzYp9io2Kkg2YjYs9ix2LnYqSDYp9mE2KrYrdmF2YrZhCAo2YrYrdmF2ZHZhCDZhdmE2YEg2KfYrtiq2KjYp9ixIDI1INmF2YrYrNinKS4iCiB9LAogewogICJlIjogIlJ1biBTcGVlZCBUZXN0IiwKICAiYSI6ICLYp9iu2KrYqNin2LEg2KfZhNiz2LHYudipIgogfSwKIHsKICAiZSI6ICJSZXN1bHRzIiwKICAiYSI6ICLYp9mE2YbYqtin2KbYrCIKIH0sCiB7CiAgImUiOiAiQ2xlYXIiLAogICJhIjogItmF2LPYrSIKIH0sCiB7CiAgImUiOiAiU2NhbiByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYp9mE2YHYrdi1INmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiRHJpdmVycyIsCiAgImEiOiAi2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJGaW5kIFByb2JsZW0gRGV2aWNlcyIsCiAgImEiOiAi2KfZhNio2K3YqyDYudmGINij2KzZh9iy2Kkg2KjZh9inINmF2LTYp9mD2YQiCiB9LAogewogICJlIjogIkJhY2sgVXAgQWxsIERyaXZlcnMiLAogICJhIjogItmG2LPYriDYp9it2KrZitin2LfZiiDZhNmD2YQg2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJPcGVuIEJhY2t1cHMgRm9sZGVyIiwKICAiYSI6ICLZgdiq2K0g2YXYrNmE2K8g2KfZhNmG2LPYriDYp9mE2KfYrdiq2YrYp9i32YrYqSIKIH0sCiB7CiAgImUiOiAiUmVwb3J0cyIsCiAgImEiOiAi2KfZhNiq2YLYp9ix2YrYsSIKIH0sCiB7CiAgImUiOiAiQmF0dGVyeSBSZXBvcnQiLAogICJhIjogItiq2YLYsdmK2LEg2KfZhNio2LfYp9ix2YrYqSIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbGVkIFByb2dyYW1zIChDU1YpIiwKICAiYSI6ICLYp9mE2KjYsdin2YXYrCDYp9mE2YXYq9io2KrYqSAoQ1NWKSIKIH0sCiB7CiAgImUiOiAiUmVjZW50IFN5c3RlbSBFcnJvcnMiLAogICJhIjogItij2K3Yr9irINij2K7Yt9in2KEg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2KfZhNmG2KrYp9im2Kwg2YfZhtinLi4uIgogfSwKIHsKICAiZSI6ICJUZXN0IENvbm5lY3Rpb24iLAogICJhIjogItin2K7Yqtio2KfYsSDYp9mE2KfYqti12KfZhCIKIH0sCiB7CiAgImUiOiAiU3lzdGVtIEluZm8iLAogICJhIjogItmF2LnZhNmI2YXYp9iqINin2YTZhti42KfZhSIKIH0sCiB7CiAgImUiOiAiU2lnbmVkLWluIFVzZXJzIiwKICAiYSI6ICLYp9mE2YXYs9iq2K7Yr9mF2YjZhiDYp9mE2YXYqti12YTZiNmGIgogfSwKIHsKICAiZSI6ICJVcGRhdGUgR3JvdXAgUG9saWN5IiwKICAiYSI6ICLYqtit2K/ZitirINiz2YrYp9iz2KfYqiDYp9mE2YXYrNmF2YjYudipIgogfSwKIHsKICAiZSI6ICJPcGVuIiwKICAiYSI6ICLZgdiq2K0iCiB9LAogewogICJlIjogIlJlbW90ZSBEZXNrdG9wIiwKICAiYSI6ICLYs9i32K0g2KfZhNmF2YPYqtioINin2YTYqNi52YrYryIKIH0sCiB7CiAgImUiOiAiUmVtb3RlIEFzc2lzdGFuY2UiLAogICJhIjogItin2YTZhdiz2KfYudiv2Kkg2LnZhiDYqNi52K8iCiB9LAogewogICJlIjogIk9wZW4gQyQgU2hhcmUiLAogICJhIjogItmB2KrYrSDYp9mE2YXYtNin2LHZg9ipIEMkIgogfSwKIHsKICAiZSI6ICJQb3dlciIsCiAgImEiOiAi2KfZhNi32KfZgtipIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IGFuZCBzaHV0ZG93biBzdGFydCBhIDMwIHNlY29uZCBjb3VudGRvd24sIHNvIHRoZSB1c2VyIHNlZXMgYSB3YXJuaW5nLiBZb3UgY2FuIGNhbmNlbCBpdC4iLAogICJhIjogItil2LnYp9iv2Kkg2KfZhNiq2LTYutmK2YQg2YjYp9mE2KXZitmC2KfZgSDZitio2K/YotmGINi52K/Zi9mR2Kcg2KrZhtin2LLZhNmK2YvYpyAzMCDYq9in2YbZitipINmE2YrYsdmJINin2YTZhdiz2KrYrtiv2YUg2KrYrdiw2YrYsdmL2KcuINmK2YXZg9mG2YMg2KXZhNi62KfYpNmHLiIKIH0sCiB7CiAgImUiOiAiUmVzdGFydCIsCiAgImEiOiAi2KXYudin2K/YqSDYp9mE2KrYtNi62YrZhCIKIH0sCiB7CiAgImUiOiAiU2h1dCBEb3duIiwKICAiYSI6ICLYpdmK2YLYp9mBINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJDYW5jZWwgU2h1dGRvd24iLAogICJhIjogItil2YTYutin2KEg2KfZhNil2YrZgtin2YEiCiB9LAogewogICJlIjogIlJ1biBhIFBvd2VyU2hlbGwgY29tbWFuZCBvbiB0aGUgcmVtb3RlIFBDIiwKICAiYSI6ICLYqti02LrZitmEINij2YXYsSBQb3dlclNoZWxsINi52YTZiSDYp9mE2KzZh9in2LIg2KfZhNio2LnZitivIgogfSwKIHsKICAiZSI6ICJSdW4gQ29tbWFuZCIsCiAgImEiOiAi2KrYtNi62YrZhCDYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJSZW1vdGluZyBzZXR1cCIsCiAgImEiOiAi2KXYudiv2KfYryDYp9mE2KrYrdmD2YUg2LnZhiDYqNi52K8iCiB9LAogewogICJlIjogIkVuYWJsZSBSZW1vdGluZyBvbiBUaGlzIFBDIiwKICAiYSI6ICLYqtmB2LnZitmEINin2YTYqtit2YPZhSDYudmGINio2LnYryDYudmE2Ykg2YfYsNinINin2YTYrNmH2KfYsiIKIH0sCiB7CiAgImUiOiAiQWRkIENvbXB1dGVyIHRvIFRydXN0ZWRIb3N0cyIsCiAgImEiOiAi2KXYttin2YHYqSDYp9mE2KzZh9in2LIg2KXZhNmJIFRydXN0ZWRIb3N0cyIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBhZGFwdGVyIGluZm9ybWF0aW9uIGFuZCBjb25uZWN0aXZpdHkgdHJvdWJsZXNob290aW5nLiIsCiAgImEiOiAi2YXYudmE2YjZhdin2Kog2YPYsdmI2Kog2KfZhNi02KjZg9ipINmI2KfYs9iq2YPYtNin2YEg2YXYtNin2YPZhCDYp9mE2KfYqti12KfZhC4iCiB9LAogewogICJlIjogIk5ldHdvcmsgQWRhcHRlcnMiLAogICJhIjogItmD2LHZiNiqINin2YTYtNio2YPYqSIKIH0sCiB7CiAgImUiOiAiUmVmcmVzaCBBZGFwdGVycyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYp9mE2YPYsdmI2KoiCiB9LAogewogICJlIjogIkNsaWNrIFJlZnJlc2ggQWRhcHRlcnMgdG8gbG9hZCBuZXR3b3JrIGluZm9ybWF0aW9uLiIsCiAgImEiOiAi2KfYtti62Lcg2KrYrdiv2YrYqyDYp9mE2YPYsdmI2Kog2YTYudix2LYg2YXYudmE2YjZhdin2Kog2KfZhNi02KjZg9ipLiIKIH0sCiB7CiAgImUiOiAiQ29ubmVjdGl2aXR5IFRlc3QiLAogICJhIjogItin2K7Yqtio2KfYsSDYp9mE2KfYqti12KfZhCIKIH0sCiB7CiAgImUiOiAiUnVuIFRlc3QiLAogICJhIjogItiq2LTYutmK2YQg2KfZhNin2K7Yqtio2KfYsSIKIH0sCiB7CiAgImUiOiAiQ2hlY2tzIHN0ZXAgYnkgc3RlcDogZGVmYXVsdCBnYXRld2F5LCBETlMgcmVzb2x1dGlvbiwgdGhlbiBpbnRlcm5ldCBhY2Nlc3MuIiwKICAiYSI6ICLZitmB2K3YtSDYrti32YjYqSDYqNiu2LfZiNipOiDYp9mE2KjZiNin2KjYqSDYp9mE2KfZgdiq2LHYp9i22YrYqdiMINir2YUgRE5T2Iwg2KvZhSDYp9mE2KXZhtiq2LHZhtiqLiIKIH0sCiB7CiAgImUiOiAiUGluZyBUZXN0IiwKICAiYSI6ICLYp9iu2KrYqNin2LEgUGluZyIKIH0sCiB7CiAgImUiOiAiRW50ZXIgYSBob3N0bmFtZSBvciBJUCBhZGRyZXNzOiIsCiAgImEiOiAi2KPYr9iu2YQg2KfYs9mFINin2YTYrNmH2KfYsiDYo9mIINi52YbZiNin2YYgSVA6IgogfSwKIHsKICAiZSI6ICJSdW4gUGluZyIsCiAgImEiOiAi2KrYtNi62YrZhCBQaW5nIgogfSwKIHsKICAiZSI6ICJETlMgTG9va3VwIiwKICAiYSI6ICLYp9iz2KrYudmE2KfZhSBETlMiCiB9LAogewogICJlIjogIkVudGVyIGEgaG9zdG5hbWU6IiwKICAiYSI6ICLYo9iv2K7ZhCDYp9iz2YUg2KfZhNmF2YjZgti5OiIKIH0sCiB7CiAgImUiOiAiTG9va3VwIEROUyIsCiAgImEiOiAi2KfYs9iq2LnZhNin2YUiCiB9LAogewogICJlIjogIkROUyBTZXR0aW5ncyIsCiAgImEiOiAi2KXYudiv2KfYr9in2KogRE5TIgogfSwKIHsKICAiZSI6ICJDaGFuZ2UgdGhlIEROUyBzZXJ2ZXJzIG9mIGFsbCBjb25uZWN0ZWQgcGh5c2ljYWwgYWRhcHRlcnMsIG9yIGNsZWFyIHRoZSBsb2NhbCByZXNvbHZlciBjYWNoZS4gUmVxdWlyZXMgQWRtaW5pc3RyYXRvci4iLAogICJhIjogIti62YrZkdixINiu2YjYp9iv2YUgRE5TINmE2YPZhCDZg9ix2YjYqiDYp9mE2LTYqNmD2Kkg2KfZhNmF2KrYtdmE2KnYjCDYo9mIINin2YXYs9itINiw2KfZg9ix2KkgRE5TINin2YTZhdik2YLYqtipLiDZitiq2LfZhNioINi12YTYp9it2YrYp9iqINin2YTZhdiz2KTZiNmELiIKIH0sCiB7CiAgImUiOiAiVXNlIENsb3VkZmxhcmUgKDEuMS4xLjEpIiwKICAiYSI6ICLYp9iz2KrYrtiv2KfZhSBDbG91ZGZsYXJlICgxLjEuMS4xKSIKIH0sCiB7CiAgImUiOiAiVXNlIEdvb2dsZSAoOC44LjguOCkiLAogICJhIjogItin2LPYqtiu2K/Yp9mFIEdvb2dsZSAoOC44LjguOCkiCiB9LAogewogICJlIjogIkF1dG9tYXRpYyAoREhDUCkiLAogICJhIjogItiq2YTZgtin2KbZiiAoREhDUCkiCiB9LAogewogICJlIjogIkZsdXNoIEROUyBDYWNoZSIsCiAgImEiOiAi2YXYs9itINiw2KfZg9ix2KkgRE5TIgogfSwKIHsKICAiZSI6ICJETlMgUHJvdmlkZXJzIiwKICAiYSI6ICLZhdiy2YjYr9mIIEROUyIKIH0sCiB7CiAgImUiOiAiU2VsZWN0IGEgcHJvdmlkZXIgYW5kIHByZXNzIEFwcGx5LiBBcHBsaWVzIHRvIGFsbCBjb25uZWN0ZWQgcGh5c2ljYWwgYWRhcHRlcnMuIFJlcXVpcmVzIEFkbWluaXN0cmF0b3IuIiwKICAiYSI6ICLYp9iu2KrYsSDYp9mE2YXYstmI2K8g2YjYp9i22LrYtyDYqti32KjZitmCLiDZitmP2LfYqNmO2ZHZgiDYudmE2Ykg2YPZhCDZg9ix2YjYqiDYp9mE2LTYqNmD2Kkg2KfZhNmF2KrYtdmE2KkuINmK2KrYt9mE2Kgg2LXZhNin2K3Zitin2Kog2KfZhNmF2LPYpNmI2YQuIgogfSwKIHsKICAiZSI6ICJQcm92aWRlciIsCiAgImEiOiAi2KfZhNmF2LLZiNivIgogfSwKIHsKICAiZSI6ICJQcmltYXJ5IiwKICAiYSI6ICLYp9mE2KPYs9in2LPZiiIKIH0sCiB7CiAgImUiOiAiU2Vjb25kYXJ5IiwKICAiYSI6ICLYp9mE2KvYp9mG2YjZiiIKIH0sCiB7CiAgImUiOiAiQXBwbHkgU2VsZWN0ZWQgUHJvdmlkZXIiLAogICJhIjogItiq2LfYqNmK2YIg2KfZhNmF2LLZiNivINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiUXVpY2sgTmV0d29yayBDb21tYW5kcyIsCiAgImEiOiAi2KPZiNin2YXYsSDYtNio2YPYqSDYs9ix2YrYudipIgogfSwKIHsKICAiZSI6ICJFYWNoIGNvbW1hbmQgcnVucyBvbiBpdHMgb3duIGFuZCBpdHMgcmVzdWx0IGFwcGVhcnMgaW4gdGhlIHJlc3VsdHMgYm94IGJlbG93LiIsCiAgImEiOiAi2YPZhCDYo9mF2LEg2YrYudmF2YQg2KjZhdmB2LHYr9mHINmI2KrYuNmH2LEg2YbYqtmK2KzYqtmHINmB2Yog2KfZhNmF2LHYqNi5INio2KfZhNij2LPZgdmELiIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBPcGVyYXRpb24gUmVzdWx0cyIsCiAgImEiOiAi2YbYqtin2KbYrCDYudmF2YTZitin2Kog2KfZhNi02KjZg9ipIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIHRvb2wgcmVzdWx0cyB3aWxsIGFwcGVhciBoZXJlLi4uIiwKICAiYSI6ICLYs9iq2LjZh9ixINmG2KrYp9im2Kwg2KPYr9mI2KfYqiDYp9mE2LTYqNmD2Kkg2YfZhtinLi4uIgogfSwKIHsKICAiZSI6ICJDbGVhbnVwIiwKICAiYSI6ICLYp9mE2KrZhti42YrZgSIKIH0sCiB7CiAgImUiOiAiUHJldmlldyBvbmx5IChkbyBub3QgZGVsZXRlIGFueXRoaW5nKSIsCiAgImEiOiAi2YXYudin2YrZhtipINmB2YLYtyAo2KjYr9mI2YYg2K3YsNmBINij2Yog2LTZitihKSIKIH0sCiB7CiAgImUiOiAiQ2xlYW4gVGVtcCBGaWxlcyIsCiAgImEiOiAi2K3YsNmBINin2YTZhdmE2YHYp9iqINin2YTZhdik2YLYqtipIgogfSwKIHsKICAiZSI6ICJFbXB0eSBSZWN5Y2xlIEJpbiIsCiAgImEiOiAi2KXZgdix2KfYuiDYs9mE2Kkg2KfZhNmF2K3YsNmI2YHYp9iqIgogfSwKIHsKICAiZSI6ICJDbGVhciBCcm93c2VyIENhY2hlIiwKICAiYSI6ICLZhdiz2K0g2LDYp9mD2LHYqSDYp9mE2YXYqti12YHYrdin2KoiCiB9LAogewogICJlIjogIkNsZWFyIFdpbmRvd3MgVXBkYXRlIENhY2hlIiwKICAiYSI6ICLZhdiz2K0g2LDYp9mD2LHYqSBXaW5kb3dzIFVwZGF0ZSIKIH0sCiB7CiAgImUiOiAiUmVwYWlyIiwKICAiYSI6ICLYp9mE2KXYtdmE2KfYrSIKIH0sCiB7CiAgImUiOiAiRnVsbCBSZXBhaXIgKERJU00gKyBTRkMpIiwKICAiYSI6ICLYpdi12YTYp9itINi02KfZhdmEIChESVNNICsgU0ZDKSIKIH0sCiB7CiAgImUiOiAiRElTTSBSZXN0b3JlSGVhbHRoIiwKICAiYSI6ICJESVNNIFJlc3RvcmVIZWFsdGgiCiB9LAogewogICJlIjogIlNGQyBTY2FuIiwKICAiYSI6ICLZgdit2LUgU0ZDIgogfSwKIHsKICAiZSI6ICJSZXNldCBXaW5zb2NrIiwKICAiYSI6ICLYpdi52KfYr9ipINi22KjYtyBXaW5zb2NrIgogfSwKIHsKICAiZSI6ICJSZXNldCBUQ1AvSVAiLAogICJhIjogItil2LnYp9iv2Kkg2LbYqNi3IFRDUC9JUCIKIH0sCiB7CiAgImUiOiAiUmVzZXQgV2luZG93cyBVcGRhdGUiLAogICJhIjogItil2LnYp9iv2Kkg2LbYqNi3IFdpbmRvd3MgVXBkYXRlIgogfSwKIHsKICAiZSI6ICJJbmZvcm1hdGlvbiIsCiAgImEiOiAi2YXYudmE2YjZhdin2KoiCiB9LAogewogICJlIjogIkRpc2sgU3BhY2UgUmVwb3J0IiwKICAiYSI6ICLYqtmC2LHZitixINmF2LPYp9it2Kkg2KfZhNij2YLYsdin2LUiCiB9LAogewogICJlIjogIlN0YXJ0dXAgUHJvZ3JhbXMiLAogICJhIjogItio2LHYp9mF2Kwg2KjYr9ihINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJDcmVhdGUgUmVzdG9yZSBQb2ludCIsCiAgImEiOiAi2KXZhti02KfYoSDZhtmC2LfYqSDYp9iz2KrYudin2K/YqSIKIH0sCiB7CiAgImUiOiAiTWFpbnRlbmFuY2UgT3V0cHV0IiwKICAiYSI6ICLZhtiq2KfYptisINin2YTYtdmK2KfZhtipIgogfSwKIHsKICAiZSI6ICJNYWludGVuYW5jZSByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYp9mE2LXZitin2YbYqSDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIkZpcmV3YWxsIHN0YXR1cywgRGVmZW5kZXIsIHNlY3VyaXR5IGhlYWx0aCBjaGVjayBhbmQgcGVyLWFwcGxpY2F0aW9uIGludGVybmV0IGJsb2NraW5nLiIsCiAgImEiOiAi2K3Yp9mE2Kkg2KfZhNis2K/Yp9ixINin2YTZhtin2LHZiiDZiCBEZWZlbmRlciDZiNmB2K3YtSDYp9mE2KPZhdin2YYg2YjYrdi42LEg2KfZhNil2YbYqtix2YbYqiDZhNmD2YQg2KjYsdmG2KfZhdisLiIKIH0sCiB7CiAgImUiOiAiU2VjdXJpdHkgT3ZlcnZpZXciLAogICJhIjogItmF2YTYrti1INin2YTYo9mF2KfZhiIKIH0sCiB7CiAgImUiOiAiUnVuIFNlY3VyaXR5IENoZWNrIiwKICAiYSI6ICLYqti02LrZitmEINmB2K3YtSDYp9mE2KPZhdin2YYiCiB9LAogewogICJlIjogIkVuYWJsZSBGaXJld2FsbCAoYWxsIHByb2ZpbGVzKSIsCiAgImEiOiAi2KrZgdi52YrZhCDYp9mE2KzYr9in2LEg2KfZhNmG2KfYsdmKICjZg9mEINin2YTZhdmE2YHYp9iqKSIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIERlZmVuZGVyIFNpZ25hdHVyZXMiLAogICJhIjogItiq2K3Yr9mK2Ksg2KrYudix2YrZgdin2KogRGVmZW5kZXIiCiB9LAogewogICJlIjogIkRlZmVuZGVyIFF1aWNrIFNjYW4iLAogICJhIjogItmB2K3YtSBEZWZlbmRlciDYp9mE2LPYsdmK2LkiCiB9LAogewogICJlIjogIkNoZWNrIEhvc3RzIEZpbGUiLAogICJhIjogItmB2K3YtSDZhdmE2YEgSG9zdHMiCiB9LAogewogICJlIjogIkJsb2NrIEFwcGxpY2F0aW9ucyBmcm9tIHRoZSBJbnRlcm5ldCIsCiAgImEiOiAi2K3YuNixINin2YTYqNix2KfZhdisINmF2YYg2KfZhNil2YbYqtix2YbYqiIKIH0sCiB7CiAgImUiOiAiQ3JlYXRlcyBpbmJvdW5kICsgb3V0Ym91bmQgYmxvY2sgcnVsZXMgZm9yIGV2ZXJ5IC5leGUgZm91bmQgdW5kZXIgdGhlIHNlbGVjdGVkIGZvbGRlci4gU3lzdGVtIGZvbGRlcnMgYXJlIHByb3RlY3RlZCBhbmQgcmVmdXNlZC4iLAogICJhIjogItmK2YbYtNimINmC2YjYp9i52K8g2K3YuNixINmE2YTYr9iu2YjZhCDZiNin2YTYrtix2YjYrCDZhNmD2YQg2YXZhNmBIC5leGUg2K/Yp9iu2YQg2KfZhNmF2KzZhNivINin2YTZhdit2K/Yry4g2YXYrNmE2K/Yp9iqINin2YTZhti42KfZhSDZhdit2YXZitipINmI2YXYsdmB2YjYttipLiIKIH0sCiB7CiAgImUiOiAiQnJvd3NlLi4uIiwKICAiYSI6ICLYp9iz2KrYudix2KfYti4uLiIKIH0sCiB7CiAgImUiOiAiU2NhbiBGb2xkZXIgU3RhdHVzIiwKICAiYSI6ICLYrdin2YTYqSDYp9mE2YXYrNmE2K8iCiB9LAogewogICJlIjogIkJsb2NrIEFsbCBFWEUiLAogICJhIjogItit2LjYsSDZg9mEINmF2YTZgdin2KogRVhFIgogfSwKIHsKICAiZSI6ICJVbmJsb2NrIEFsbCBFWEUiLAogICJhIjogItil2YTYutin2KEg2K3YuNixINmD2YQg2YXZhNmB2KfYqiBFWEUiCiB9LAogewogICJlIjogIkxpc3QgQWxsIEJsb2NrIFJ1bGVzIiwKICAiYSI6ICLYudix2LYg2YPZhCDZgtmI2KfYudivINin2YTYrdi42LEiCiB9LAogewogICJlIjogIlNlY3VyaXR5IE91dHB1dCIsCiAgImEiOiAi2YbYqtin2KbYrCDYp9mE2KPZhdin2YYiCiB9LAogewogICJlIjogIlNlY3VyaXR5IHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYo9mF2KfZhiDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIlByaW50ZXIgZGlzY292ZXJ5LCBxdWV1ZSBhbmQgc3Bvb2xlciBtYW5hZ2VtZW50LiIsCiAgImEiOiAi2KfZg9iq2LTYp9mBINin2YTYt9in2KjYudin2Kog2YjYpdiv2KfYsdipINmC2KfYptmF2Kkg2KfZhNi32KjYp9i52Kkg2YjYp9mE2YAgU3Bvb2xlci4iCiB9LAogewogICJlIjogIlJlZnJlc2ggUHJpbnRlcnMiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNi32KfYqNi52KfYqiIKIH0sCiB7CiAgImUiOiAiU2V0IGFzIERlZmF1bHQiLAogICJhIjogItiq2LnZitmK2YYg2YPYp9mB2KrYsdin2LbZitipIgogfSwKIHsKICAiZSI6ICJQcmludCBUZXN0IFBhZ2UiLAogICJhIjogIti32KjYp9i52Kkg2LXZgdit2Kkg2KfYrtiq2KjYp9ixIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IFNwb29sZXIiLAogICJhIjogItil2LnYp9iv2Kkg2KrYtNi62YrZhCBTcG9vbGVyIgogfSwKIHsKICAiZSI6ICJDbGVhciBQcmludCBRdWV1ZSIsCiAgImEiOiAi2YXYs9itINmC2KfYptmF2Kkg2KfZhNi32KjYp9i52KkiCiB9LAogewogICJlIjogIkZpeCBFcnJvciAweDAwMDAwMTFiIiwKICAiYSI6ICLYpdi12YTYp9itINin2YTYrti32KMgMHgwMDAwMDExYiIKIH0sCiB7CiAgImUiOiAiUHJpbnRlciIsCiAgImEiOiAi2KfZhNi32KfYqNi52KkiCiB9LAogewogICJlIjogIkRyaXZlciIsCiAgImEiOiAi2KfZhNiq2LnYsdmK2YEiCiB9LAogewogICJlIjogIlBvcnQiLAogICJhIjogItin2YTZhdmG2YHYsCIKIH0sCiB7CiAgImUiOiAiRGVmYXVsdCIsCiAgImEiOiAi2KfZgdiq2LHYp9i22YrYqSIKIH0sCiB7CiAgImUiOiAiSm9icyIsCiAgImEiOiAi2KfZhNmF2YfYp9mFIgogfSwKIHsKICAiZSI6ICJCYWNrdXAgJiBSZXN0b3JlIFByaW50ZXJzIiwKICAiYSI6ICLZhtiz2K4g2YjYp9iz2KrYsdis2KfYuSDYp9mE2LfYp9io2LnYp9iqIgogfSwKIHsKICAiZSI6ICJCYWNrdXAgU2VsZWN0ZWQgUHJpbnRlcnMiLAogICJhIjogItmG2LPYriDYp9it2KrZitin2LfZiiDZhNmE2LfYp9io2LnYp9iqINin2YTZhdit2K/Yr9ipIgogfSwKIHsKICAiZSI6ICJGdWxsIEJhY2t1cCAoUHJpbnRCcm0pIiwKICAiYSI6ICLZhtiz2K4g2KfYrdiq2YrYp9i32Yog2YPYp9mF2YQgKFByaW50QnJtKSIKIH0sCiB7CiAgImUiOiAiUmVzdG9yZSBTZWxlY3RlZCBCYWNrdXAiLAogICJhIjogItin2LPYqtix2KzYp9i5INin2YTZhtiz2K7YqSDYp9mE2YXYrdiv2K/YqSIKIH0sCiB7CiAgImUiOiAiUmVzdG9yZSBGcm9tIEZpbGUuLi4iLAogICJhIjogItin2LPYqtix2KzYp9i5INmF2YYg2YXZhNmBLi4uIgogfSwKIHsKICAiZSI6ICJEZWxldGUgQmFja3VwIiwKICAiYSI6ICLYrdiw2YEg2KfZhNmG2LPYrtipIgogfSwKIHsKICAiZSI6ICJCYWNrdXAiLAogICJhIjogItin2YTZhtiz2K7YqSIKIH0sCiB7CiAgImUiOiAiVHlwZSIsCiAgImEiOiAi2KfZhNmG2YjYuSIKIH0sCiB7CiAgImUiOiAiRGV0YWlscyIsCiAgImEiOiAi2KfZhNiq2YHYp9i12YrZhCIKIH0sCiB7CiAgImUiOiAiQWRkIGEgTmV3IFByaW50ZXIiLAogICJhIjogItil2LbYp9mB2Kkg2LfYp9io2LnYqSDYrNiv2YrYr9ipIgogfSwKIHsKICAiZSI6ICJQcmludGVyIG5hbWUgKG9wdGlvbmFsKSIsCiAgImEiOiAi2KfYs9mFINin2YTYt9in2KjYudipICjYp9iu2KrZitin2LHZiikiCiB9LAogewogICJlIjogIklQIGFkZHJlc3Mgb3IgaG9zdCBuYW1lIiwKICAiYSI6ICLYudmG2YjYp9mGIElQINij2Ygg2KfYs9mFINin2YTYrNmH2KfYsiIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbGVkIGRyaXZlcnMgKHNlbGVjdCBvbmUpIiwKICAiYSI6ICLYp9mE2KrYudix2YrZgdin2Kog2KfZhNmF2KvYqNiq2KkgKNin2K7YqtixINmI2KfYrdiv2YvYpykiCiB9LAogewogICJlIjogIlNvdXJjZSIsCiAgImEiOiAi2KfZhNmF2LXYr9ixIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIERyaXZlcnMiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJJbnN0YWxsIERyaXZlciBGcm9tIC5pbmYuLi4iLAogICJhIjogItiq2KvYqNmK2Kog2KrYudix2YrZgSDZhdmGINmF2YTZgSAuaW5mLi4uIgogfSwKIHsKICAiZSI6ICJBZGQgUHJpbnRlciIsCiAgImEiOiAi2KXYttin2YHYqSDYp9mE2LfYp9io2LnYqSIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBBZGQgUHJpbnRlciBXaXphcmQiLAogICJhIjogItmF2LnYp9mE2Kwg2KXYttin2YHYqSDYt9in2KjYudipINmB2YogV2luZG93cyIKIH0sCiB7CiAgImUiOiAiUHJpbnRlciBPdXRwdXQiLAogICJhIjogItmG2KrYp9im2Kwg2KfZhNi32KfYqNi52KfYqiIKIH0sCiB7CiAgImUiOiAiUHJpbnRlciByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYp9mE2LfYp9io2LnYp9iqINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiRG9tYWluIC8gd29ya2dyb3VwIHN0YXR1cywgR3JvdXAgUG9saWN5IHRvb2xzLCBkaXJlY3RvcnkgdXNlciBsb29rdXAgYW5kIGxvY2FsIGFjY291bnQgbWFuYWdlbWVudC4iLAogICJhIjogItit2KfZhNipINin2YTYr9mI2YXZitmGIC8g2YXYrNmF2YjYudipINin2YTYudmF2YQg2YjYo9iv2YjYp9iqINiz2YrYp9iz2KfYqiDYp9mE2YXYrNmF2YjYudipINmI2KfZhNio2K3YqyDYudmGINin2YTZhdiz2KrYrtiv2YXZitmGINmI2KXYr9in2LHYqSDYp9mE2K3Ys9in2KjYp9iqINin2YTZhdit2YTZitipLiIKIH0sCiB7CiAgImUiOiAiRG9tYWluIC8gV29ya2dyb3VwIiwKICAiYSI6ICLYp9mE2K/ZiNmF2YrZhiAvINmF2KzZhdmI2LnYqSDYp9mE2LnZhdmEIgogfSwKIHsKICAiZSI6ICJDbGljayBSZWZyZXNoIHRvIGxvYWQgZG9tYWluIGluZm9ybWF0aW9uLiIsCiAgImEiOiAi2KfYtti62Lcg2KrYrdiv2YrYqyDZhNi52LHYtiDZhdi52YTZiNmF2KfYqiDYp9mE2K/ZiNmF2YrZhi4iCiB9LAogewogICJlIjogIlJlZnJlc2giLAogICJhIjogItiq2K3Yr9mK2KsiCiB9LAogewogICJlIjogIkN1cnJlbnQgVXNlciAmIEdyb3VwcyIsCiAgImEiOiAi2KfZhNmF2LPYqtiu2K/ZhSDYp9mE2K3Yp9mE2Yog2YjZhdis2YXZiNi52KfYqtmHIgogfSwKIHsKICAiZSI6ICJHUFVwZGF0ZSAvZm9yY2UiLAogICJhIjogIkdQVXBkYXRlIC9mb3JjZSIKIH0sCiB7CiAgImUiOiAiR1BSZXN1bHQgU3VtbWFyeSIsCiAgImEiOiAi2YXZhNiu2LUgR1BSZXN1bHQiCiB9LAogewogICJlIjogIlRlc3QgU2VjdXJlIENoYW5uZWwiLAogICJhIjogItin2K7Yqtio2KfYsSDYp9mE2YLZhtin2Kkg2KfZhNii2YXZhtipIgogfSwKIHsKICAiZSI6ICJEaXJlY3RvcnkgVXNlciBMb29rdXAgKGRvbWFpbi1qb2luZWQgUENzKSIsCiAgImEiOiAi2KfZhNio2K3YqyDYudmGINmF2LPYqtiu2K/ZhSDZgdmKINin2YTYr9mE2YrZhCAo2KPYrNmH2LLYqSDYp9mE2K/ZiNmF2YrZhikiCiB9LAogewogICJlIjogIkxvb2t1cCIsCiAgImEiOiAi2KjYrdirIgogfSwKIHsKICAiZSI6ICJFbnRlciBhIHNBTUFjY291bnROYW1lLiBSZWFkLW9ubHk6IHNob3dzIGVuYWJsZWQgLyBsb2NrZWQgc3RhdGUsIHBhc3N3b3JkIGFnZSBhbmQgZ3JvdXAgY291bnQuIiwKICAiYSI6ICLYo9iv2K7ZhCBzQU1BY2NvdW50TmFtZS4g2YTZhNmC2LHYp9ih2Kkg2YHZgti3OiDZiti52LHYtiDYrdin2YTYqSDYp9mE2KrZgdi52YrZhCDZiNin2YTZgtmB2YQg2YjYudmF2LEg2YPZhNmF2Kkg2KfZhNmF2LHZiNixINmI2LnYr9ivINin2YTZhdis2YXZiNi52KfYqi4iCiB9LAogewogICJlIjogIkxvY2FsIEFjY291bnRzIiwKICAiYSI6ICLYp9mE2K3Ys9in2KjYp9iqINin2YTZhdit2YTZitipIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIFVzZXJzIiwKICAiYSI6ICLYqtit2K/ZitirINin2YTZhdiz2KrYrtiv2YXZitmGIgogfSwKIHsKICAiZSI6ICJFbmFibGUgLyBEaXNhYmxlIFNlbGVjdGVkIiwKICAiYSI6ICLYqtmB2LnZitmEIC8g2KrYudi32YrZhCDYp9mE2YXYrdiv2K8iCiB9LAogewogICJlIjogIlJlc2V0IFBhc3N3b3JkIiwKICAiYSI6ICLYpdi52KfYr9ipINiq2LnZitmK2YYg2YPZhNmF2Kkg2KfZhNmF2LHZiNixIgogfSwKIHsKICAiZSI6ICJVc2VyIiwKICAiYSI6ICLYp9mE2YXYs9iq2K7Yr9mFIgogfSwKIHsKICAiZSI6ICJFbmFibGVkIiwKICAiYSI6ICLZhdmB2LnZkdmEIgogfSwKIHsKICAiZSI6ICJMYXN0IExvZ29uIiwKICAiYSI6ICLYotiu2LEg2K/YrtmI2YQiCiB9LAogewogICJlIjogIlBhc3N3b3JkIFNldCIsCiAgImEiOiAi2KrYp9ix2YrYriDZg9mE2YXYqSDYp9mE2YXYsdmI2LEiCiB9LAogewogICJlIjogIkRlc2NyaXB0aW9uIiwKICAiYSI6ICLYp9mE2YjYtdmBIgogfSwKIHsKICAiZSI6ICJBY2NvdW50IE91dHB1dCIsCiAgImEiOiAi2YbYqtin2KbYrCDYp9mE2K3Ys9in2KjYp9iqIgogfSwKIHsKICAiZSI6ICJRdWljayBmaXhlcyBmb3IgY29tbW9uIHVzZXIgcmVxdWVzdHMuIEVhY2ggY2hhbmdlIGFza3MgZm9yIGNvbmZpcm1hdGlvbiBmaXJzdC4iLAogICJhIjogItit2YTZiNmEINiz2LHZiti52Kkg2YTYt9mE2KjYp9iqINin2YTZhdiz2KrYrtiv2YXZitmGINin2YTYtNin2KbYudipLiDZg9mEINiq2LrZitmK2LEg2YrYt9mE2Kgg2KrYo9mD2YrYr9mL2Kcg2KPZiNmE2YvYpy4iCiB9LAogewogICJlIjogIktleWJvYXJkIGxhbmd1YWdlIHN3aXRjaCAoQWx0ICsgU2hpZnQpIiwKICAiYSI6ICLYqtio2K/ZitmEINmE2LrYqSDYp9mE2YPZitio2YjYsdivIChBbHQgKyBTaGlmdCkiCiB9LAogewogICJlIjogIkFwcGx5IEZpeCIsCiAgImEiOiAi2KrYt9io2YrZgiDYp9mE2K3ZhCIKIH0sCiB7CiAgImUiOiAiUmV2ZXJ0IHRvIERlZmF1bHQiLAogICJhIjogItin2YTYsdis2YjYuSDZhNmE2YjYtti5INin2YTYp9mB2KrYsdin2LbZiiIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBlZGl0aW9uOiBzd2l0Y2ggdG8gUHJvIiwKICAiYSI6ICLYpdi12K/Yp9ixIFdpbmRvd3M6INin2YTYqtit2YjZitmEINil2YTZiSBQcm8iCiB9LAogewogICJlIjogIlNob3cgQ3VycmVudCBFZGl0aW9uIiwKICAiYSI6ICLYudix2LYg2KfZhNil2LXYr9in2LEg2KfZhNit2KfZhNmKIgogfSwKIHsKICAiZSI6ICJTd2l0Y2ggdG8gUHJvIiwKICAiYSI6ICLYp9mE2KrYrdmI2YrZhCDYpdmE2YkgUHJvIgogfSwKIHsKICAiZSI6ICJPZmZpY2U6IGZpeCB1cGRhdGUtY2hhbm5lbCBwb2xpY3kgYmxvY2tpbmcgaW5zdGFsbCIsCiAgImEiOiAiT2ZmaWNlOiDYpdi12YTYp9itINiz2YrYp9iz2Kkg2YLZhtin2Kkg2KfZhNiq2K3Yr9mK2Ksg2KfZhNiq2Yog2KrZhdmG2Lkg2KfZhNiq2KvYqNmK2KoiCiB9LAogewogICJlIjogIkZpeCBPZmZpY2UgVXBkYXRlIENoYW5uZWwiLAogICJhIjogItil2LXZhNin2K0g2YLZhtin2Kkg2KrYrdiv2YrYqyBPZmZpY2UiCiB9LAogewogICJlIjogIk91dGxvb2s6IHNldCBPU1QgLyBQU1Qgc2l6ZSBsaW1pdCIsCiAgImEiOiAiT3V0bG9vazog2KrYrdiv2YrYryDYrdis2YUg2YXZhNmBIE9TVCAvIFBTVCIKIH0sCiB7CiAgImUiOiAiU2l6ZSAoR0IpOiIsCiAgImEiOiAi2KfZhNit2KzZhSAo2KzZitis2KcpOiIKIH0sCiB7CiAgImUiOiAiQXBwbHkgU2l6ZSBMaW1pdCIsCiAgImEiOiAi2KrYt9io2YrZgiDYp9mE2K3YryIKIH0sCiB7CiAgImUiOiAiU3lzdGVtIHRvb2xzIGFuZCBmaXhlcyIsCiAgImEiOiAi2KPYr9mI2KfYqiDZiNil2LXZhNin2K3Yp9iqINin2YTZhti42KfZhSIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBhY3RpdmF0aW9uIHN0YXR1cyAocmVhZCBvbmx5KSwgV01JIHJlcGFpciwgdGltZSBzZXJ2ZXIgZml4IGFuZCBwb3dlciBwbGFucy4iLAogICJhIjogItit2KfZhNipINiq2YbYtNmK2LcgV2luZG93cyAo2YTZhNmC2LHYp9ih2Kkg2YHZgti3KdiMINmI2KXYtdmE2KfYrSBXTUnYjCDZiNiz2YrYsdmB2LEg2KfZhNmI2YLYqtiMINmI2K7Yt9i3INin2YTYt9in2YLYqS4iCiB9LAogewogICJlIjogIkNoZWNrIEFjdGl2YXRpb24gU3RhdHVzIiwKICAiYSI6ICLZgdit2LUg2K3Yp9mE2Kkg2KfZhNiq2YbYtNmK2LciCiB9LAogewogICJlIjogIkNoZWNrIC8gUmVwYWlyIFdNSSIsCiAgImEiOiAi2YHYrdi1IC8g2KXYtdmE2KfYrSBXTUkiCiB9LAogewogICJlIjogIlRpbWUgU2VydmVyOiBwb29sLm50cC5vcmciLAogICJhIjogItiz2YrYsdmB2LEg2KfZhNmI2YLYqjogcG9vbC5udHAub3JnIgogfSwKIHsKICAiZSI6ICJVbHRpbWF0ZSBQZXJmb3JtYW5jZTogT24iLAogICJhIjogItin2YTYo9iv2KfYoSDYp9mE2KPZgti12Yk6INiq2LTYutmK2YQiCiB9LAogewogICJlIjogIlJlc2V0IFBvd2VyIFBsYW5zIiwKICAiYSI6ICLYpdi52KfYr9ipINi22KjYtyDYrti32Lcg2KfZhNi32KfZgtipIgogfSwKIHsKICAiZSI6ICJPcGVuIFdpbmRvd3MgcGFuZWxzIiwKICAiYSI6ICLZgdiq2K0g2YTZiNit2KfYqiBXaW5kb3dzIgogfSwKIHsKICAiZSI6ICJNeSBDb21tYW5kcyIsCiAgImEiOiAi2KPZiNin2YXYsdmKIgogfSwKIHsKICAiZSI6ICJFdmVyeSBjb21tYW5kIHlvdSBzYXZlIGluIEN1c3RvbSBDb21tYW5kcyBhcHBlYXJzIGhlcmUgYXV0b21hdGljYWxseSBhcyBhIGJ1dHRvbi4gQ2xpY2sgYSBidXR0b24gdG8gcnVuIGl0ICh5b3UgY29uZmlybSBmaXJzdCkuIiwKICAiYSI6ICLZg9mEINij2YXYsSDYqtit2YHYuNmHINmB2Yog2KfZhNij2YjYp9mF2LEg2KfZhNmF2K7Ytdi12Kkg2YrYuNmH2LEg2YfZhtinINmD2LLYsS4g2KfYtti62Lcg2KfZhNiy2LEg2YTYqti02LrZitmE2YcgKNmF2Lkg2KrYo9mD2YrYryDZgtio2YQg2KfZhNiq2YbZgdmK2LApLiIKIH0sCiB7CiAgImUiOiAiQ29tbWFuZCBuYW1lIiwKICAiYSI6ICLYp9iz2YUg2KfZhNij2YXYsSIKIH0sCiB7CiAgImUiOiAiUG93ZXJTaGVsbCBjb2RlIiwKICAiYSI6ICLZg9mI2K8gUG93ZXJTaGVsbCIKIH0sCiB7CiAgImUiOiAiU2F2ZSBDb21tYW5kIiwKICAiYSI6ICLYrdmB2Lgg2KfZhNij2YXYsSIKIH0sCiB7CiAgImUiOiAiUnVuIFdpdGhvdXQgU2F2aW5nIiwKICAiYSI6ICLYqti02LrZitmEINio2K/ZiNmGINit2YHYuCIKIH0sCiB7CiAgImUiOiAiTmV3IC8gQ2xlYXIgRmllbGRzIiwKICAiYSI6ICLYrNiv2YrYryAvINmF2LPYrSDYp9mE2K3ZgtmI2YQiCiB9LAogewogICJlIjogIlNhdmVkIGNvbW1hbmRzIiwKICAiYSI6ICLYp9mE2KPZiNin2YXYsSDYp9mE2YXYrdmB2YjYuNipIgogfSwKIHsKICAiZSI6ICJSdW4gU2VsZWN0ZWQiLAogICJhIjogItiq2LTYutmK2YQg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFZGl0IFNlbGVjdGVkIiwKICAiYSI6ICLYqti52K/ZitmEINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiRXhwb3J0IEJhY2t1cCIsCiAgImEiOiAi2KrYtdiv2YrYsSDZhtiz2K7YqSDYp9it2KrZitin2LfZitipIgogfSwKIHsKICAiZSI6ICJJbXBvcnQiLAogICJhIjogItin2LPYqtmK2LHYp9ivIgogfSwKIHsKICAiZSI6ICJPcGVuIEZvbGRlciIsCiAgImEiOiAi2YHYqtitINin2YTZhdis2YTYryIKIH0sCiB7CiAgImUiOiAiTmFtZSIsCiAgImEiOiAi2KfZhNin2LPZhSIKIH0sCiB7CiAgImUiOiAiQ29tbWFuZCIsCiAgImEiOiAi2KfZhNij2YXYsSIKIH0sCiB7CiAgImUiOiAiU2F2ZWQiLAogICJhIjogItiq2KfYsdmK2K4g2KfZhNit2YHYuCIKIH0sCiB7CiAgImUiOiAiRXNzZW50aWFsIiwKICAiYSI6ICLYo9iz2KfYs9mK2KkiCiB9LAogewogICJlIjogIlByZWZlcmVuY2VzIiwKICAiYSI6ICLYp9mE2KrZgdi22YrZhNin2KoiCiB9LAogewogICJlIjogIkFkdmFuY2VkIChjYXV0aW9uKSIsCiAgImEiOiAi2YXYqtmC2K/ZhdipICjYqNit2LDYsSkiCiB9LAogewogICJlIjogIldpbmRvd3MgRmVhdHVyZXMiLAogICJhIjogItmF2YrYstin2KogV2luZG93cyIKIH0sCiB7CiAgImUiOiAiUmVtb3ZlIEJ1aWx0LWluIEFwcHMiLAogICJhIjogItil2LLYp9mE2Kkg2KfZhNio2LHYp9mF2Kwg2KfZhNmF2K/Zhdis2KkiCiB9LAogewogICJlIjogIkFwcGx5IFNlbGVjdGVkIiwKICAiYSI6ICLYqti32KjZitmCINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiVW5kbyBTZWxlY3RlZCIsCiAgImEiOiAi2KfZhNiq2LHYp9is2Lkg2LnZhiDYp9mE2YXYrdiv2K8iCiB9LAogewogICJlIjogIkNoZWNrIFN0YXR1cyIsCiAgImEiOiAi2YHYrdi1INin2YTYrdin2YTYqSIKIH0sCiB7CiAgImUiOiAiU2VsZWN0OiBTdGFuZGFyZCIsCiAgImEiOiAi2KrYrdiv2YrYrzog2YLZitin2LPZiiIKIH0sCiB7CiAgImUiOiAiU2VsZWN0OiBNaW5pbWFsIiwKICAiYSI6ICLYqtit2K/ZitivOiDYo9iv2YbZiSIKIH0sCiB7CiAgImUiOiAiU2VsZWN0OiBBZHZhbmNlZCIsCiAgImEiOiAi2KrYrdiv2YrYrzog2YXYqtmC2K/ZhSIKIH0sCiB7CiAgImUiOiAiQ2xlYXIgU2VsZWN0aW9uIiwKICAiYSI6ICLZhdiz2K0g2KfZhNiq2K3Yr9mK2K8iCiB9LAogewogICJlIjogIkl0ZW0iLAogICJhIjogItin2YTYudmG2LXYsSIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbCBTZWxlY3RlZCIsCiAgImEiOiAi2KrYq9io2YrYqiDYp9mE2YXYrdiv2K8iCiB9LAogewogICJlIjogIlVuaW5zdGFsbCBTZWxlY3RlZCIsCiAgImEiOiAi2KXYstin2YTYqSDYp9mE2YXYrdiv2K8iCiB9LAogewogICJlIjogIlVwZGF0ZSBBbGwgUHJvZ3JhbXMiLAogICJhIjogItiq2K3Yr9mK2Ksg2YPZhCDYp9mE2KjYsdin2YXYrCIKIH0sCiB7CiAgImUiOiAiUHJvZ3JhbSIsCiAgImEiOiAi2KfZhNio2LHZhtin2YXYrCIKIH0sCiB7CiAgImUiOiAiQ2F0ZWdvcnkiLAogICJhIjogItin2YTZgdim2KkiCiB9LAogewogICJlIjogIkxvZ3MiLAogICJhIjogItin2YTYs9is2YTYp9iqIgogfSwKIHsKICAiZSI6ICJOZXcgRGV2aWNlIFJlcG9ydCIsCiAgImEiOiAi2KrZgtix2YrYsSDYrNmH2KfYsiDYrNiv2YrYryIKIH0sCiB7CiAgImUiOiAiT3BlbiBFeHRlcm5hbGx5IiwKICAiYSI6ICLZgdiq2K0g2K7Yp9ix2KzZitmL2KciCiB9LAogewogICJlIjogIkRlbGV0ZSBPbGQgRmlsZXMiLAogICJhIjogItit2LDZgSDYp9mE2YXZhNmB2KfYqiDYp9mE2YLYr9mK2YXYqSIKIH0sCiB7CiAgImUiOiAiRmlsZSIsCiAgImEiOiAi2KfZhNmF2YTZgSIKIH0sCiB7CiAgImUiOiAiTW9kaWZpZWQiLAogICJhIjogItii2K7YsSDYqti52K/ZitmEIgogfSwKIHsKICAiZSI6ICJTaXplIiwKICAiYSI6ICLYp9mE2K3YrNmFIgogfSwKIHsKICAiZSI6ICJTZWxlY3QgYSBmaWxlIHRvIHByZXZpZXcgaXQgaGVyZS4iLAogICJhIjogItin2K7YqtixINmF2YTZgdmL2Kcg2YTZhdi52KfZitmG2KrZhyDZh9mG2KcuIgogfSwKIHsKICAiZSI6ICJBcHBsaWNhdGlvbiBwcmVmZXJlbmNlcyBhbmQgc3RvcmFnZSBzZXR0aW5ncy4iLAogICJhIjogItiq2YHYttmK2YTYp9iqINin2YTYqNix2YbYp9mF2Kwg2YjYpdi52K/Yp9iv2KfYqiDYp9mE2KrYrtiy2YrZhi4iCiB9LAogewogICJlIjogIkJlaGF2aW9yIiwKICAiYSI6ICLYp9mE2LPZhNmI2YMiCiB9LAogewogICJlIjogIkFzayBmb3IgY29uZmlybWF0aW9uIGJlZm9yZSBtYWtpbmcgY2hhbmdlcyIsCiAgImEiOiAi2KfYt9mE2Kgg2KrYo9mD2YrYr9mL2Kcg2YLYqNmEINil2KzYsdin2KEg2KfZhNiq2LrZitmK2LHYp9iqIgogfSwKIHsKICAiZSI6ICJDcmVhdGUgYSByZXN0b3JlIHBvaW50IGJlZm9yZSByaXNreSBhY3Rpb25zIChXaW5zb2NrIC8gVENQLUlQIC8gV2luZG93cyBVcGRhdGUgcmVzZXRzLCBwcmludGVyIFJQQyBmaXgpIiwKICAiYSI6ICLYpdmG2LTYp9ihINmG2YLYt9ipINin2LPYqti52KfYr9ipINmC2KjZhCDYp9mE2KXYrNix2KfYodin2Kog2KfZhNiu2LfYsdipIChXaW5zb2NrIC8gVENQLUlQIC8gV2luZG93cyBVcGRhdGUgLyDYpdi12YTYp9itIFJQQyDZhNmE2LfYp9io2LnYqSkiCiB9LAogewogICJlIjogIlNjYW4gdGhlIGRhc2hib2FyZCBzdW1tYXJ5IGF1dG9tYXRpY2FsbHkgYXQgc3RhcnR1cCIsCiAgImEiOiAi2YHYrdi1INmF2YTYrti1INmE2YjYrdipINin2YTYqtit2YPZhSDYqtmE2YLYp9im2YrZi9inINi52YbYryDYp9mE2KrYtNi62YrZhCIKIH0sCiB7CiAgImUiOiAiRGVmYXVsdHMiLAogICJhIjogItin2YTZgtmK2YUg2KfZhNin2YHYqtix2KfYttmK2KkiCiB9LAogewogICJlIjogIkRlZmF1bHQgcGluZyBob3N0IiwKICAiYSI6ICLYudmG2YjYp9mGIFBpbmcg2KfZhNin2YHYqtix2KfYttmKIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0IEROUyBsb29rdXAgaG9zdCIsCiAgImEiOiAi2YXZiNmC2LkgRE5TINin2YTYp9mB2KrYsdin2LbZiiIKIH0sCiB7CiAgImUiOiAiUmV0ZW50aW9uIiwKICAiYSI6ICLZhdiv2Kkg2KfZhNin2K3YqtmB2KfYuCIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIGxvZyBmaWxlcyBvbGRlciB0aGFuIChkYXlzLCAxLTM2NTApIiwKICAiYSI6ICLYrdiw2YEg2YXZhNmB2KfYqiDYp9mE2LPYrNmEINin2YTYo9mC2K/ZhSDZhdmGICjYo9mK2KfZhdiMIDEtMzY1MCkiCiB9LAogewogICJlIjogIkRlbGV0ZSByZXBvcnQgZmlsZXMgb2xkZXIgdGhhbiAoZGF5cywgMS0zNjUwKSIsCiAgImEiOiAi2K3YsNmBINmF2YTZgdin2Kog2KfZhNiq2YLYp9ix2YrYsSDYp9mE2KPZgtiv2YUg2YXZhiAo2KPZitin2YXYjCAxLTM2NTApIgogfSwKIHsKICAiZSI6ICJMYW5ndWFnZSIsCiAgImEiOiAi2KfZhNmE2LrYqSIKIH0sCiB7CiAgImUiOiAiTWVudXMsIHRpdGxlcyBhbmQgYnV0dG9ucy4gTWVzc2FnZXMgYW5kIHJlcG9ydHMgc3RheSBpbiBFbmdsaXNoLiIsCiAgImEiOiAi2KfZhNmC2YjYp9im2YUg2YjYp9mE2LnZhtin2YjZitmGINmI2KfZhNij2LLYsdin2LEuINin2YTYsdiz2KfYptmEINmI2KfZhNiq2YLYp9ix2YrYsSDYqtio2YLZiSDYqNin2YTYpdmG2KzZhNmK2LLZitipLiIKIH0sCiB7CiAgImUiOiAiVXBkYXRlcyIsCiAgImEiOiAi2KfZhNiq2K3Yr9mK2KvYp9iqIgogfSwKIHsKICAiZSI6ICJVcGRhdGUgZm9sZGVyIChhIHNoYXJlZCBmb2xkZXIgd2l0aCB2ZXJzaW9uLnR4dCBhbmQgdGhlIG5ldyBleGUpIiwKICAiYSI6ICLZhdis2YTYryDYp9mE2KrYrdiv2YrYqyAo2YXYrNmE2K8g2YXYtNiq2LHZgyDZgdmK2YcgdmVyc2lvbi50eHQg2YjYp9mE2YAgZXhlINin2YTYrNiv2YrYrykiCiB9LAogewogICJlIjogIkNoZWNrIGZvciB1cGRhdGVzIHdoZW4gdGhlIHByb2dyYW0gc3RhcnRzIiwKICAiYSI6ICLZgdit2LUg2KfZhNiq2K3Yr9mK2KvYp9iqINi52YbYryDYqti02LrZitmEINin2YTYqNix2YbYp9mF2KwiCiB9LAogewogICJlIjogIkNoZWNrIGZvciBVcGRhdGVzIiwKICAiYSI6ICLZgdit2LUg2KfZhNiq2K3Yr9mK2KvYp9iqIgogfSwKIHsKICAiZSI6ICJTYXZlIFNldHRpbmdzIiwKICAiYSI6ICLYrdmB2Lgg2KfZhNil2LnYr9in2K/Yp9iqIgogfSwKIHsKICAiZSI6ICJSZXN0b3JlIERlZmF1bHRzIiwKICAiYSI6ICLYp9iz2KrYudin2K/YqSDYp9mE2KfZgdiq2LHYp9i22YoiCiB9LAogewogICJlIjogIlN0b3JhZ2UiLAogICJhIjogItin2YTYqtiu2LLZitmGIgogfSwKIHsKICAiZSI6ICJPcGVuIERhdGEgRm9sZGVyIiwKICAiYSI6ICLZgdiq2K0g2YXYrNmE2K8g2KfZhNio2YrYp9mG2KfYqiIKIH0sCiB7CiAgImUiOiAiQWJvdXQiLAogICJhIjogItit2YjZhCDYp9mE2KjYsdmG2KfZhdisIgogfSwKIHsKICAiZSI6ICJBZGQgTG9jYWwgUHJvZ3JhbS4uLiIsCiAgImEiOiAi2KXYttin2YHYqSDYqNix2YbYp9mF2Kwg2YXYrdmE2YouLi4iCiB9LAogewogICJlIjogIlJlbW92ZSBMb2NhbCBQcm9ncmFtIiwKICAiYSI6ICLYrdiw2YEg2KjYsdmG2KfZhdisINmF2K3ZhNmKIgogfSwKIHsKICAiZSI6ICJNeSBQcm9ncmFtcyIsCiAgImEiOiAi2KjYsdin2YXYrNmKIgogfSwKIHsKICAiZSI6ICJTYWZlIG1vZGU6IGhpZGUgV2luZG93cyBUd2Vha3MsIE9wdGltaXplciBhbmQgQ3VzdG9tIENvbW1hbmRzIiwKICAiYSI6ICLYp9mE2YjYtti5INin2YTYotmF2YY6INil2K7Zgdin2KEg2KrYudiv2YrZhNin2Kog2YjZitmG2K/ZiNiyINmI2KfZhNmF2K3Ys9mR2YYg2YjYp9mE2KPZiNin2YXYsSDYp9mE2YXYrti12LXYqSIKIH0sCiB7CiAgImUiOiAiQURWQU5DRUQgKEFETUlOKSIsCiAgImEiOiAi2YXYqtmC2K/ZhSAo2YTZhNmF2LPYpNmI2YQpIgogfSwKIHsKICAiZSI6ICJGYXZvcml0ZSBGaXhlcyIsCiAgImEiOiAi2KfZhNit2YTZiNmEINin2YTZhdmB2LbZhNipIgogfSwKIHsKICAiZSI6ICJPbmUtY2xpY2sgc2hvcnRjdXRzIHRvIHlvdXIgbW9zdCB1c2VkIHF1aWNrIGZpeGVzLiBQaW4gb3IgdW5waW4gZnJvbSB0aGUgUXVpY2sgRml4ZXMgcGFnZS4iLAogICJhIjogItin2K7Yqti12KfYsdin2Kog2KjYtti62LfYqSDZiNin2K3Yr9ipINmE2KPZg9ir2LEg2KfZhNit2YTZiNmEINin2YTYs9ix2YrYudipINin2LPYqtiu2K/Yp9mF2KfZiy4g2KvYqNmR2Kog2KPZiCDYo9mE2LrZkCDYp9mE2KrYq9io2YrYqiDZhdmGINi12YHYrdipINin2YTYrdmE2YjZhCDYp9mE2LPYsdmK2LnYqS4iCiB9LAogewogICJlIjogIlBpbiAvIFVucGluIG9uIERhc2hib2FyZCIsCiAgImEiOiAi2KrYq9io2YrYqiAvINil2YTYutin2KEg2KfZhNiq2KvYqNmK2Kog2YHZiiDZhNmI2K3YqSDYp9mE2KrYrdmD2YUiCiB9LAogewogICJlIjogIkNvcHkgVGlja2V0IFRleHQiLAogICJhIjogItmG2LPYriDZhti1INin2YTYqtiw2YPYsdipIgogfSwKIHsKICAiZSI6ICJDaGVjayBVcGRhdGUgRm9sZGVyIFNlY3VyaXR5IiwKICAiYSI6ICLZgdit2LUg2KPZhdin2YYg2YHZiNmE2K/YsSDYp9mE2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIkV4cG9ydCBTZXR0aW5ncyIsCiAgImEiOiAi2KrYtdiv2YrYsSDYp9mE2KXYudiv2KfYr9in2KoiCiB9LAogewogICJlIjogIkV4cG9ydCBhcyBCdWlsdC1pbiBTZXQiLAogICJhIjogItiq2LXYr9mK2LEg2YPZhdis2YXZiNi52Kkg2YXYr9mF2KzYqSIKIH0sCiB7CiAgImUiOiAiTmV0d29yayIsCiAgImEiOiAi2KfZhNi02KjZg9ipIgogfQpd'
+$script:AccessPolicyJson = @'
+{}
+
+'@
+
+$script:LangJsonB64 = 'WwogewogICJlIjogIkhFTFAgREVTSyIsCiAgImEiOiAi2YXZg9iq2Kgg2KfZhNmF2LPYp9i52K/YqSIKIH0sCiB7CiAgImUiOiAiUXVpY2sgRml4ZXMiLAogICJhIjogItit2YTZiNmEINiz2LHZiti52KkiCiB9LAogewogICJlIjogIlNlcnZpY2UgTG9nIiwKICAiYSI6ICLYs9is2YQg2KfZhNiu2K/ZhdipIgogfSwKIHsKICAiZSI6ICJSZW1vdGUgQ29tcHV0ZXJzIiwKICAiYSI6ICLYp9mE2KPYrNmH2LLYqSDYp9mE2KjYudmK2K/YqSIKIH0sCiB7CiAgImUiOiAiT1ZFUlZJRVciLAogICJhIjogItmG2LjYsdipINi52KfZhdipIgogfSwKIHsKICAiZSI6ICJEYXNoYm9hcmQiLAogICJhIjogItmE2YjYrdipINin2YTYqtit2YPZhSIKIH0sCiB7CiAgImUiOiAiU3lzdGVtIERpYWdub3N0aWNzIiwKICAiYSI6ICLYqti02K7Ziti1INin2YTZhti42KfZhSIKIH0sCiB7CiAgImUiOiAiVFJPVUJMRVNIT09UIiwKICAiYSI6ICLYp9iz2KrZg9i02KfZgSDYp9mE2KPYudi32KfZhCIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBUb29scyIsCiAgImEiOiAi2KPYr9mI2KfYqiDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgU2Nhbm5lciIsCiAgImEiOiAi2YXYp9iz2K0g2KfZhNi02KjZg9ipIgogfSwKIHsKICAiZSI6ICJQcmludGVyIE1hbmFnZW1lbnQiLAogICJhIjogItil2K/Yp9ix2Kkg2KfZhNi32KfYqNi52KfYqiIKIH0sCiB7CiAgImUiOiAiSGFyZHdhcmUgJiBEcml2ZXJzIiwKICAiYSI6ICLYp9mE2KPYrNmH2LLYqSDZiNin2YTYqti52LHZitmB2KfYqiIKIH0sCiB7CiAgImUiOiAiVXNlcnMgJiBEb21haW4iLAogICJhIjogItin2YTZhdiz2KrYrtiv2YXZiNmGINmI2KfZhNiv2YjZhdmK2YYgKEFjdGl2ZSBEaXJlY3RvcnkpIgogfSwKIHsKICAiZSI6ICJNQUlOVEFJTiAmIFBST1RFQ1QiLAogICJhIjogItin2YTYtdmK2KfZhtipINmI2KfZhNit2YXYp9mK2KkiCiB9LAogewogICJlIjogIkNsZWFudXAgJiBSZXBhaXIiLAogICJhIjogItin2YTYqtmG2LjZitmBINmI2KfZhNil2LXZhNin2K0iCiB9LAogewogICJlIjogIlNlY3VyaXR5ICYgRmlyZXdhbGwiLAogICJhIjogItin2YTYo9mF2KfZhiDZiNin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2YoiCiB9LAogewogICJlIjogIklOU1RBTEwiLAogICJhIjogItin2YTYqtir2KjZitiqIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIFR3ZWFrcyIsCiAgImEiOiAi2KrYudiv2YrZhNin2KogV2luZG93cyIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBPcHRpbWl6ZXIiLAogICJhIjogItmF2K3Ys9mR2YYgV2luZG93cyIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbCBQcm9ncmFtcyIsCiAgImEiOiAi2KrYq9io2YrYqiDYp9mE2KjYsdin2YXYrCIKIH0sCiB7CiAgImUiOiAiQ3VzdG9tIENvbW1hbmRzIiwKICAiYSI6ICLYp9mE2KPZiNin2YXYsSDYp9mE2YXYrti12LXYqSIKIH0sCiB7CiAgImUiOiAiU1lTVEVNIiwKICAiYSI6ICLYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIlJlcG9ydHMgJiBMb2dzIiwKICAiYSI6ICLYp9mE2KrZgtin2LHZitixINmI2KfZhNiz2KzZhNin2KoiCiB9LAogewogICJlIjogIlNldHRpbmdzIiwKICAiYSI6ICLYp9mE2KXYudiv2KfYr9in2KoiCiB9LAogewogICJlIjogIklUIFN1cHBvcnQgJiBNYWludGVuYW5jZSBDZW50ZXIiLAogICJhIjogItmF2LHZg9iyINin2YTYr9i52YUg2KfZhNmB2YbZiiDZiNin2YTYtdmK2KfZhtipIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IGFzIEFkbWluaXN0cmF0b3IiLAogICJhIjogItil2LnYp9iv2Kkg2KfZhNiq2LTYutmK2YQg2YPZhdiz2KTZiNmEIgogfSwKIHsKICAiZSI6ICJMaW1pdGVkIG1vZGU6IG1haW50ZW5hbmNlLCBmaXJld2FsbCwgcHJpbnRlci1zcG9vbGVyIGFuZCBhY2NvdW50IGFjdGlvbnMgbmVlZCBBZG1pbmlzdHJhdG9yIHJpZ2h0cy4gUmVhZC1vbmx5IHRvb2xzIHN0aWxsIHdvcmsuIiwKICAiYSI6ICLZiNi22Lkg2YXYrdiv2YjYrzog2KPZiNin2YXYsSDYp9mE2LXZitin2YbYqSDZiNin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2Yog2YjYp9mE2LfYp9io2LnYp9iqINmI2KfZhNit2LPYp9io2KfYqiDYqtit2KrYp9isINi12YTYp9it2YrYp9iqINin2YTZhdiz2KTZiNmELiDYo9iv2YjYp9iqINin2YTZgtix2KfYodipINmB2YLYtyDYqti52YXZhC4iCiB9LAogewogICJlIjogIldlbGNvbWUgdG8gSVQgSGVscCBEZXNrIFBybyIsCiAgImEiOiAi2YXYsdit2KjZi9inINio2YMg2YHZiiBJVCBIZWxwIERlc2sgUHJvIgogfSwKIHsKICAiZSI6ICJZb3VyIGNlbnRyYWxpemVkIElUIHN1cHBvcnQgYW5kIG1haW50ZW5hbmNlIHdvcmtzcGFjZS4iLAogICJhIjogItmF2LPYp9it2Kkg2LnZhdmE2YMg2KfZhNmF2LHZg9iy2YrYqSDZhNmE2K/YudmFINin2YTZgdmG2Yog2YjYp9mE2LXZitin2YbYqS4iCiB9LAogewogICJlIjogIkNPTVBVVEVSIiwKICAiYSI6ICLYp9mE2KzZh9in2LIiCiB9LAogewogICJlIjogIk5vdCBzY2FubmVkIiwKICAiYSI6ICLZhNmFINmK2KrZhSDYp9mE2YHYrdi1IgogfSwKIHsKICAiZSI6ICJXSU5ET1dTIiwKICAiYSI6ICLZiNmK2YbYr9mI2LIiCiB9LAogewogICJlIjogIklOU1RBTExFRCBSQU0iLAogICJhIjogItin2YTYsNin2YPYsdipIChSQU0pIgogfSwKIHsKICAiZSI6ICJTRVJJQUwgTlVNQkVSIiwKICAiYSI6ICLYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YoiCiB9LAogewogICJlIjogIlBST0NFU1NPUiIsCiAgImEiOiAi2KfZhNmF2LnYp9mE2KwiCiB9LAogewogICJlIjogIlVQVElNRSIsCiAgImEiOiAi2YXYr9ipINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJTWVNURU0gRFJJVkUiLAogICJhIjogItmC2LHYtSDYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIklQdjQgQUREUkVTUyIsCiAgImEiOiAi2LnZhtmI2KfZhiBJUHY0IgogfSwKIHsKICAiZSI6ICJQUklWSUxFR0VTIiwKICAiYSI6ICLYp9mE2LXZhNin2K3Zitin2KoiCiB9LAogewogICJlIjogIlN5c3RlbSBPdmVydmlldyIsCiAgImEiOiAi2YXZhNiu2LUg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSdW4gYSBkaWFnbm9zdGljIHNjYW4gdG8gY29sbGVjdCBzeXN0ZW0sIGhhcmR3YXJlLCBkaXNrLCBuZXR3b3JrIGFuZCBoZWFsdGgtZmluZGluZyBpbmZvcm1hdGlvbi4gVGhlIHNjYW4gcnVucyBpbiB0aGUgYmFja2dyb3VuZC4iLAogICJhIjogIti02LrZkdmEINmB2K3YtSDYp9mE2KrYtNiu2YrYtSDZhNis2YXYuSDZhdi52YTZiNmF2KfYqiDYp9mE2YbYuNin2YUg2YjYp9mE2LnYqtin2K8g2YjYp9mE2KPZgtix2KfYtSDZiNin2YTYtNio2YPYqSDZiNmG2KrYp9im2Kwg2KfZhNmB2K3YtSDYp9mE2LXYrdmKLiDYp9mE2YHYrdi1INmK2LnZhdmEINmB2Yog2KfZhNiu2YTZgdmK2KkuIgogfSwKIHsKICAiZSI6ICJSdW4gU3lzdGVtIERpYWdub3N0aWNzIiwKICAiYSI6ICLYqti02LrZitmEINiq2LTYrtmK2LUg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIFN1bW1hcnkiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNmF2YTYrti1IgogfSwKIHsKICAiZSI6ICJSZXBvcnRzIEZvbGRlciIsCiAgImEiOiAi2YXYrNmE2K8g2KfZhNiq2YLYp9ix2YrYsSIKIH0sCiB7CiAgImUiOiAiQ29weSIsCiAgImEiOiAi2YbYs9iuIgogfSwKIHsKICAiZSI6ICJSdW4gRGlhZ25vc3RpY3MiLAogICJhIjogItiq2LTYutmK2YQg2KfZhNiq2LTYrtmK2LUiCiB9LAogewogICJlIjogIkRpYWdub3N0aWNzIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYqti02K7Ziti1INmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiUGljayB0aGUgcHJvYmxlbSB0aGUgdXNlciByZXBvcnRzIGFuZCBwcmVzcyBSdW4gRml4LiBFYWNoIGZpeCBydW5zIHRoZSB1c3VhbCB0cm91Ymxlc2hvb3Rpbmcgc3RlcHMgZm9yIHlvdSBhbmQgc2hvd3Mgd2hhdCBpdCBmb3VuZC4iLAogICJhIjogItin2K7YqtixINin2YTZhdi02YPZhNipINin2YTYqtmKINmK2LTYqtmD2Yog2YXZhtmH2Kcg2KfZhNmF2LPYqtiu2K/ZhSDZiNin2LbYuti3INiq2LTYutmK2YQg2KfZhNit2YQuINmD2YQg2K3ZhCDZitmG2YHYsCDYrti32YjYp9iqINin2YTZgdit2LUg2KfZhNmF2LnYqtin2K/YqSDZiNmK2LnYsdi2INmF2Kcg2YjYrNiv2YcuIgogfSwKIHsKICAiZSI6ICJQcm9ibGVtIiwKICAiYSI6ICLYp9mE2YXYtNmD2YTYqSIKIH0sCiB7CiAgImUiOiAiV2hhdCB0aGUgZml4IGRvZXMiLAogICJhIjogItmF2KfYsNinINmK2YHYudmEINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJSdW4gRml4IiwKICAiYSI6ICLYqti02LrZitmEINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJBZGQgUmVzdWx0IHRvIFNlcnZpY2UgTG9nIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTZhtiq2YrYrNipINil2YTZiSDYs9is2YQg2KfZhNiu2K/ZhdipIgogfSwKIHsKICAiZSI6ICJDbGVhciBPdXRwdXQiLAogICJhIjogItmF2LPYrSDYp9mE2YbYqtin2KbYrCIKIH0sCiB7CiAgImUiOiAiRml4IHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYrdmEINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiQ2xpZW50IC8gdXNlciIsCiAgImEiOiAi2KfZhNi52YXZitmEIC8g2KfZhNmF2LPYqtiu2K/ZhSIKIH0sCiB7CiAgImUiOiAiRGV2aWNlIiwKICAiYSI6ICLYp9mE2KzZh9in2LIiCiB9LAogewogICJlIjogIlRlY2huaWNpYW4iLAogICJhIjogItin2YTZgdmG2YoiCiB9LAogewogICJlIjogIklzc3VlICh3aGF0IHRoZSB1c2VyIHJlcG9ydGVkKSIsCiAgImEiOiAi2KfZhNmF2LTZg9mE2KkgKNmD2YXYpyDYo9io2YTYuiDYp9mE2YXYs9iq2K7Yr9mFKSIKIH0sCiB7CiAgImUiOiAiQWN0aW9uIHRha2VuIiwKICAiYSI6ICLYp9mE2KXYrNix2KfYoSDYp9mE2YXYqtiu2LAiCiB9LAogewogICJlIjogIlN0YXR1czoiLAogICJhIjogItin2YTYrdin2YTYqToiCiB9LAogewogICJlIjogIkRvbmUiLAogICJhIjogItiq2YUiCiB9LAogewogICJlIjogIlBlbmRpbmciLAogICJhIjogItmF2LnZhNmR2YIiCiB9LAogewogICJlIjogIkVzY2FsYXRlZCIsCiAgImEiOiAi2KrZhSDYp9mE2KrYtdi52YrYryIKIH0sCiB7CiAgImUiOiAiQWRkIEVudHJ5IiwKICAiYSI6ICLYpdi22KfZgdipINiz2KzZhCIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIFNlbGVjdGVkIiwKICAiYSI6ICLYqtit2K/ZitirINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiQ2xlYXIgRm9ybSIsCiAgImEiOiAi2YXYs9itINin2YTZhtmF2YjYsNisIgogfSwKIHsKICAiZSI6ICJEZXZpY2UgSGVhbHRoIFJlcG9ydCIsCiAgImEiOiAi2KrZgtix2YrYsSDYtdit2Kkg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJTZWFyY2g6IiwKICAiYSI6ICLYqNit2Ks6IgogfSwKIHsKICAiZSI6ICJEYXRlIiwKICAiYSI6ICLYp9mE2KrYp9ix2YrYriIKIH0sCiB7CiAgImUiOiAiQ2xpZW50IiwKICAiYSI6ICLYp9mE2LnZhdmK2YQiCiB9LAogewogICJlIjogIklzc3VlIiwKICAiYSI6ICLYp9mE2YXYtNmD2YTYqSIKIH0sCiB7CiAgImUiOiAiQWN0aW9uIiwKICAiYSI6ICLYp9mE2KXYrNix2KfYoSIKIH0sCiB7CiAgImUiOiAiU3RhdHVzIiwKICAiYSI6ICLYp9mE2K3Yp9mE2KkiCiB9LAogewogICJlIjogIlRlY2giLAogICJhIjogItin2YTZgdmG2YoiCiB9LAogewogICJlIjogIkxvYWQgU2VsZWN0ZWQgdG8gRm9ybSIsCiAgImEiOiAi2KrYrdmF2YrZhCDYp9mE2YXYrdiv2K8g2YHZiiDYp9mE2YbZhdmI2LDYrCIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIFNlbGVjdGVkIiwKICAiYSI6ICLYrdiw2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgdG8gQ1NWIiwKICAiYSI6ICLYqti12K/ZitixIENTViIKIH0sCiB7CiAgImUiOiAiUmVwb3J0IGFuZCBleHBvcnQgcmVzdWx0cyB3aWxsIGFwcGVhciBoZXJlLi4uIiwKICAiYSI6ICLYs9iq2LjZh9ixINmG2KrYp9im2Kwg2KfZhNiq2YLYsdmK2LEg2YjYp9mE2KrYtdiv2YrYsSDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIlNjYW4gdGhlIGxvY2FsIG5ldHdvcmsiLAogICJhIjogItmB2K3YtSDYp9mE2LTYqNmD2Kkg2KfZhNmF2K3ZhNmK2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgcmFuZ2UgKHRoZSBmaXJzdCB0aHJlZSBudW1iZXJzIG9mIHRoZSBJUCBhZGRyZXNzOyB0aGUgcmFuZ2UgaXMgZmlsbGVkIGluIGF1dG9tYXRpY2FsbHkpLiIsCiAgImEiOiAi2YbYt9in2YIg2KfZhNi02KjZg9ipICjYo9mI2YQg2KvZhNin2KvYqSDYo9ix2YLYp9mFINmF2YYg2LnZhtmI2KfZhiBJUNibINmK2Y/ZhdmE2KMg2KrZhNmC2KfYptmK2YvYpykuIgogfSwKIHsKICAiZSI6ICJTY2FuIE5ldHdvcmsiLAogICJhIjogItmB2K3YtSDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIlBvcnQgY2hlY2siLAogICJhIjogItmB2K3YtSDYp9mE2YXZhtin2YHYsCIKIH0sCiB7CiAgImUiOiAiSG9zdCBuYW1lIG9yIElQLCBhbmQgdGhlIHBvcnRzIHRvIHRlc3Qgc2VwYXJhdGVkIGJ5IGNvbW1hcyAoODAgd2ViLCA0NDUgZmlsZSBzaGFyaW5nLCAzMzg5IHJlbW90ZSBkZXNrdG9wLCA5MTAwIG5ldHdvcmsgcHJpbnRlcikuIiwKICAiYSI6ICLYp9iz2YUg2KfZhNis2YfYp9iyINij2YggSVDYjCDZiNin2YTZhdmG2KfZgdiwINin2YTZhdix2KfYryDYp9iu2KrYqNin2LHZh9inINmF2YHYtdmI2YTYqSDYqNmB2YjYp9i12YQgKDgwINmI2YrYqNiMIDQ0NSDZhdi02KfYsdmD2Kkg2YXZhNmB2KfYqtiMIDMzODkg2LPYt9itINin2YTZhdmD2KrYqCDYp9mE2KjYudmK2K/YjCA5MTAwINi32KfYqNi52Kkg2LTYqNmD2KkpLiIKIH0sCiB7CiAgImUiOiAiSG9zdDoiLAogICJhIjogItin2YTYrNmH2KfYsjoiCiB9LAogewogICJlIjogIlBvcnRzOiIsCiAgImEiOiAi2KfZhNmF2YbYp9mB2LA6IgogfSwKIHsKICAiZSI6ICJDaGVjayBQb3J0cyIsCiAgImEiOiAi2YHYrdi1INin2YTZhdmG2KfZgdiwIgogfSwKIHsKICAiZSI6ICJJbnRlcm5ldCBzcGVlZCIsCiAgImEiOiAi2LPYsdi52Kkg2KfZhNil2YbYqtix2YbYqiIKIH0sCiB7CiAgImUiOiAiTWVhc3VyZXMgdGhlIGxhdGVuY3kgYW5kIHRoZSBkb3dubG9hZCBzcGVlZCAoZG93bmxvYWRzIGEgMjUgTUIgdGVzdCBmaWxlKS4iLAogICJhIjogItmK2YLZitizINiy2YXZhiDYp9mE2KfYs9iq2KzYp9io2Kkg2YjYs9ix2LnYqSDYp9mE2KrYrdmF2YrZhCAo2YrYrdmF2ZHZhCDZhdmE2YEg2KfYrtiq2KjYp9ixIDI1INmF2YrYrNinKS4iCiB9LAogewogICJlIjogIlJ1biBTcGVlZCBUZXN0IiwKICAiYSI6ICLYp9iu2KrYqNin2LEg2KfZhNiz2LHYudipIgogfSwKIHsKICAiZSI6ICJSZXN1bHRzIiwKICAiYSI6ICLYp9mE2YbYqtin2KbYrCIKIH0sCiB7CiAgImUiOiAiQ2xlYXIiLAogICJhIjogItmF2LPYrSIKIH0sCiB7CiAgImUiOiAiU2NhbiByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYp9mE2YHYrdi1INmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiRHJpdmVycyIsCiAgImEiOiAi2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJGaW5kIFByb2JsZW0gRGV2aWNlcyIsCiAgImEiOiAi2KfZhNio2K3YqyDYudmGINij2KzZh9iy2Kkg2KjZh9inINmF2LTYp9mD2YQiCiB9LAogewogICJlIjogIkJhY2sgVXAgQWxsIERyaXZlcnMiLAogICJhIjogItmG2LPYriDYp9it2KrZitin2LfZiiDZhNmD2YQg2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJPcGVuIEJhY2t1cHMgRm9sZGVyIiwKICAiYSI6ICLZgdiq2K0g2YXYrNmE2K8g2KfZhNmG2LPYriDYp9mE2KfYrdiq2YrYp9i32YrYqSIKIH0sCiB7CiAgImUiOiAiUmVwb3J0cyIsCiAgImEiOiAi2KfZhNiq2YLYp9ix2YrYsSIKIH0sCiB7CiAgImUiOiAiQmF0dGVyeSBSZXBvcnQiLAogICJhIjogItiq2YLYsdmK2LEg2KfZhNio2LfYp9ix2YrYqSIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbGVkIFByb2dyYW1zIChDU1YpIiwKICAiYSI6ICLYp9mE2KjYsdin2YXYrCDYp9mE2YXYq9io2KrYqSAoQ1NWKSIKIH0sCiB7CiAgImUiOiAiUmVjZW50IFN5c3RlbSBFcnJvcnMiLAogICJhIjogItij2K3Yr9irINij2K7Yt9in2KEg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2KfZhNmG2KrYp9im2Kwg2YfZhtinLi4uIgogfSwKIHsKICAiZSI6ICJUZXN0IENvbm5lY3Rpb24iLAogICJhIjogItin2K7Yqtio2KfYsSDYp9mE2KfYqti12KfZhCIKIH0sCiB7CiAgImUiOiAiU3lzdGVtIEluZm8iLAogICJhIjogItmF2LnZhNmI2YXYp9iqINin2YTZhti42KfZhSIKIH0sCiB7CiAgImUiOiAiU2lnbmVkLWluIFVzZXJzIiwKICAiYSI6ICLYp9mE2YXYs9iq2K7Yr9mF2YjZhiDYp9mE2YXYqti12YTZiNmGIgogfSwKIHsKICAiZSI6ICJVcGRhdGUgR3JvdXAgUG9saWN5IiwKICAiYSI6ICLYqtit2K/ZitirINiz2YrYp9iz2KfYqiDYp9mE2YXYrNmF2YjYudipIgogfSwKIHsKICAiZSI6ICJPcGVuIiwKICAiYSI6ICLZgdiq2K0iCiB9LAogewogICJlIjogIlJlbW90ZSBEZXNrdG9wIiwKICAiYSI6ICLYs9i32K0g2KfZhNmF2YPYqtioINin2YTYqNi52YrYryIKIH0sCiB7CiAgImUiOiAiUmVtb3RlIEFzc2lzdGFuY2UiLAogICJhIjogItin2YTZhdiz2KfYudiv2Kkg2LnZhiDYqNi52K8iCiB9LAogewogICJlIjogIk9wZW4gQyQgU2hhcmUiLAogICJhIjogItmB2KrYrSDYp9mE2YXYtNin2LHZg9ipIEMkIgogfSwKIHsKICAiZSI6ICJQb3dlciIsCiAgImEiOiAi2KfZhNi32KfZgtipIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IGFuZCBzaHV0ZG93biBzdGFydCBhIDMwIHNlY29uZCBjb3VudGRvd24sIHNvIHRoZSB1c2VyIHNlZXMgYSB3YXJuaW5nLiBZb3UgY2FuIGNhbmNlbCBpdC4iLAogICJhIjogItil2LnYp9iv2Kkg2KfZhNiq2LTYutmK2YQg2YjYp9mE2KXZitmC2KfZgSDZitio2K/YotmGINi52K/Zi9mR2Kcg2KrZhtin2LLZhNmK2YvYpyAzMCDYq9in2YbZitipINmE2YrYsdmJINin2YTZhdiz2KrYrtiv2YUg2KrYrdiw2YrYsdmL2KcuINmK2YXZg9mG2YMg2KXZhNi62KfYpNmHLiIKIH0sCiB7CiAgImUiOiAiUmVzdGFydCIsCiAgImEiOiAi2KXYudin2K/YqSDYp9mE2KrYtNi62YrZhCIKIH0sCiB7CiAgImUiOiAiU2h1dCBEb3duIiwKICAiYSI6ICLYpdmK2YLYp9mBINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJDYW5jZWwgU2h1dGRvd24iLAogICJhIjogItil2YTYutin2KEg2KfZhNil2YrZgtin2YEiCiB9LAogewogICJlIjogIlJ1biBhIFBvd2VyU2hlbGwgY29tbWFuZCBvbiB0aGUgcmVtb3RlIFBDIiwKICAiYSI6ICLYqti02LrZitmEINij2YXYsSBQb3dlclNoZWxsINi52YTZiSDYp9mE2KzZh9in2LIg2KfZhNio2LnZitivIgogfSwKIHsKICAiZSI6ICJSdW4gQ29tbWFuZCIsCiAgImEiOiAi2KrYtNi62YrZhCDYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJSZW1vdGluZyBzZXR1cCIsCiAgImEiOiAi2KXYudiv2KfYryDYp9mE2KrYrdmD2YUg2LnZhiDYqNi52K8iCiB9LAogewogICJlIjogIkVuYWJsZSBSZW1vdGluZyBvbiBUaGlzIFBDIiwKICAiYSI6ICLYqtmB2LnZitmEINin2YTYqtit2YPZhSDYudmGINio2LnYryDYudmE2Ykg2YfYsNinINin2YTYrNmH2KfYsiIKIH0sCiB7CiAgImUiOiAiQWRkIENvbXB1dGVyIHRvIFRydXN0ZWRIb3N0cyIsCiAgImEiOiAi2KXYttin2YHYqSDYp9mE2KzZh9in2LIg2KXZhNmJIFRydXN0ZWRIb3N0cyIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBhZGFwdGVyIGluZm9ybWF0aW9uIGFuZCBjb25uZWN0aXZpdHkgdHJvdWJsZXNob290aW5nLiIsCiAgImEiOiAi2YXYudmE2YjZhdin2Kog2YPYsdmI2Kog2KfZhNi02KjZg9ipINmI2KfYs9iq2YPYtNin2YEg2YXYtNin2YPZhCDYp9mE2KfYqti12KfZhC4iCiB9LAogewogICJlIjogIk5ldHdvcmsgQWRhcHRlcnMiLAogICJhIjogItmD2LHZiNiqINin2YTYtNio2YPYqSIKIH0sCiB7CiAgImUiOiAiUmVmcmVzaCBBZGFwdGVycyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYp9mE2YPYsdmI2KoiCiB9LAogewogICJlIjogIkNsaWNrIFJlZnJlc2ggQWRhcHRlcnMgdG8gbG9hZCBuZXR3b3JrIGluZm9ybWF0aW9uLiIsCiAgImEiOiAi2KfYtti62Lcg2KrYrdiv2YrYqyDYp9mE2YPYsdmI2Kog2YTYudix2LYg2YXYudmE2YjZhdin2Kog2KfZhNi02KjZg9ipLiIKIH0sCiB7CiAgImUiOiAiQ29ubmVjdGl2aXR5IFRlc3QiLAogICJhIjogItin2K7Yqtio2KfYsSDYp9mE2KfYqti12KfZhCIKIH0sCiB7CiAgImUiOiAiUnVuIFRlc3QiLAogICJhIjogItiq2LTYutmK2YQg2KfZhNin2K7Yqtio2KfYsSIKIH0sCiB7CiAgImUiOiAiQ2hlY2tzIHN0ZXAgYnkgc3RlcDogZGVmYXVsdCBnYXRld2F5LCBETlMgcmVzb2x1dGlvbiwgdGhlbiBpbnRlcm5ldCBhY2Nlc3MuIiwKICAiYSI6ICLZitmB2K3YtSDYrti32YjYqSDYqNiu2LfZiNipOiDYp9mE2KjZiNin2KjYqSDYp9mE2KfZgdiq2LHYp9i22YrYqdiMINir2YUgRE5T2Iwg2KvZhSDYp9mE2KXZhtiq2LHZhtiqLiIKIH0sCiB7CiAgImUiOiAiUGluZyBUZXN0IiwKICAiYSI6ICLYp9iu2KrYqNin2LEgUGluZyIKIH0sCiB7CiAgImUiOiAiRW50ZXIgYSBob3N0bmFtZSBvciBJUCBhZGRyZXNzOiIsCiAgImEiOiAi2KPYr9iu2YQg2KfYs9mFINin2YTYrNmH2KfYsiDYo9mIINi52YbZiNin2YYgSVA6IgogfSwKIHsKICAiZSI6ICJSdW4gUGluZyIsCiAgImEiOiAi2KrYtNi62YrZhCBQaW5nIgogfSwKIHsKICAiZSI6ICJETlMgTG9va3VwIiwKICAiYSI6ICLYp9iz2KrYudmE2KfZhSBETlMiCiB9LAogewogICJlIjogIkVudGVyIGEgaG9zdG5hbWU6IiwKICAiYSI6ICLYo9iv2K7ZhCDYp9iz2YUg2KfZhNmF2YjZgti5OiIKIH0sCiB7CiAgImUiOiAiTG9va3VwIEROUyIsCiAgImEiOiAi2KfYs9iq2LnZhNin2YUiCiB9LAogewogICJlIjogIkROUyBTZXR0aW5ncyIsCiAgImEiOiAi2KXYudiv2KfYr9in2KogRE5TIgogfSwKIHsKICAiZSI6ICJDaGFuZ2UgdGhlIEROUyBzZXJ2ZXJzIG9mIGFsbCBjb25uZWN0ZWQgcGh5c2ljYWwgYWRhcHRlcnMsIG9yIGNsZWFyIHRoZSBsb2NhbCByZXNvbHZlciBjYWNoZS4gUmVxdWlyZXMgQWRtaW5pc3RyYXRvci4iLAogICJhIjogIti62YrZkdixINiu2YjYp9iv2YUgRE5TINmE2YPZhCDZg9ix2YjYqiDYp9mE2LTYqNmD2Kkg2KfZhNmF2KrYtdmE2KnYjCDYo9mIINin2YXYs9itINiw2KfZg9ix2KkgRE5TINin2YTZhdik2YLYqtipLiDZitiq2LfZhNioINi12YTYp9it2YrYp9iqINin2YTZhdiz2KTZiNmELiIKIH0sCiB7CiAgImUiOiAiVXNlIENsb3VkZmxhcmUgKDEuMS4xLjEpIiwKICAiYSI6ICLYp9iz2KrYrtiv2KfZhSBDbG91ZGZsYXJlICgxLjEuMS4xKSIKIH0sCiB7CiAgImUiOiAiVXNlIEdvb2dsZSAoOC44LjguOCkiLAogICJhIjogItin2LPYqtiu2K/Yp9mFIEdvb2dsZSAoOC44LjguOCkiCiB9LAogewogICJlIjogIkF1dG9tYXRpYyAoREhDUCkiLAogICJhIjogItiq2YTZgtin2KbZiiAoREhDUCkiCiB9LAogewogICJlIjogIkZsdXNoIEROUyBDYWNoZSIsCiAgImEiOiAi2YXYs9itINiw2KfZg9ix2KkgRE5TIgogfSwKIHsKICAiZSI6ICJETlMgUHJvdmlkZXJzIiwKICAiYSI6ICLZhdiy2YjYr9mIIEROUyIKIH0sCiB7CiAgImUiOiAiU2VsZWN0IGEgcHJvdmlkZXIgYW5kIHByZXNzIEFwcGx5LiBBcHBsaWVzIHRvIGFsbCBjb25uZWN0ZWQgcGh5c2ljYWwgYWRhcHRlcnMuIFJlcXVpcmVzIEFkbWluaXN0cmF0b3IuIiwKICAiYSI6ICLYp9iu2KrYsSDYp9mE2YXYstmI2K8g2YjYp9i22LrYtyDYqti32KjZitmCLiDZitmP2LfYqNmO2ZHZgiDYudmE2Ykg2YPZhCDZg9ix2YjYqiDYp9mE2LTYqNmD2Kkg2KfZhNmF2KrYtdmE2KkuINmK2KrYt9mE2Kgg2LXZhNin2K3Zitin2Kog2KfZhNmF2LPYpNmI2YQuIgogfSwKIHsKICAiZSI6ICJQcm92aWRlciIsCiAgImEiOiAi2KfZhNmF2LLZiNivIgogfSwKIHsKICAiZSI6ICJQcmltYXJ5IiwKICAiYSI6ICLYp9mE2KPYs9in2LPZiiIKIH0sCiB7CiAgImUiOiAiU2Vjb25kYXJ5IiwKICAiYSI6ICLYp9mE2KvYp9mG2YjZiiIKIH0sCiB7CiAgImUiOiAiQXBwbHkgU2VsZWN0ZWQgUHJvdmlkZXIiLAogICJhIjogItiq2LfYqNmK2YIg2KfZhNmF2LLZiNivINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiUXVpY2sgTmV0d29yayBDb21tYW5kcyIsCiAgImEiOiAi2KPZiNin2YXYsSDYtNio2YPYqSDYs9ix2YrYudipIgogfSwKIHsKICAiZSI6ICJFYWNoIGNvbW1hbmQgcnVucyBvbiBpdHMgb3duIGFuZCBpdHMgcmVzdWx0IGFwcGVhcnMgaW4gdGhlIHJlc3VsdHMgYm94IGJlbG93LiIsCiAgImEiOiAi2YPZhCDYo9mF2LEg2YrYudmF2YQg2KjZhdmB2LHYr9mHINmI2KrYuNmH2LEg2YbYqtmK2KzYqtmHINmB2Yog2KfZhNmF2LHYqNi5INio2KfZhNij2LPZgdmELiIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBPcGVyYXRpb24gUmVzdWx0cyIsCiAgImEiOiAi2YbYqtin2KbYrCDYudmF2YTZitin2Kog2KfZhNi02KjZg9ipIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIHRvb2wgcmVzdWx0cyB3aWxsIGFwcGVhciBoZXJlLi4uIiwKICAiYSI6ICLYs9iq2LjZh9ixINmG2KrYp9im2Kwg2KPYr9mI2KfYqiDYp9mE2LTYqNmD2Kkg2YfZhtinLi4uIgogfSwKIHsKICAiZSI6ICJDbGVhbnVwIiwKICAiYSI6ICLYp9mE2KrZhti42YrZgSIKIH0sCiB7CiAgImUiOiAiUHJldmlldyBvbmx5IChkbyBub3QgZGVsZXRlIGFueXRoaW5nKSIsCiAgImEiOiAi2YXYudin2YrZhtipINmB2YLYtyAo2KjYr9mI2YYg2K3YsNmBINij2Yog2LTZitihKSIKIH0sCiB7CiAgImUiOiAiQ2xlYW4gVGVtcCBGaWxlcyIsCiAgImEiOiAi2K3YsNmBINin2YTZhdmE2YHYp9iqINin2YTZhdik2YLYqtipIgogfSwKIHsKICAiZSI6ICJFbXB0eSBSZWN5Y2xlIEJpbiIsCiAgImEiOiAi2KXZgdix2KfYuiDYs9mE2Kkg2KfZhNmF2K3YsNmI2YHYp9iqIgogfSwKIHsKICAiZSI6ICJDbGVhciBCcm93c2VyIENhY2hlIiwKICAiYSI6ICLZhdiz2K0g2LDYp9mD2LHYqSDYp9mE2YXYqti12YHYrdin2KoiCiB9LAogewogICJlIjogIkNsZWFyIFdpbmRvd3MgVXBkYXRlIENhY2hlIiwKICAiYSI6ICLZhdiz2K0g2LDYp9mD2LHYqSBXaW5kb3dzIFVwZGF0ZSIKIH0sCiB7CiAgImUiOiAiUmVwYWlyIiwKICAiYSI6ICLYp9mE2KXYtdmE2KfYrSIKIH0sCiB7CiAgImUiOiAiRnVsbCBSZXBhaXIgKERJU00gKyBTRkMpIiwKICAiYSI6ICLYpdi12YTYp9itINi02KfZhdmEIChESVNNICsgU0ZDKSIKIH0sCiB7CiAgImUiOiAiRElTTSBSZXN0b3JlSGVhbHRoIiwKICAiYSI6ICJESVNNIFJlc3RvcmVIZWFsdGgiCiB9LAogewogICJlIjogIlNGQyBTY2FuIiwKICAiYSI6ICLZgdit2LUgU0ZDIgogfSwKIHsKICAiZSI6ICJSZXNldCBXaW5zb2NrIiwKICAiYSI6ICLYpdi52KfYr9ipINi22KjYtyBXaW5zb2NrIgogfSwKIHsKICAiZSI6ICJSZXNldCBUQ1AvSVAiLAogICJhIjogItil2LnYp9iv2Kkg2LbYqNi3IFRDUC9JUCIKIH0sCiB7CiAgImUiOiAiUmVzZXQgV2luZG93cyBVcGRhdGUiLAogICJhIjogItil2LnYp9iv2Kkg2LbYqNi3IFdpbmRvd3MgVXBkYXRlIgogfSwKIHsKICAiZSI6ICJJbmZvcm1hdGlvbiIsCiAgImEiOiAi2YXYudmE2YjZhdin2KoiCiB9LAogewogICJlIjogIkRpc2sgU3BhY2UgUmVwb3J0IiwKICAiYSI6ICLYqtmC2LHZitixINmF2LPYp9it2Kkg2KfZhNij2YLYsdin2LUiCiB9LAogewogICJlIjogIlN0YXJ0dXAgUHJvZ3JhbXMiLAogICJhIjogItio2LHYp9mF2Kwg2KjYr9ihINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJDcmVhdGUgUmVzdG9yZSBQb2ludCIsCiAgImEiOiAi2KXZhti02KfYoSDZhtmC2LfYqSDYp9iz2KrYudin2K/YqSIKIH0sCiB7CiAgImUiOiAiTWFpbnRlbmFuY2UgT3V0cHV0IiwKICAiYSI6ICLZhtiq2KfYptisINin2YTYtdmK2KfZhtipIgogfSwKIHsKICAiZSI6ICJNYWludGVuYW5jZSByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYp9mE2LXZitin2YbYqSDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIkZpcmV3YWxsIHN0YXR1cywgRGVmZW5kZXIsIHNlY3VyaXR5IGhlYWx0aCBjaGVjayBhbmQgcGVyLWFwcGxpY2F0aW9uIGludGVybmV0IGJsb2NraW5nLiIsCiAgImEiOiAi2K3Yp9mE2Kkg2KfZhNis2K/Yp9ixINin2YTZhtin2LHZiiDZiCBEZWZlbmRlciDZiNmB2K3YtSDYp9mE2KPZhdin2YYg2YjYrdi42LEg2KfZhNil2YbYqtix2YbYqiDZhNmD2YQg2KjYsdmG2KfZhdisLiIKIH0sCiB7CiAgImUiOiAiU2VjdXJpdHkgT3ZlcnZpZXciLAogICJhIjogItmF2YTYrti1INin2YTYo9mF2KfZhiIKIH0sCiB7CiAgImUiOiAiUnVuIFNlY3VyaXR5IENoZWNrIiwKICAiYSI6ICLYqti02LrZitmEINmB2K3YtSDYp9mE2KPZhdin2YYiCiB9LAogewogICJlIjogIkVuYWJsZSBGaXJld2FsbCAoYWxsIHByb2ZpbGVzKSIsCiAgImEiOiAi2KrZgdi52YrZhCDYp9mE2KzYr9in2LEg2KfZhNmG2KfYsdmKICjZg9mEINin2YTZhdmE2YHYp9iqKSIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIERlZmVuZGVyIFNpZ25hdHVyZXMiLAogICJhIjogItiq2K3Yr9mK2Ksg2KrYudix2YrZgdin2KogRGVmZW5kZXIiCiB9LAogewogICJlIjogIkRlZmVuZGVyIFF1aWNrIFNjYW4iLAogICJhIjogItmB2K3YtSBEZWZlbmRlciDYp9mE2LPYsdmK2LkiCiB9LAogewogICJlIjogIkNoZWNrIEhvc3RzIEZpbGUiLAogICJhIjogItmB2K3YtSDZhdmE2YEgSG9zdHMiCiB9LAogewogICJlIjogIkJsb2NrIEFwcGxpY2F0aW9ucyBmcm9tIHRoZSBJbnRlcm5ldCIsCiAgImEiOiAi2K3YuNixINin2YTYqNix2KfZhdisINmF2YYg2KfZhNil2YbYqtix2YbYqiIKIH0sCiB7CiAgImUiOiAiQ3JlYXRlcyBpbmJvdW5kICsgb3V0Ym91bmQgYmxvY2sgcnVsZXMgZm9yIGV2ZXJ5IC5leGUgZm91bmQgdW5kZXIgdGhlIHNlbGVjdGVkIGZvbGRlci4gU3lzdGVtIGZvbGRlcnMgYXJlIHByb3RlY3RlZCBhbmQgcmVmdXNlZC4iLAogICJhIjogItmK2YbYtNimINmC2YjYp9i52K8g2K3YuNixINmE2YTYr9iu2YjZhCDZiNin2YTYrtix2YjYrCDZhNmD2YQg2YXZhNmBIC5leGUg2K/Yp9iu2YQg2KfZhNmF2KzZhNivINin2YTZhdit2K/Yry4g2YXYrNmE2K/Yp9iqINin2YTZhti42KfZhSDZhdit2YXZitipINmI2YXYsdmB2YjYttipLiIKIH0sCiB7CiAgImUiOiAiQnJvd3NlLi4uIiwKICAiYSI6ICLYp9iz2KrYudix2KfYti4uLiIKIH0sCiB7CiAgImUiOiAiU2NhbiBGb2xkZXIgU3RhdHVzIiwKICAiYSI6ICLYrdin2YTYqSDYp9mE2YXYrNmE2K8iCiB9LAogewogICJlIjogIkJsb2NrIEFsbCBFWEUiLAogICJhIjogItit2LjYsSDZg9mEINmF2YTZgdin2KogRVhFIgogfSwKIHsKICAiZSI6ICJVbmJsb2NrIEFsbCBFWEUiLAogICJhIjogItil2YTYutin2KEg2K3YuNixINmD2YQg2YXZhNmB2KfYqiBFWEUiCiB9LAogewogICJlIjogIkxpc3QgQWxsIEJsb2NrIFJ1bGVzIiwKICAiYSI6ICLYudix2LYg2YPZhCDZgtmI2KfYudivINin2YTYrdi42LEiCiB9LAogewogICJlIjogIlNlY3VyaXR5IE91dHB1dCIsCiAgImEiOiAi2YbYqtin2KbYrCDYp9mE2KPZhdin2YYiCiB9LAogewogICJlIjogIlNlY3VyaXR5IHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYo9mF2KfZhiDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIlByaW50ZXIgZGlzY292ZXJ5LCBxdWV1ZSBhbmQgc3Bvb2xlciBtYW5hZ2VtZW50LiIsCiAgImEiOiAi2KfZg9iq2LTYp9mBINin2YTYt9in2KjYudin2Kog2YjYpdiv2KfYsdipINmC2KfYptmF2Kkg2KfZhNi32KjYp9i52Kkg2YjYp9mE2YAgU3Bvb2xlci4iCiB9LAogewogICJlIjogIlJlZnJlc2ggUHJpbnRlcnMiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNi32KfYqNi52KfYqiIKIH0sCiB7CiAgImUiOiAiU2V0IGFzIERlZmF1bHQiLAogICJhIjogItiq2LnZitmK2YYg2YPYp9mB2KrYsdin2LbZitipIgogfSwKIHsKICAiZSI6ICJQcmludCBUZXN0IFBhZ2UiLAogICJhIjogIti32KjYp9i52Kkg2LXZgdit2Kkg2KfYrtiq2KjYp9ixIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IFNwb29sZXIiLAogICJhIjogItil2LnYp9iv2Kkg2KrYtNi62YrZhCBTcG9vbGVyIgogfSwKIHsKICAiZSI6ICJDbGVhciBQcmludCBRdWV1ZSIsCiAgImEiOiAi2YXYs9itINmC2KfYptmF2Kkg2KfZhNi32KjYp9i52KkiCiB9LAogewogICJlIjogIkZpeCBFcnJvciAweDAwMDAwMTFiIiwKICAiYSI6ICLYpdi12YTYp9itINin2YTYrti32KMgMHgwMDAwMDExYiIKIH0sCiB7CiAgImUiOiAiUHJpbnRlciIsCiAgImEiOiAi2KfZhNi32KfYqNi52KkiCiB9LAogewogICJlIjogIkRyaXZlciIsCiAgImEiOiAi2KfZhNiq2LnYsdmK2YEiCiB9LAogewogICJlIjogIlBvcnQiLAogICJhIjogItin2YTZhdmG2YHYsCIKIH0sCiB7CiAgImUiOiAiRGVmYXVsdCIsCiAgImEiOiAi2KfZgdiq2LHYp9i22YrYqSIKIH0sCiB7CiAgImUiOiAiSm9icyIsCiAgImEiOiAi2KfZhNmF2YfYp9mFIgogfSwKIHsKICAiZSI6ICJCYWNrdXAgJiBSZXN0b3JlIFByaW50ZXJzIiwKICAiYSI6ICLZhtiz2K4g2YjYp9iz2KrYsdis2KfYuSDYp9mE2LfYp9io2LnYp9iqIgogfSwKIHsKICAiZSI6ICJCYWNrdXAgU2VsZWN0ZWQgUHJpbnRlcnMiLAogICJhIjogItmG2LPYriDYp9it2KrZitin2LfZiiDZhNmE2LfYp9io2LnYp9iqINin2YTZhdit2K/Yr9ipIgogfSwKIHsKICAiZSI6ICJGdWxsIEJhY2t1cCAoUHJpbnRCcm0pIiwKICAiYSI6ICLZhtiz2K4g2KfYrdiq2YrYp9i32Yog2YPYp9mF2YQgKFByaW50QnJtKSIKIH0sCiB7CiAgImUiOiAiUmVzdG9yZSBTZWxlY3RlZCBCYWNrdXAiLAogICJhIjogItin2LPYqtix2KzYp9i5INin2YTZhtiz2K7YqSDYp9mE2YXYrdiv2K/YqSIKIH0sCiB7CiAgImUiOiAiUmVzdG9yZSBGcm9tIEZpbGUuLi4iLAogICJhIjogItin2LPYqtix2KzYp9i5INmF2YYg2YXZhNmBLi4uIgogfSwKIHsKICAiZSI6ICJEZWxldGUgQmFja3VwIiwKICAiYSI6ICLYrdiw2YEg2KfZhNmG2LPYrtipIgogfSwKIHsKICAiZSI6ICJCYWNrdXAiLAogICJhIjogItin2YTZhtiz2K7YqSIKIH0sCiB7CiAgImUiOiAiVHlwZSIsCiAgImEiOiAi2KfZhNmG2YjYuSIKIH0sCiB7CiAgImUiOiAiRGV0YWlscyIsCiAgImEiOiAi2KfZhNiq2YHYp9i12YrZhCIKIH0sCiB7CiAgImUiOiAiQWRkIGEgTmV3IFByaW50ZXIiLAogICJhIjogItil2LbYp9mB2Kkg2LfYp9io2LnYqSDYrNiv2YrYr9ipIgogfSwKIHsKICAiZSI6ICJQcmludGVyIG5hbWUgKG9wdGlvbmFsKSIsCiAgImEiOiAi2KfYs9mFINin2YTYt9in2KjYudipICjYp9iu2KrZitin2LHZiikiCiB9LAogewogICJlIjogIklQIGFkZHJlc3Mgb3IgaG9zdCBuYW1lIiwKICAiYSI6ICLYudmG2YjYp9mGIElQINij2Ygg2KfYs9mFINin2YTYrNmH2KfYsiIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbGVkIGRyaXZlcnMgKHNlbGVjdCBvbmUpIiwKICAiYSI6ICLYp9mE2KrYudix2YrZgdin2Kog2KfZhNmF2KvYqNiq2KkgKNin2K7YqtixINmI2KfYrdiv2YvYpykiCiB9LAogewogICJlIjogIlNvdXJjZSIsCiAgImEiOiAi2KfZhNmF2LXYr9ixIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIERyaXZlcnMiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJJbnN0YWxsIERyaXZlciBGcm9tIC5pbmYuLi4iLAogICJhIjogItiq2KvYqNmK2Kog2KrYudix2YrZgSDZhdmGINmF2YTZgSAuaW5mLi4uIgogfSwKIHsKICAiZSI6ICJBZGQgUHJpbnRlciIsCiAgImEiOiAi2KXYttin2YHYqSDYp9mE2LfYp9io2LnYqSIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBBZGQgUHJpbnRlciBXaXphcmQiLAogICJhIjogItmF2LnYp9mE2Kwg2KXYttin2YHYqSDYt9in2KjYudipINmB2YogV2luZG93cyIKIH0sCiB7CiAgImUiOiAiUHJpbnRlciBPdXRwdXQiLAogICJhIjogItmG2KrYp9im2Kwg2KfZhNi32KfYqNi52KfYqiIKIH0sCiB7CiAgImUiOiAiUHJpbnRlciByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYp9mE2LfYp9io2LnYp9iqINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiRG9tYWluIC8gd29ya2dyb3VwIHN0YXR1cywgR3JvdXAgUG9saWN5IHRvb2xzLCBkaXJlY3RvcnkgdXNlciBsb29rdXAgYW5kIGxvY2FsIGFjY291bnQgbWFuYWdlbWVudC4iLAogICJhIjogItit2KfZhNipINin2YTYr9mI2YXZitmGIC8g2YXYrNmF2YjYudipINin2YTYudmF2YQg2YjYo9iv2YjYp9iqINiz2YrYp9iz2KfYqiDYp9mE2YXYrNmF2YjYudipINmI2KfZhNio2K3YqyDYudmGINin2YTZhdiz2KrYrtiv2YXZitmGINmI2KXYr9in2LHYqSDYp9mE2K3Ys9in2KjYp9iqINin2YTZhdit2YTZitipLiIKIH0sCiB7CiAgImUiOiAiRG9tYWluIC8gV29ya2dyb3VwIiwKICAiYSI6ICLYp9mE2K/ZiNmF2YrZhiAvINmF2KzZhdmI2LnYqSDYp9mE2LnZhdmEIgogfSwKIHsKICAiZSI6ICJDbGljayBSZWZyZXNoIHRvIGxvYWQgZG9tYWluIGluZm9ybWF0aW9uLiIsCiAgImEiOiAi2KfYtti62Lcg2KrYrdiv2YrYqyDZhNi52LHYtiDZhdi52YTZiNmF2KfYqiDYp9mE2K/ZiNmF2YrZhi4iCiB9LAogewogICJlIjogIlJlZnJlc2giLAogICJhIjogItiq2K3Yr9mK2KsiCiB9LAogewogICJlIjogIkN1cnJlbnQgVXNlciAmIEdyb3VwcyIsCiAgImEiOiAi2KfZhNmF2LPYqtiu2K/ZhSDYp9mE2K3Yp9mE2Yog2YjZhdis2YXZiNi52KfYqtmHIgogfSwKIHsKICAiZSI6ICJHUFVwZGF0ZSAvZm9yY2UiLAogICJhIjogIkdQVXBkYXRlIC9mb3JjZSIKIH0sCiB7CiAgImUiOiAiR1BSZXN1bHQgU3VtbWFyeSIsCiAgImEiOiAi2YXZhNiu2LUgR1BSZXN1bHQiCiB9LAogewogICJlIjogIlRlc3QgU2VjdXJlIENoYW5uZWwiLAogICJhIjogItin2K7Yqtio2KfYsSDYp9mE2YLZhtin2Kkg2KfZhNii2YXZhtipIgogfSwKIHsKICAiZSI6ICJEaXJlY3RvcnkgVXNlciBMb29rdXAgKGRvbWFpbi1qb2luZWQgUENzKSIsCiAgImEiOiAi2KfZhNio2K3YqyDYudmGINmF2LPYqtiu2K/ZhSDZgdmKINin2YTYr9mE2YrZhCAo2KPYrNmH2LLYqSDYp9mE2K/ZiNmF2YrZhikiCiB9LAogewogICJlIjogIkxvb2t1cCIsCiAgImEiOiAi2KjYrdirIgogfSwKIHsKICAiZSI6ICJFbnRlciBhIHNBTUFjY291bnROYW1lLiBSZWFkLW9ubHk6IHNob3dzIGVuYWJsZWQgLyBsb2NrZWQgc3RhdGUsIHBhc3N3b3JkIGFnZSBhbmQgZ3JvdXAgY291bnQuIiwKICAiYSI6ICLYo9iv2K7ZhCBzQU1BY2NvdW50TmFtZS4g2YTZhNmC2LHYp9ih2Kkg2YHZgti3OiDZiti52LHYtiDYrdin2YTYqSDYp9mE2KrZgdi52YrZhCDZiNin2YTZgtmB2YQg2YjYudmF2LEg2YPZhNmF2Kkg2KfZhNmF2LHZiNixINmI2LnYr9ivINin2YTZhdis2YXZiNi52KfYqi4iCiB9LAogewogICJlIjogIkxvY2FsIEFjY291bnRzIiwKICAiYSI6ICLYp9mE2K3Ys9in2KjYp9iqINin2YTZhdit2YTZitipIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIFVzZXJzIiwKICAiYSI6ICLYqtit2K/ZitirINin2YTZhdiz2KrYrtiv2YXZitmGIgogfSwKIHsKICAiZSI6ICJFbmFibGUgLyBEaXNhYmxlIFNlbGVjdGVkIiwKICAiYSI6ICLYqtmB2LnZitmEIC8g2KrYudi32YrZhCDYp9mE2YXYrdiv2K8iCiB9LAogewogICJlIjogIlJlc2V0IFBhc3N3b3JkIiwKICAiYSI6ICLYpdi52KfYr9ipINiq2LnZitmK2YYg2YPZhNmF2Kkg2KfZhNmF2LHZiNixIgogfSwKIHsKICAiZSI6ICJVc2VyIiwKICAiYSI6ICLYp9mE2YXYs9iq2K7Yr9mFIgogfSwKIHsKICAiZSI6ICJFbmFibGVkIiwKICAiYSI6ICLZhdmB2LnZkdmEIgogfSwKIHsKICAiZSI6ICJMYXN0IExvZ29uIiwKICAiYSI6ICLYotiu2LEg2K/YrtmI2YQiCiB9LAogewogICJlIjogIlBhc3N3b3JkIFNldCIsCiAgImEiOiAi2KrYp9ix2YrYriDZg9mE2YXYqSDYp9mE2YXYsdmI2LEiCiB9LAogewogICJlIjogIkRlc2NyaXB0aW9uIiwKICAiYSI6ICLYp9mE2YjYtdmBIgogfSwKIHsKICAiZSI6ICJBY2NvdW50IE91dHB1dCIsCiAgImEiOiAi2YbYqtin2KbYrCDYp9mE2K3Ys9in2KjYp9iqIgogfSwKIHsKICAiZSI6ICJRdWljayBmaXhlcyBmb3IgY29tbW9uIHVzZXIgcmVxdWVzdHMuIEVhY2ggY2hhbmdlIGFza3MgZm9yIGNvbmZpcm1hdGlvbiBmaXJzdC4iLAogICJhIjogItit2YTZiNmEINiz2LHZiti52Kkg2YTYt9mE2KjYp9iqINin2YTZhdiz2KrYrtiv2YXZitmGINin2YTYtNin2KbYudipLiDZg9mEINiq2LrZitmK2LEg2YrYt9mE2Kgg2KrYo9mD2YrYr9mL2Kcg2KPZiNmE2YvYpy4iCiB9LAogewogICJlIjogIktleWJvYXJkIGxhbmd1YWdlIHN3aXRjaCAoQWx0ICsgU2hpZnQpIiwKICAiYSI6ICLYqtio2K/ZitmEINmE2LrYqSDYp9mE2YPZitio2YjYsdivIChBbHQgKyBTaGlmdCkiCiB9LAogewogICJlIjogIkFwcGx5IEZpeCIsCiAgImEiOiAi2KrYt9io2YrZgiDYp9mE2K3ZhCIKIH0sCiB7CiAgImUiOiAiUmV2ZXJ0IHRvIERlZmF1bHQiLAogICJhIjogItin2YTYsdis2YjYuSDZhNmE2YjYtti5INin2YTYp9mB2KrYsdin2LbZiiIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBlZGl0aW9uOiBzd2l0Y2ggdG8gUHJvIiwKICAiYSI6ICLYpdi12K/Yp9ixIFdpbmRvd3M6INin2YTYqtit2YjZitmEINil2YTZiSBQcm8iCiB9LAogewogICJlIjogIlNob3cgQ3VycmVudCBFZGl0aW9uIiwKICAiYSI6ICLYudix2LYg2KfZhNil2LXYr9in2LEg2KfZhNit2KfZhNmKIgogfSwKIHsKICAiZSI6ICJTd2l0Y2ggdG8gUHJvIiwKICAiYSI6ICLYp9mE2KrYrdmI2YrZhCDYpdmE2YkgUHJvIgogfSwKIHsKICAiZSI6ICJPZmZpY2U6IGZpeCB1cGRhdGUtY2hhbm5lbCBwb2xpY3kgYmxvY2tpbmcgaW5zdGFsbCIsCiAgImEiOiAiT2ZmaWNlOiDYpdi12YTYp9itINiz2YrYp9iz2Kkg2YLZhtin2Kkg2KfZhNiq2K3Yr9mK2Ksg2KfZhNiq2Yog2KrZhdmG2Lkg2KfZhNiq2KvYqNmK2KoiCiB9LAogewogICJlIjogIkZpeCBPZmZpY2UgVXBkYXRlIENoYW5uZWwiLAogICJhIjogItil2LXZhNin2K0g2YLZhtin2Kkg2KrYrdiv2YrYqyBPZmZpY2UiCiB9LAogewogICJlIjogIk91dGxvb2s6IHNldCBPU1QgLyBQU1Qgc2l6ZSBsaW1pdCIsCiAgImEiOiAiT3V0bG9vazog2KrYrdiv2YrYryDYrdis2YUg2YXZhNmBIE9TVCAvIFBTVCIKIH0sCiB7CiAgImUiOiAiU2l6ZSAoR0IpOiIsCiAgImEiOiAi2KfZhNit2KzZhSAo2KzZitis2KcpOiIKIH0sCiB7CiAgImUiOiAiQXBwbHkgU2l6ZSBMaW1pdCIsCiAgImEiOiAi2KrYt9io2YrZgiDYp9mE2K3YryIKIH0sCiB7CiAgImUiOiAiU3lzdGVtIHRvb2xzIGFuZCBmaXhlcyIsCiAgImEiOiAi2KPYr9mI2KfYqiDZiNil2LXZhNin2K3Yp9iqINin2YTZhti42KfZhSIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBhY3RpdmF0aW9uIHN0YXR1cyAocmVhZCBvbmx5KSwgV01JIHJlcGFpciwgdGltZSBzZXJ2ZXIgZml4IGFuZCBwb3dlciBwbGFucy4iLAogICJhIjogItit2KfZhNipINiq2YbYtNmK2LcgV2luZG93cyAo2YTZhNmC2LHYp9ih2Kkg2YHZgti3KdiMINmI2KXYtdmE2KfYrSBXTUnYjCDZiNiz2YrYsdmB2LEg2KfZhNmI2YLYqtiMINmI2K7Yt9i3INin2YTYt9in2YLYqS4iCiB9LAogewogICJlIjogIkNoZWNrIEFjdGl2YXRpb24gU3RhdHVzIiwKICAiYSI6ICLZgdit2LUg2K3Yp9mE2Kkg2KfZhNiq2YbYtNmK2LciCiB9LAogewogICJlIjogIkNoZWNrIC8gUmVwYWlyIFdNSSIsCiAgImEiOiAi2YHYrdi1IC8g2KXYtdmE2KfYrSBXTUkiCiB9LAogewogICJlIjogIlRpbWUgU2VydmVyOiBwb29sLm50cC5vcmciLAogICJhIjogItiz2YrYsdmB2LEg2KfZhNmI2YLYqjogcG9vbC5udHAub3JnIgogfSwKIHsKICAiZSI6ICJVbHRpbWF0ZSBQZXJmb3JtYW5jZTogT24iLAogICJhIjogItin2YTYo9iv2KfYoSDYp9mE2KPZgti12Yk6INiq2LTYutmK2YQiCiB9LAogewogICJlIjogIlJlc2V0IFBvd2VyIFBsYW5zIiwKICAiYSI6ICLYpdi52KfYr9ipINi22KjYtyDYrti32Lcg2KfZhNi32KfZgtipIgogfSwKIHsKICAiZSI6ICJPcGVuIFdpbmRvd3MgcGFuZWxzIiwKICAiYSI6ICLZgdiq2K0g2YTZiNit2KfYqiBXaW5kb3dzIgogfSwKIHsKICAiZSI6ICJNeSBDb21tYW5kcyIsCiAgImEiOiAi2KPZiNin2YXYsdmKIgogfSwKIHsKICAiZSI6ICJFdmVyeSBjb21tYW5kIHlvdSBzYXZlIGluIEN1c3RvbSBDb21tYW5kcyBhcHBlYXJzIGhlcmUgYXV0b21hdGljYWxseSBhcyBhIGJ1dHRvbi4gQ2xpY2sgYSBidXR0b24gdG8gcnVuIGl0ICh5b3UgY29uZmlybSBmaXJzdCkuIiwKICAiYSI6ICLZg9mEINij2YXYsSDYqtit2YHYuNmHINmB2Yog2KfZhNij2YjYp9mF2LEg2KfZhNmF2K7Ytdi12Kkg2YrYuNmH2LEg2YfZhtinINmD2LLYsS4g2KfYtti62Lcg2KfZhNiy2LEg2YTYqti02LrZitmE2YcgKNmF2Lkg2KrYo9mD2YrYryDZgtio2YQg2KfZhNiq2YbZgdmK2LApLiIKIH0sCiB7CiAgImUiOiAiQ29tbWFuZCBuYW1lIiwKICAiYSI6ICLYp9iz2YUg2KfZhNij2YXYsSIKIH0sCiB7CiAgImUiOiAiUG93ZXJTaGVsbCBjb2RlIiwKICAiYSI6ICLZg9mI2K8gUG93ZXJTaGVsbCIKIH0sCiB7CiAgImUiOiAiU2F2ZSBDb21tYW5kIiwKICAiYSI6ICLYrdmB2Lgg2KfZhNij2YXYsSIKIH0sCiB7CiAgImUiOiAiUnVuIFdpdGhvdXQgU2F2aW5nIiwKICAiYSI6ICLYqti02LrZitmEINio2K/ZiNmGINit2YHYuCIKIH0sCiB7CiAgImUiOiAiTmV3IC8gQ2xlYXIgRmllbGRzIiwKICAiYSI6ICLYrNiv2YrYryAvINmF2LPYrSDYp9mE2K3ZgtmI2YQiCiB9LAogewogICJlIjogIlNhdmVkIGNvbW1hbmRzIiwKICAiYSI6ICLYp9mE2KPZiNin2YXYsSDYp9mE2YXYrdmB2YjYuNipIgogfSwKIHsKICAiZSI6ICJSdW4gU2VsZWN0ZWQiLAogICJhIjogItiq2LTYutmK2YQg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFZGl0IFNlbGVjdGVkIiwKICAiYSI6ICLYqti52K/ZitmEINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiRXhwb3J0IEJhY2t1cCIsCiAgImEiOiAi2KrYtdiv2YrYsSDZhtiz2K7YqSDYp9it2KrZitin2LfZitipIgogfSwKIHsKICAiZSI6ICJJbXBvcnQiLAogICJhIjogItin2LPYqtmK2LHYp9ivIgogfSwKIHsKICAiZSI6ICJPcGVuIEZvbGRlciIsCiAgImEiOiAi2YHYqtitINin2YTZhdis2YTYryIKIH0sCiB7CiAgImUiOiAiTmFtZSIsCiAgImEiOiAi2KfZhNin2LPZhSIKIH0sCiB7CiAgImUiOiAiQ29tbWFuZCIsCiAgImEiOiAi2KfZhNij2YXYsSIKIH0sCiB7CiAgImUiOiAiU2F2ZWQiLAogICJhIjogItiq2KfYsdmK2K4g2KfZhNit2YHYuCIKIH0sCiB7CiAgImUiOiAiRXNzZW50aWFsIiwKICAiYSI6ICLYo9iz2KfYs9mK2KkiCiB9LAogewogICJlIjogIlByZWZlcmVuY2VzIiwKICAiYSI6ICLYp9mE2KrZgdi22YrZhNin2KoiCiB9LAogewogICJlIjogIkFkdmFuY2VkIChjYXV0aW9uKSIsCiAgImEiOiAi2YXYqtmC2K/ZhdipICjYqNit2LDYsSkiCiB9LAogewogICJlIjogIldpbmRvd3MgRmVhdHVyZXMiLAogICJhIjogItmF2YrYstin2KogV2luZG93cyIKIH0sCiB7CiAgImUiOiAiUmVtb3ZlIEJ1aWx0LWluIEFwcHMiLAogICJhIjogItil2LLYp9mE2Kkg2KfZhNio2LHYp9mF2Kwg2KfZhNmF2K/Zhdis2KkiCiB9LAogewogICJlIjogIkFwcGx5IFNlbGVjdGVkIiwKICAiYSI6ICLYqti32KjZitmCINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiVW5kbyBTZWxlY3RlZCIsCiAgImEiOiAi2KfZhNiq2LHYp9is2Lkg2LnZhiDYp9mE2YXYrdiv2K8iCiB9LAogewogICJlIjogIkNoZWNrIFN0YXR1cyIsCiAgImEiOiAi2YHYrdi1INin2YTYrdin2YTYqSIKIH0sCiB7CiAgImUiOiAiU2VsZWN0OiBTdGFuZGFyZCIsCiAgImEiOiAi2KrYrdiv2YrYrzog2YLZitin2LPZiiIKIH0sCiB7CiAgImUiOiAiU2VsZWN0OiBNaW5pbWFsIiwKICAiYSI6ICLYqtit2K/ZitivOiDYo9iv2YbZiSIKIH0sCiB7CiAgImUiOiAiU2VsZWN0OiBBZHZhbmNlZCIsCiAgImEiOiAi2KrYrdiv2YrYrzog2YXYqtmC2K/ZhSIKIH0sCiB7CiAgImUiOiAiQ2xlYXIgU2VsZWN0aW9uIiwKICAiYSI6ICLZhdiz2K0g2KfZhNiq2K3Yr9mK2K8iCiB9LAogewogICJlIjogIkl0ZW0iLAogICJhIjogItin2YTYudmG2LXYsSIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbCBTZWxlY3RlZCIsCiAgImEiOiAi2KrYq9io2YrYqiDYp9mE2YXYrdiv2K8iCiB9LAogewogICJlIjogIlVuaW5zdGFsbCBTZWxlY3RlZCIsCiAgImEiOiAi2KXYstin2YTYqSDYp9mE2YXYrdiv2K8iCiB9LAogewogICJlIjogIlVwZGF0ZSBBbGwgUHJvZ3JhbXMiLAogICJhIjogItiq2K3Yr9mK2Ksg2YPZhCDYp9mE2KjYsdin2YXYrCIKIH0sCiB7CiAgImUiOiAiUHJvZ3JhbSIsCiAgImEiOiAi2KfZhNio2LHZhtin2YXYrCIKIH0sCiB7CiAgImUiOiAiQ2F0ZWdvcnkiLAogICJhIjogItin2YTZgdim2KkiCiB9LAogewogICJlIjogIkxvZ3MiLAogICJhIjogItin2YTYs9is2YTYp9iqIgogfSwKIHsKICAiZSI6ICJOZXcgRGV2aWNlIFJlcG9ydCIsCiAgImEiOiAi2KrZgtix2YrYsSDYrNmH2KfYsiDYrNiv2YrYryIKIH0sCiB7CiAgImUiOiAiT3BlbiBFeHRlcm5hbGx5IiwKICAiYSI6ICLZgdiq2K0g2K7Yp9ix2KzZitmL2KciCiB9LAogewogICJlIjogIkRlbGV0ZSBPbGQgRmlsZXMiLAogICJhIjogItit2LDZgSDYp9mE2YXZhNmB2KfYqiDYp9mE2YLYr9mK2YXYqSIKIH0sCiB7CiAgImUiOiAiRmlsZSIsCiAgImEiOiAi2KfZhNmF2YTZgSIKIH0sCiB7CiAgImUiOiAiTW9kaWZpZWQiLAogICJhIjogItii2K7YsSDYqti52K/ZitmEIgogfSwKIHsKICAiZSI6ICJTaXplIiwKICAiYSI6ICLYp9mE2K3YrNmFIgogfSwKIHsKICAiZSI6ICJTZWxlY3QgYSBmaWxlIHRvIHByZXZpZXcgaXQgaGVyZS4iLAogICJhIjogItin2K7YqtixINmF2YTZgdmL2Kcg2YTZhdi52KfZitmG2KrZhyDZh9mG2KcuIgogfSwKIHsKICAiZSI6ICJBcHBsaWNhdGlvbiBwcmVmZXJlbmNlcyBhbmQgc3RvcmFnZSBzZXR0aW5ncy4iLAogICJhIjogItiq2YHYttmK2YTYp9iqINin2YTYqNix2YbYp9mF2Kwg2YjYpdi52K/Yp9iv2KfYqiDYp9mE2KrYrtiy2YrZhi4iCiB9LAogewogICJlIjogIkJlaGF2aW9yIiwKICAiYSI6ICLYp9mE2LPZhNmI2YMiCiB9LAogewogICJlIjogIkFzayBmb3IgY29uZmlybWF0aW9uIGJlZm9yZSBtYWtpbmcgY2hhbmdlcyIsCiAgImEiOiAi2KfYt9mE2Kgg2KrYo9mD2YrYr9mL2Kcg2YLYqNmEINil2KzYsdin2KEg2KfZhNiq2LrZitmK2LHYp9iqIgogfSwKIHsKICAiZSI6ICJDcmVhdGUgYSByZXN0b3JlIHBvaW50IGJlZm9yZSByaXNreSBhY3Rpb25zIChXaW5zb2NrIC8gVENQLUlQIC8gV2luZG93cyBVcGRhdGUgcmVzZXRzLCBwcmludGVyIFJQQyBmaXgpIiwKICAiYSI6ICLYpdmG2LTYp9ihINmG2YLYt9ipINin2LPYqti52KfYr9ipINmC2KjZhCDYp9mE2KXYrNix2KfYodin2Kog2KfZhNiu2LfYsdipIChXaW5zb2NrIC8gVENQLUlQIC8gV2luZG93cyBVcGRhdGUgLyDYpdi12YTYp9itIFJQQyDZhNmE2LfYp9io2LnYqSkiCiB9LAogewogICJlIjogIlNjYW4gdGhlIGRhc2hib2FyZCBzdW1tYXJ5IGF1dG9tYXRpY2FsbHkgYXQgc3RhcnR1cCIsCiAgImEiOiAi2YHYrdi1INmF2YTYrti1INmE2YjYrdipINin2YTYqtit2YPZhSDYqtmE2YLYp9im2YrZi9inINi52YbYryDYp9mE2KrYtNi62YrZhCIKIH0sCiB7CiAgImUiOiAiRGVmYXVsdHMiLAogICJhIjogItin2YTZgtmK2YUg2KfZhNin2YHYqtix2KfYttmK2KkiCiB9LAogewogICJlIjogIkRlZmF1bHQgcGluZyBob3N0IiwKICAiYSI6ICLYudmG2YjYp9mGIFBpbmcg2KfZhNin2YHYqtix2KfYttmKIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0IEROUyBsb29rdXAgaG9zdCIsCiAgImEiOiAi2YXZiNmC2LkgRE5TINin2YTYp9mB2KrYsdin2LbZiiIKIH0sCiB7CiAgImUiOiAiUmV0ZW50aW9uIiwKICAiYSI6ICLZhdiv2Kkg2KfZhNin2K3YqtmB2KfYuCIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIGxvZyBmaWxlcyBvbGRlciB0aGFuIChkYXlzLCAxLTM2NTApIiwKICAiYSI6ICLYrdiw2YEg2YXZhNmB2KfYqiDYp9mE2LPYrNmEINin2YTYo9mC2K/ZhSDZhdmGICjYo9mK2KfZhdiMIDEtMzY1MCkiCiB9LAogewogICJlIjogIkRlbGV0ZSByZXBvcnQgZmlsZXMgb2xkZXIgdGhhbiAoZGF5cywgMS0zNjUwKSIsCiAgImEiOiAi2K3YsNmBINmF2YTZgdin2Kog2KfZhNiq2YLYp9ix2YrYsSDYp9mE2KPZgtiv2YUg2YXZhiAo2KPZitin2YXYjCAxLTM2NTApIgogfSwKIHsKICAiZSI6ICJMYW5ndWFnZSIsCiAgImEiOiAi2KfZhNmE2LrYqSIKIH0sCiB7CiAgImUiOiAiTWVudXMsIHRpdGxlcyBhbmQgYnV0dG9ucy4gTWVzc2FnZXMgYW5kIHJlcG9ydHMgc3RheSBpbiBFbmdsaXNoLiIsCiAgImEiOiAi2KfZhNmC2YjYp9im2YUg2YjYp9mE2LnZhtin2YjZitmGINmI2KfZhNij2LLYsdin2LEuINin2YTYsdiz2KfYptmEINmI2KfZhNiq2YLYp9ix2YrYsSDYqtio2YLZiSDYqNin2YTYpdmG2KzZhNmK2LLZitipLiIKIH0sCiB7CiAgImUiOiAiVXBkYXRlcyIsCiAgImEiOiAi2KfZhNiq2K3Yr9mK2KvYp9iqIgogfSwKIHsKICAiZSI6ICJVcGRhdGUgZm9sZGVyIChhIHNoYXJlZCBmb2xkZXIgd2l0aCB2ZXJzaW9uLnR4dCBhbmQgdGhlIG5ldyBleGUpIiwKICAiYSI6ICLZhdis2YTYryDYp9mE2KrYrdiv2YrYqyAo2YXYrNmE2K8g2YXYtNiq2LHZgyDZgdmK2YcgdmVyc2lvbi50eHQg2YjYp9mE2YAgZXhlINin2YTYrNiv2YrYrykiCiB9LAogewogICJlIjogIkNoZWNrIGZvciB1cGRhdGVzIHdoZW4gdGhlIHByb2dyYW0gc3RhcnRzIiwKICAiYSI6ICLZgdit2LUg2KfZhNiq2K3Yr9mK2KvYp9iqINi52YbYryDYqti02LrZitmEINin2YTYqNix2YbYp9mF2KwiCiB9LAogewogICJlIjogIkNoZWNrIGZvciBVcGRhdGVzIiwKICAiYSI6ICLZgdit2LUg2KfZhNiq2K3Yr9mK2KvYp9iqIgogfSwKIHsKICAiZSI6ICJTYXZlIFNldHRpbmdzIiwKICAiYSI6ICLYrdmB2Lgg2KfZhNil2LnYr9in2K/Yp9iqIgogfSwKIHsKICAiZSI6ICJSZXN0b3JlIERlZmF1bHRzIiwKICAiYSI6ICLYp9iz2KrYudin2K/YqSDYp9mE2KfZgdiq2LHYp9i22YoiCiB9LAogewogICJlIjogIlN0b3JhZ2UiLAogICJhIjogItin2YTYqtiu2LLZitmGIgogfSwKIHsKICAiZSI6ICJPcGVuIERhdGEgRm9sZGVyIiwKICAiYSI6ICLZgdiq2K0g2YXYrNmE2K8g2KfZhNio2YrYp9mG2KfYqiIKIH0sCiB7CiAgImUiOiAiQWJvdXQiLAogICJhIjogItit2YjZhCDYp9mE2KjYsdmG2KfZhdisIgogfSwKIHsKICAiZSI6ICJBZGQgTG9jYWwgUHJvZ3JhbS4uLiIsCiAgImEiOiAi2KXYttin2YHYqSDYqNix2YbYp9mF2Kwg2YXYrdmE2YouLi4iCiB9LAogewogICJlIjogIlJlbW92ZSBMb2NhbCBQcm9ncmFtIiwKICAiYSI6ICLYrdiw2YEg2KjYsdmG2KfZhdisINmF2K3ZhNmKIgogfSwKIHsKICAiZSI6ICJNeSBQcm9ncmFtcyIsCiAgImEiOiAi2KjYsdin2YXYrNmKIgogfSwKIHsKICAiZSI6ICJTYWZlIG1vZGU6IGhpZGUgV2luZG93cyBUd2Vha3MsIE9wdGltaXplciBhbmQgQ3VzdG9tIENvbW1hbmRzIiwKICAiYSI6ICLYp9mE2YjYtti5INin2YTYotmF2YY6INil2K7Zgdin2KEg2KrYudiv2YrZhNin2Kog2YjZitmG2K/ZiNiyINmI2KfZhNmF2K3Ys9mR2YYg2YjYp9mE2KPZiNin2YXYsSDYp9mE2YXYrti12LXYqSIKIH0sCiB7CiAgImUiOiAiQURWQU5DRUQgKEFETUlOKSIsCiAgImEiOiAi2YXYqtmC2K/ZhSAo2YTZhNmF2LPYpNmI2YQpIgogfSwKIHsKICAiZSI6ICJGYXZvcml0ZSBGaXhlcyIsCiAgImEiOiAi2KfZhNit2YTZiNmEINin2YTZhdmB2LbZhNipIgogfSwKIHsKICAiZSI6ICJPbmUtY2xpY2sgc2hvcnRjdXRzIHRvIHlvdXIgbW9zdCB1c2VkIHF1aWNrIGZpeGVzLiBQaW4gb3IgdW5waW4gZnJvbSB0aGUgUXVpY2sgRml4ZXMgcGFnZS4iLAogICJhIjogItin2K7Yqti12KfYsdin2Kog2KjYtti62LfYqSDZiNin2K3Yr9ipINmE2KPZg9ir2LEg2KfZhNit2YTZiNmEINin2YTYs9ix2YrYudipINin2LPYqtiu2K/Yp9mF2KfZiy4g2KvYqNmR2Kog2KPZiCDYo9mE2LrZkCDYp9mE2KrYq9io2YrYqiDZhdmGINi12YHYrdipINin2YTYrdmE2YjZhCDYp9mE2LPYsdmK2LnYqS4iCiB9LAogewogICJlIjogIlBpbiAvIFVucGluIG9uIERhc2hib2FyZCIsCiAgImEiOiAi2KrYq9io2YrYqiAvINil2YTYutin2KEg2KfZhNiq2KvYqNmK2Kog2YHZiiDZhNmI2K3YqSDYp9mE2KrYrdmD2YUiCiB9LAogewogICJlIjogIkNvcHkgVGlja2V0IFRleHQiLAogICJhIjogItmG2LPYriDZhti1INin2YTYqtiw2YPYsdipIgogfSwKIHsKICAiZSI6ICJDaGVjayBVcGRhdGUgRm9sZGVyIFNlY3VyaXR5IiwKICAiYSI6ICLZgdit2LUg2KPZhdin2YYg2YHZiNmE2K/YsSDYp9mE2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIkV4cG9ydCBTZXR0aW5ncyIsCiAgImEiOiAi2KrYtdiv2YrYsSDYp9mE2KXYudiv2KfYr9in2KoiCiB9LAogewogICJlIjogIkV4cG9ydCBhcyBCdWlsdC1pbiBTZXQiLAogICJhIjogItiq2LXYr9mK2LEg2YPZhdis2YXZiNi52Kkg2YXYr9mF2KzYqSIKIH0sCiB7CiAgImUiOiAiTmV0d29yayIsCiAgImEiOiAi2KfZhNi02KjZg9ipIgogfSwKIHsKICAiZSI6ICJBY2Nlc3MgcHJvZmlsZXMiLAogICJhIjogItmF2YTZgdin2Kog2KfZhNi12YTYp9it2YrYp9iqIgogfSwKIHsKICAiZSI6ICJBY3RpdmUgcHJvZmlsZSBvbiB0aGlzIHByb2dyYW06IFByb2Zlc3Npb25hbCIsCiAgImEiOiAi2KfZhNmF2YTZgSDYp9mE2YXZgdi52ZHZhCDZgdmKINmH2LDYpyDYp9mE2KjYsdmG2KfZhdisOiBQcm9mZXNzaW9uYWwiCiB9LAogewogICJlIjogIkFkbWluICYgQWNjZXNzIiwKICAiYSI6ICLYp9mE2KXYr9in2LHYqSDZiNin2YTYtdmE2KfYrdmK2KfYqiIKIH0sCiB7CiAgImUiOiAiQ2hhbmdlIE93bmVyIFBhc3N3b3JkIiwKICAiYSI6ICLYqti62YrZitixINmD2YTZhdipINmF2LHZiNixINin2YTZhdin2YTZgyIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIFNlbGVjdGVkIFByb2ZpbGUiLAogICJhIjogItit2LDZgSDYp9mE2YXZhNmBINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiRXhwb3J0IFBvbGljeSBmb3IgQnVpbGQiLAogICJhIjogItiq2LXYr9mK2LEg2KfZhNiz2YrYp9iz2Kkg2YTZhNio2YbYp9ihIgogfSwKIHsKICAiZSI6ICJMb2NrIE5vdyIsCiAgImEiOiAi2YLZgdmEINin2YTYotmGIgogfSwKIHsKICAiZSI6ICJPd25lciBvbmx5LiBDaG9vc2Ugd2hpY2ggcGFnZXMgZWFjaCBraW5kIG9mIHVzZXIgY2FuIHNlZS4gVGhlIHByb2dyYW0gc3RhcnRzIHdpdGggdGhlIGFjdGl2ZSBwcm9maWxlLiBMZWF2aW5nIHRoaXMgcGFnZSBsb2NrcyBpdCBhZ2Fpbi4iLAogICJhIjogItmE2YTZhdin2YTZgyDZgdmC2LcuINin2K7YqtixINin2YTYtdmB2K3Yp9iqINin2YTYqtmKINmK2LHYp9mH2Kcg2YPZhCDZhtmI2Lkg2YXZhiDYp9mE2YXYs9iq2K7Yr9mF2YrZhi4g2YrYqNiv2KMg2KfZhNio2LHZhtin2YXYrCDYqNin2YTZhdmE2YEg2KfZhNmF2YHYudmR2YQuINmF2LrYp9iv2LHYqSDZh9iw2Ycg2KfZhNi12YHYrdipINiq2YLZgdmE2YfYpyDZhdmGINis2K/ZitivLiIKIH0sCiB7CiAgImUiOiAiT3duZXIgcGFzc3dvcmQgYW5kIGRpc3RyaWJ1dGlvbiIsCiAgImEiOiAi2YPZhNmF2Kkg2YXYsdmI2LEg2KfZhNmF2KfZhNmDINmI2KfZhNiq2YjYstmK2LkiCiB9LAogewogICJlIjogIlBhZ2VzIiwKICAiYSI6ICLYp9mE2LXZgdit2KfYqiIKIH0sCiB7CiAgImUiOiAiUGFnZXMgaW4gdGhlIHNlbGVjdGVkIHByb2ZpbGUiLAogICJhIjogIti12YHYrdin2Kog2KfZhNmF2YTZgSDYp9mE2YXYrdiv2K8iCiB9LAogewogICJlIjogIlByb2ZpbGUiLAogICJhIjogItin2YTZhdmE2YEiCiB9LAogewogICJlIjogIlNhdmUgQ2hhbmdlcyB0byBQcm9maWxlIiwKICAiYSI6ICLYrdmB2Lgg2KfZhNiq2LrZitmK2LHYp9iqINmB2Yog2KfZhNmF2YTZgSIKIH0sCiB7CiAgImUiOiAiU2F2ZSBhcyBOZXcgUHJvZmlsZSIsCiAgImEiOiAi2K3Zgdi4INmD2YXZhNmBINis2K/ZitivIgogfSwKIHsKICAiZSI6ICJTZWxlY3QgYSBwcm9maWxlIGFib3ZlLCB0aWNrIHRoZSBwYWdlcyBpdCBtYXkgb3BlbiwgdGhlbiBTYXZlIENoYW5nZXMuIERhc2hib2FyZCBpcyBhbHdheXMgdmlzaWJsZS4gU2FmZSBtb2RlIHN0aWxsIGhpZGVzIGl0cyBwYWdlcyBvbiB0b3Agb2YgdGhlIHByb2ZpbGUuIiwKICAiYSI6ICLYp9iu2KrYsSDZhdmE2YHYp9mLINmF2YYg2KfZhNij2LnZhNmJ2Iwg2LnZhNmR2YUg2KfZhNi12YHYrdin2Kog2KfZhNmF2LPZhdmI2K3YqSDYq9mFINin2K3Zgdi4LiDZhNmI2K3YqSDYp9mE2YXYudmE2YjZhdin2Kog2KrYuNmH2LEg2K/Yp9im2YXYp9mLLiDYp9mE2YjYtti5INin2YTYotmF2YYg2YrYrtmB2Yog2LXZgdit2KfYqtmHINmB2YjZgiDYp9mE2YXZhNmBLiIKIH0sCiB7CiAgImUiOiAiVG8gbG9jayBhIGNvcHkgeW91IGdpdmUgdG8gb3RoZXJzOiBFeHBvcnQgUG9saWN5LCBzYXZlIGl0IGFzIENvcmVcXEFjY2Vzc1BvbGljeS5qc29uLCByZWJ1aWxkIHRoZSBleGUuIFRoZSBleGUgdGhlbiBjYXJyaWVzIHlvdXIgcGFzc3dvcmQgaGFzaCBhbmQgcHJvZmlsZXMgYW5kIG5vYm9keSBlbHNlIGNhbiBzZXQgYSBwYXNzd29yZC4gR2l2ZSBwZW9wbGUgb25seSB0aGUgY29tcGlsZWQgZXhlLCBub3QgdGhlIHNvdXJjZSBmb2xkZXIuIFRoaXMgaXMgYSBjb252ZW5pZW5jZSBsb2NrOiBhIHBlcnNvbiB3aXRoIEFkbWluaXN0cmF0b3IgcmlnaHRzIG9uIGEgUEMgY2FuIHN0aWxsIGVkaXQgb3IgZGVsZXRlIGZpbGVzIGluIHRoZSBEYXRhIGZvbGRlci4iLAogICJhIjogItmE2YLZgdmEINmG2LPYrtipINiq2LnYt9mK2YfYpyDZhNi62YrYsdmDOiDYtdiv2ZHYsSDYp9mE2LPZitin2LPYqSDZiNin2K3Zgdi42YfYpyDYqNin2LPZhSBDb3JlXFxBY2Nlc3NQb2xpY3kuanNvbiDYq9mFINij2LnYryDYqNmG2KfYoSDYp9mE2YAgZXhlLiDZitit2YXZhCDYp9mE2YAgZXhlINio2LXZhdipINmD2YTZhdipINmF2LHZiNix2YMg2YjYp9mE2YXZhNmB2KfYqiDZiNmE2Kcg2YrYs9iq2LfZiti5INij2K3YryDYqti52YrZitmGINmD2YTZhdipINij2K7YsdmJLiDYo9i52LfZkCDYp9mE2YbYp9izINmF2YTZgSDYp9mE2YAgZXhlINmB2YLYtyDZiNmE2YrYsyDZhdis2YTYryDYp9mE2YXYtdiv2LEuINmH2LDYpyDZgtmB2YQg2YTZhNiq2YbYuNmK2YUg2YjZhNmK2LMg2K3Zhdin2YrYqSDZhdi32YTZgtipOiDZhdmGINmE2K/ZitmHINi12YTYp9it2YrYp9iqINmF2K/ZitixINi52YTZiSDYp9mE2KzZh9in2LIg2YrYs9iq2LfZiti5INiq2LnYr9mK2YQg2YXZhNmB2KfYqiBEYXRhINij2Ygg2K3YsNmB2YfYpy4iCiB9LAogewogICJlIjogIlVzZSBTZWxlY3RlZCBQcm9maWxlIiwKICAiYSI6ICLYp9iz2KrYrtiv2KfZhSDYp9mE2YXZhNmBINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiT1dORVIiLAogICJhIjogItin2YTZhdin2YTZgyIKIH0KXQ=='
 
 function Start-ITHelpDeskApp {
 
@@ -12033,6 +12541,16 @@ function Start-ITHelpDeskApp {
                                 Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
+                        <TextBlock x:Name="lblNavOwner" Text="OWNER"
+                                   Foreground="#E0A458"
+                                   FontSize="11"
+                                   Margin="18,12,0,6"/>
+
+                        <Button x:Name="btnAccess" Content="Admin &amp; Access" Tag="Access"
+                                ToolTip="Owner only: access profiles and owner password. Shortcut: Ctrl+Shift+A"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
                     </StackPanel>
 
                 </ScrollViewer>
@@ -12055,10 +12573,15 @@ function Start-ITHelpDeskApp {
 
             <!-- HEADER -->
 
-            <StackPanel Grid.Row="0" Margin="0,0,0,18">
-                <TextBlock x:Name="txtPageTitle" Text="Dashboard" FontSize="27" FontWeight="Bold"/>
-                <TextBlock Text="IT Support &amp; Maintenance Center" Foreground="#929BAA" Margin="0,5,0,0"/>
-            </StackPanel>
+            <DockPanel Grid.Row="0" Margin="0,0,0,18">
+                <Button x:Name="btnLangToggle" Content="EN | عربي" DockPanel.Dock="Right" VerticalAlignment="Top"
+                        Height="32" Padding="14,0" Background="#414957" FontWeight="Bold"
+                        ToolTip="Switch language / تغيير اللغة"/>
+                <StackPanel>
+                    <TextBlock x:Name="txtPageTitle" Text="Dashboard" FontSize="27" FontWeight="Bold"/>
+                    <TextBlock Text="IT Support &amp; Maintenance Center" Foreground="#929BAA" Margin="0,5,0,0"/>
+                </StackPanel>
+            </DockPanel>
 
             <!-- NOT-ELEVATED BANNER -->
 
@@ -13314,6 +13837,65 @@ function Start-ITHelpDeskApp {
                 </ScrollViewer>
 
                 <!-- ================================== -->
+                <!-- ADMIN AND ACCESS (owner only) -->
+                <!-- ================================== -->
+
+                <ScrollViewer x:Name="pageAccess" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+
+                    <TextBlock Text="Admin &amp; Access" FontSize="20" FontWeight="Bold" Margin="0,0,0,4"/>
+                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"
+                               Text="Owner only. Choose which pages each kind of user can see. The program starts with the active profile. Leaving this page locks it again."/>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Access profiles" Style="{StaticResource CardTitle}"/>
+                            <TextBlock x:Name="txtAccessActive" Style="{StaticResource Muted}" Margin="0,0,0,6" Text="Active profile on this program: Professional"/>
+                            <DataGrid x:Name="dgAccessProfiles" Height="120">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Profile" Binding="{Binding Name}" Width="*"/>
+                                    <DataGridTextColumn Header="Pages" Binding="{Binding Pages}" Width="140"/>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding Active}" Width="100"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button x:Name="btnAccessUse" Content="Use Selected Profile" Height="32" Margin="0,0,8,0" FontWeight="Bold"/>
+                                <Button x:Name="btnAccessDelete" Content="Delete Selected Profile" Height="32" Margin="0,0,8,0" Background="#B83232"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Pages in the selected profile" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                       Text="Select a profile above, tick the pages it may open, then Save Changes. Dashboard is always visible. Safe mode still hides its pages on top of the profile."/>
+                            <WrapPanel x:Name="wpAccessPages" Margin="0,0,0,6"/>
+                            <WrapPanel>
+                                <Button x:Name="btnAccessSave" Content="Save Changes to Profile" Height="32" Margin="0,0,16,0" Background="#1F8A4C"/>
+                                <TextBox x:Name="txtProfileName" Style="{StaticResource InputBox}" Width="180" Height="32" Margin="0,0,8,0"/>
+                                <Button x:Name="btnAccessNew" Content="Save as New Profile" Height="32" Margin="0,0,8,0" Background="#414957"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Owner password and distribution" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                       Text="To lock a copy you give to others: Export Policy, save it as Core\AccessPolicy.json, rebuild the exe. The exe then carries your password hash and profiles and nobody else can set a password. Give people only the compiled exe, not the source folder. This is a convenience lock: a person with Administrator rights on a PC can still edit or delete files in the Data folder."/>
+                            <WrapPanel>
+                                <Button x:Name="btnAccessPassword" Content="Change Owner Password" Height="32" Margin="0,0,8,0" Background="#414957"/>
+                                <Button x:Name="btnAccessExport" Content="Export Policy for Build" Height="32" Margin="0,0,8,0" Background="#1F8A4C"/>
+                                <Button x:Name="btnAccessLock" Content="Lock Now" Height="32" Background="#414957"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+                </ScrollViewer>
+
+                <!-- ================================== -->
                 <!-- SETTINGS -->
                 <!-- ================================== -->
 
@@ -13456,7 +14038,7 @@ function Start-ITHelpDeskApp {
     $script:Pages = @{}
     $script:NavButtons = @{}
 
-    foreach ($Name in @('Dashboard', 'Diagnostics', 'Fixes', 'Log', 'Network', 'Hardware', 'Remote', 'Maintenance', 'Security', 'Printers', 'AD', 'Tweaks', 'Commands', 'Optimizer', 'Programs', 'Reports', 'Settings')) {
+    foreach ($Name in @('Dashboard', 'Diagnostics', 'Fixes', 'Log', 'Network', 'Hardware', 'Remote', 'Maintenance', 'Security', 'Printers', 'AD', 'Tweaks', 'Commands', 'Optimizer', 'Programs', 'Reports', 'Settings', 'Access')) {
         $script:Pages[$Name] = $script:UI['page' + $Name]
     }
 
@@ -13540,6 +14122,7 @@ function Start-ITHelpDeskApp {
     }
 
     Initialize-NavTools
+    Initialize-AccessControl
     Update-SafeModeUi
 
     # ---- polling timer for async operations ----

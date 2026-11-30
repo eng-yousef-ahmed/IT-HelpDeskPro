@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (after 10.0)
+- Admin & Access page (owner password, access profiles Professional / Work / Beginner, export for build), Ctrl+Shift+A.
+- Language button (EN | عربي) in the window header.
+- docs/CODE-SIGNING.md (prepared only).
+
 ## 10.0 (2026-11-30)
 - Update download is verified with SHA256 (`.sha256` written by Publish-Update.ps1).
 - Safe mode (Settings checkbox or `safe-mode.flag`).

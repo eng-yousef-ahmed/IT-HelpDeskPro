@@ -137,6 +137,15 @@ if (-not (Test-Path -LiteralPath $BuiltinCommandsModule)) {
 
 . $BuiltinCommandsModule
 
+$AccessControlModule = Join-Path $script:AppRoot 'Core\AccessControl.ps1'
+
+if (-not (Test-Path -LiteralPath $AccessControlModule)) {
+    Show-FatalError "Access control module not found:`n$AccessControlModule"
+    return
+}
+
+. $AccessControlModule
+
 try {
     $null = Initialize-AppStorage -AppRoot $script:AppRoot
 }
@@ -6863,6 +6872,8 @@ function Invoke-PageEnter {
             Update-PrinterBackupList
         }
 
+        'Access' { Update-AccessView }
+
         'Fixes' {
             if (-not $script:PageLoaded.ContainsKey('Fixes')) { $script:PageLoaded['Fixes'] = $true; Update-FixList }
         }
@@ -6917,9 +6928,13 @@ function Show-AppPage {
     if (-not $script:Pages.ContainsKey($PageName)) { return }
 
     if (Test-PageBlockedBySafeMode $PageName) {
-        Set-Status 'Safe mode is on: this page is hidden. Ask your administrator.'
+        Set-Status 'This page is hidden for the current mode or profile. Ask your administrator.'
         return
     }
+
+    # Admin & Access needs the owner password every time; leaving the page locks it again.
+    if ($PageName -eq 'Access') { if (-not (Request-OwnerAccess)) { return } }
+    else                        { $script:AccessUnlocked = $false }
 
     foreach ($Page in $script:Pages.Values) {
         $Page.Visibility = [System.Windows.Visibility]::Collapsed
@@ -7120,6 +7135,14 @@ $script:ClickActions = @{
     btnCmdRunNow               = { Start-CustomCommandCode -Title 'Unsaved command' -Code ([string]$script:UI.txtCmdCode.Text) }
     btnCmdNew                  = { $script:UI.txtCmdName.Text = ''; $script:UI.txtCmdCode.Text = ''; $script:EditingCommand = '' }
     btnCmdExport               = { Export-CustomCommands }
+    btnLangToggle              = { Switch-UiLanguage }
+    btnAccessUse               = { Use-AccessProfile }
+    btnAccessSave              = { Save-AccessProfileEdit }
+    btnAccessNew               = { New-AccessProfile }
+    btnAccessDelete            = { Remove-AccessProfile }
+    btnAccessPassword          = { Edit-OwnerPassword }
+    btnAccessExport            = { Export-AccessPolicyFile }
+    btnAccessLock              = { Lock-AccessPage }
     btnNetTabTools             = { Set-NetworkTab 'Tools' }
     btnNetTabScanner           = { Set-NetworkTab 'Scanner' }
     btnCmdExportBuiltin        = { Export-BuiltinCommandSet }
@@ -7193,7 +7216,7 @@ function Start-ITHelpDeskApp {
     $script:Pages = @{}
     $script:NavButtons = @{}
 
-    foreach ($Name in @('Dashboard', 'Diagnostics', 'Fixes', 'Log', 'Network', 'Hardware', 'Remote', 'Maintenance', 'Security', 'Printers', 'AD', 'Tweaks', 'Commands', 'Optimizer', 'Programs', 'Reports', 'Settings')) {
+    foreach ($Name in @('Dashboard', 'Diagnostics', 'Fixes', 'Log', 'Network', 'Hardware', 'Remote', 'Maintenance', 'Security', 'Printers', 'AD', 'Tweaks', 'Commands', 'Optimizer', 'Programs', 'Reports', 'Settings', 'Access')) {
         $script:Pages[$Name] = $script:UI['page' + $Name]
     }
 
@@ -7281,6 +7304,7 @@ function Start-ITHelpDeskApp {
     }
 
     Initialize-NavTools
+    Initialize-AccessControl
     Update-SafeModeUi
 
     # ---- polling timer for async operations ----
