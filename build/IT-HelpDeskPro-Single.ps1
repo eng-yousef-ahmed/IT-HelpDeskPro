@@ -5014,7 +5014,7 @@ function Start-Diagnostics {
 
     $Started = Start-AppOperation -Name 'Diagnostics' -Worker 'Invoke-WorkerDiagnostics' `
         -OnOutput $script:DiagOnOutput -OnComplete $script:DiagComplete `
-        -Buttons @('btnDiagnostics', 'btnRunDashboardDiagnostics') -StatusText 'Running system diagnostics...'
+        -Buttons @('btnDiagnostics') -StatusText 'Running system diagnostics...'
 
     if (-not $Started) { $script:UI.txtDiagnostics.AppendText("Diagnostics are already running.`r`n") }
 }
@@ -5084,7 +5084,7 @@ function Add-FixToLog {
 
 # ---- 8.1b Service log and device report ----
 
-$script:LogButtons = @('btnLogReport')
+$script:LogButtons = @('btnReportGenerate')
 
 function Get-ServiceLogFile {
     return (Join-Path (Get-AppStoragePaths).Config 'ServiceLog.json')
@@ -7661,13 +7661,11 @@ $script:AccentBrush  = New-Object System.Windows.Media.SolidColorBrush ([System.
 
 $script:ClickActions = @{
     # Dashboard
-    btnRunDashboardDiagnostics = { Start-Diagnostics }
     btnRefreshDashboard        = { Start-DashboardScan }
 
     # System diagnostics
     btnDiagnostics             = { Start-Diagnostics }
     btnCopyDiagnostics         = { Copy-DiagnosticsText }
-    btnDiagFolder              = { Open-PathExternal ((Get-AppStoragePaths).Reports) }
 
     # Remote computers
     btnRemoteTest              = { Start-RemoteTask -Task 'test' -Title 'Connection test' }
@@ -7698,7 +7696,6 @@ $script:ClickActions = @{
     btnLogAdd                  = { Add-LogEntry }
     btnLogUpdate               = { Edit-LogEntry }
     btnLogClearForm            = { Clear-LogForm }
-    btnLogReport               = { Start-DeviceReport }
     btnLogLoad                 = { Copy-LogEntryToForm }
     btnLogDelete               = { Remove-LogEntry }
     btnLogExport               = { Export-ServiceLog }
@@ -12037,8 +12034,6 @@ function Start-ITHelpDeskApp {
                                 <TextBlock Text="Run a diagnostic scan to collect system, hardware, disk, network and health-finding information. The scan runs in the background."
                                            Style="{StaticResource Muted}" Margin="0,10,0,15"/>
                                 <StackPanel Orientation="Horizontal">
-                                    <Button x:Name="btnRunDashboardDiagnostics" Content="Run System Diagnostics"
-                                            Width="210" Height="40" FontWeight="Bold" Margin="0,0,10,0"/>
                                     <Button x:Name="btnRefreshDashboard" Content="Refresh Summary"
                                             Width="150" Height="40" Background="#414957"/>
                                 </StackPanel>
@@ -12063,8 +12058,6 @@ function Start-ITHelpDeskApp {
                     <DockPanel Margin="0,0,0,15">
                         <TextBlock Text="System Diagnostics" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
-                            <Button x:Name="btnDiagFolder" Content="Reports Folder" Width="120" Height="38"
-                                    Background="#414957" Margin="0,0,8,0"/>
                             <Button x:Name="btnCopyDiagnostics" Content="Copy" Width="80" Height="38"
                                     Background="#414957" Margin="0,0,8,0"/>
                             <Button x:Name="btnDiagnostics" Content="Run Diagnostics" Width="160" Height="38" FontWeight="Bold"/>
@@ -12175,7 +12168,6 @@ function Start-ITHelpDeskApp {
                                 <Button x:Name="btnLogAdd" Content="Add Entry" Height="32" Padding="16,0" Margin="0,0,8,6" FontWeight="Bold"/>
                                 <Button x:Name="btnLogUpdate" Content="Update Selected" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
                                 <Button x:Name="btnLogClearForm" Content="Clear Form" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
-                                <Button x:Name="btnLogReport" Content="Device Health Report" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#1F8A4C"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>

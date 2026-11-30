@@ -446,8 +446,6 @@
                                 <TextBlock Text="Run a diagnostic scan to collect system, hardware, disk, network and health-finding information. The scan runs in the background."
                                            Style="{StaticResource Muted}" Margin="0,10,0,15"/>
                                 <StackPanel Orientation="Horizontal">
-                                    <Button x:Name="btnRunDashboardDiagnostics" Content="Run System Diagnostics"
-                                            Width="210" Height="40" FontWeight="Bold" Margin="0,0,10,0"/>
                                     <Button x:Name="btnRefreshDashboard" Content="Refresh Summary"
                                             Width="150" Height="40" Background="#414957"/>
                                 </StackPanel>
@@ -472,8 +470,6 @@
                     <DockPanel Margin="0,0,0,15">
                         <TextBlock Text="System Diagnostics" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
-                            <Button x:Name="btnDiagFolder" Content="Reports Folder" Width="120" Height="38"
-                                    Background="#414957" Margin="0,0,8,0"/>
                             <Button x:Name="btnCopyDiagnostics" Content="Copy" Width="80" Height="38"
                                     Background="#414957" Margin="0,0,8,0"/>
                             <Button x:Name="btnDiagnostics" Content="Run Diagnostics" Width="160" Height="38" FontWeight="Bold"/>
@@ -584,7 +580,6 @@
                                 <Button x:Name="btnLogAdd" Content="Add Entry" Height="32" Padding="16,0" Margin="0,0,8,6" FontWeight="Bold"/>
                                 <Button x:Name="btnLogUpdate" Content="Update Selected" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
                                 <Button x:Name="btnLogClearForm" Content="Clear Form" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
-                                <Button x:Name="btnLogReport" Content="Device Health Report" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#1F8A4C"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>

@@ -126,5 +126,13 @@ try {
 }
 finally { Remove-Item -LiteralPath $Tmp2 -Recurse -Force -ErrorAction SilentlyContinue }
 
+# ---- single-instance buttons: no two buttons may run the same action ----
+$mainText = Get-Content -LiteralPath (Join-Path $Root 'IT-HelpDeskPro.ps1') -Raw
+$handlers = @{}
+foreach ($m in [regex]::Matches($mainText, '(?m)^\s{4}(btn\w+)\s+=\s+\{\s*(.+?)\s*\}\s*$')) { $handlers[$m.Groups[1].Value] = $m.Groups[2].Value }
+Check 'handler table was found' ($handlers.Count -gt 100)
+$dupes = @($handlers.GetEnumerator() | Group-Object Value | Where-Object { $_.Count -gt 1 -and $_.Name -notmatch '^Show-AppPage' } | ForEach-Object { $_.Name })
+Check 'no two buttons run the same action' ($dupes.Count -eq 0) ($dupes -join '; ')
+
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green

@@ -4339,7 +4339,7 @@ function Start-Diagnostics {
 
     $Started = Start-AppOperation -Name 'Diagnostics' -Worker 'Invoke-WorkerDiagnostics' `
         -OnOutput $script:DiagOnOutput -OnComplete $script:DiagComplete `
-        -Buttons @('btnDiagnostics', 'btnRunDashboardDiagnostics') -StatusText 'Running system diagnostics...'
+        -Buttons @('btnDiagnostics') -StatusText 'Running system diagnostics...'
 
     if (-not $Started) { $script:UI.txtDiagnostics.AppendText("Diagnostics are already running.`r`n") }
 }
@@ -4409,7 +4409,7 @@ function Add-FixToLog {
 
 # ---- 8.1b Service log and device report ----
 
-$script:LogButtons = @('btnLogReport')
+$script:LogButtons = @('btnReportGenerate')
 
 function Get-ServiceLogFile {
     return (Join-Path (Get-AppStoragePaths).Config 'ServiceLog.json')
@@ -6986,13 +6986,11 @@ $script:AccentBrush  = New-Object System.Windows.Media.SolidColorBrush ([System.
 
 $script:ClickActions = @{
     # Dashboard
-    btnRunDashboardDiagnostics = { Start-Diagnostics }
     btnRefreshDashboard        = { Start-DashboardScan }
 
     # System diagnostics
     btnDiagnostics             = { Start-Diagnostics }
     btnCopyDiagnostics         = { Copy-DiagnosticsText }
-    btnDiagFolder              = { Open-PathExternal ((Get-AppStoragePaths).Reports) }
 
     # Remote computers
     btnRemoteTest              = { Start-RemoteTask -Task 'test' -Title 'Connection test' }
@@ -7023,7 +7021,6 @@ $script:ClickActions = @{
     btnLogAdd                  = { Add-LogEntry }
     btnLogUpdate               = { Edit-LogEntry }
     btnLogClearForm            = { Clear-LogForm }
-    btnLogReport               = { Start-DeviceReport }
     btnLogLoad                 = { Copy-LogEntryToForm }
     btnLogDelete               = { Remove-LogEntry }
     btnLogExport               = { Export-ServiceLog }
