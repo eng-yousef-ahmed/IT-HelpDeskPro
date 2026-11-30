@@ -85,7 +85,7 @@ $Wired = @([regex]::Matches($ClickBlock, '(?m)^\s*(btn[A-Za-z0-9_]+)\s*=') | For
 $MissingBtn = @($Wired | Where-Object { $XamlNames -notcontains $_ })
 Check ('xaml: all ' + $Wired.Count + ' wired buttons exist') ($MissingBtn.Count -eq 0) ($MissingBtn -join ', ')
 $Used = @()
-foreach ($M in 'NavTools', 'AdminTools', 'SafeMode') {
+foreach ($M in 'NavTools', 'AdminTools', 'SafeMode', 'BuiltinCommands') {
     $T = Get-Content -LiteralPath (Join-Path $Root "Core/$M.ps1") -Raw -Encoding UTF8
     $Used += @([regex]::Matches($T, '\$script:UI\.([A-Za-z0-9_]+)') | ForEach-Object { $_.Groups[1].Value })
     $Used += @([regex]::Matches($T, "\$script:UI\.ContainsKey\('([A-Za-z0-9_]+)'\)") | ForEach-Object { $_.Groups[1].Value })
@@ -125,6 +125,51 @@ try {
     Check 'update folder check: exe with .sha256 is OK' ($Rep -like '*A.exe has a .sha256*')
 }
 finally { Remove-Item -LiteralPath $Tmp2 -Recurse -Force -ErrorAction SilentlyContinue }
+
+# ---- built-in custom commands ----
+. (Join-Path $Root 'Core/BuiltinCommands.ps1')
+function Write-AppLog { param($Level, $Source, $Message) }
+$BTmp = Join-Path ([IO.Path]::GetTempPath()) ('hdp-bc-' + [guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path (Join-Path $BTmp 'Config') -Force)
+[void](New-Item -ItemType Directory -Path (Join-Path $BTmp 'App') -Force)
+$OldHome = $env:HOME; $OldLocal = $env:LOCALAPPDATA
+try {
+    $env:HOME = $BTmp; $env:LOCALAPPDATA = $BTmp
+    function Get-AppStoragePaths { return @{ Config = (Join-Path $BTmp 'Config') } }
+    $script:AppRoot = Join-Path $BTmp 'App'
+    $B = @([pscustomobject]@{ Name = 'Zeta'; Code = 'z'; Saved = '' }, [pscustomobject]@{ Name = 'Alpha'; Code = 'a'; Saved = '' }, [pscustomobject]@{ Name = 'Mid'; Code = 'm'; Saved = '' })
+    $U = @([pscustomobject]@{ Name = 'Mid'; Code = 'm2'; Saved = 'x' }, [pscustomobject]@{ Name = 'Mine'; Code = 'q'; Saved = 'y' })
+    $M = @(Merge-CommandSets -Builtin $B -User $U -Deleted @('Zeta'))
+    Check 'builtin merge: deleted built-in is hidden' (@($M | Where-Object Name -eq 'Zeta').Count -eq 0)
+    Check 'builtin merge: saved copy overrides built-in of same name' ((@($M | Where-Object Name -eq 'Mid')[0].Code) -eq 'm2' -and (@($M | Where-Object Name -eq 'Mid')[0].Source) -eq 'Edited')
+    Check 'builtin merge: sources and order' ((($M | ForEach-Object { $_.Name + ':' + $_.Source }) -join ',') -eq 'Alpha:Built-in,Mid:Edited,Mine:Local') (($M | ForEach-Object { $_.Name + ':' + $_.Source }) -join ',')
+    Check 'builtin merge: empty inputs give nothing' (@(Merge-CommandSets).Count -eq 0)
+    $P = @(ConvertFrom-CommandJson '[{"Name":"A","Code":"1"},{"Name":"","Code":"2"},{"Name":"B"}]')
+    Check 'builtin json: keeps only entries with name and code' ($P.Count -eq 1 -and $P[0].Name -eq 'A')
+    Check 'builtin json: single object and empty text' (@(ConvertFrom-CommandJson '{"Name":"A","Code":"1"}').Count -eq 1 -and @(ConvertFrom-CommandJson '').Count -eq 0)
+    # bundled set + sidecar next to the program (sidecar wins on the same name)
+    $script:BuiltinCommandsJson = '[{"Name":"A","Code":"bundled"},{"Name":"B","Code":"b"}]'
+    $script:BuiltinCommandsData = $null
+    [IO.File]::WriteAllText((Join-Path $script:AppRoot 'BuiltinCommands.json'), '[{"Name":"A","Code":"sidecar"},{"Name":"C","Code":"c"}]')
+    $G = @(Get-BuiltinCommands)
+    Check 'builtin load: bundled + sidecar merged, sidecar wins' ($G.Count -eq 3 -and (@($G | Where-Object Name -eq 'A')[0].Code) -eq 'sidecar') (($G | ForEach-Object { $_.Name + '=' + $_.Code }) -join ',')
+    Check 'builtin load: name check' ((Test-IsBuiltinName 'B') -and -not (Test-IsBuiltinName 'nope'))
+    # deleted list round trip + mirror restore when the Data file is gone
+    Write-DeletedBuiltins @('B', 'A', 'B')
+    Check 'deleted list: written sorted and unique' ((@(Read-DeletedBuiltins) -join ',') -eq 'A,B')
+    Remove-Item -LiteralPath (Get-DeletedBuiltinFile) -Force
+    Check 'deleted list: restored from the local mirror when Data is missing' ((@(Read-DeletedBuiltins) -join ',') -eq 'A,B')
+    # saved commands mirror
+    $Target = Join-Path $BTmp 'Config/CustomCommands.json'
+    Save-CommandMirror 'CustomCommands.json' '[{"Name":"X","Code":"1"}]'
+    Restore-CommandMirror 'CustomCommands.json' $Target
+    Check 'mirror: missing Data file is restored' ((Test-Path -LiteralPath $Target) -and ((Get-Content -LiteralPath $Target -Raw) -match '"X"'))
+    [IO.File]::WriteAllText($Target, '[{"Name":"Y","Code":"2"}]')
+    Restore-CommandMirror 'CustomCommands.json' $Target
+    Check 'mirror: an existing Data file is never overwritten' ((Get-Content -LiteralPath $Target -Raw) -match '"Y"')
+}
+finally { $env:HOME = $OldHome; $env:LOCALAPPDATA = $OldLocal; Remove-Item -LiteralPath $BTmp -Recurse -Force -ErrorAction SilentlyContinue }
+Check 'Core/BuiltinCommands.json is valid and is a list' ((Get-Content -LiteralPath (Join-Path $Root 'Core/BuiltinCommands.json') -Raw | ConvertFrom-Json -NoEnumerate) -is [array])
 
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green

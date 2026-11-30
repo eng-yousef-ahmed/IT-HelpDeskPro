@@ -44,7 +44,7 @@ stor2=stor2.replace(old_flag,"    if (-not $Script:AppDefaultPortable -and -not 
 s=s[:a]+"# ---- Embedded storage module ----\n"+stor2+"\n# ---- end storage module ----\n"+s[b:]
 
 # 2b. inline the extra modules (loader block in the main script -> file content)
-for mod in ('SafeMode','NavTools','AdminTools'):
+for mod in ('SafeMode','NavTools','AdminTools','BuiltinCommands'):
     a=s.index("$%sModule = Join-Path $script:AppRoot 'Core\\%s.ps1'"%(mod,mod))
     b=s.index(". $%sModule"%mod)+len(". $%sModule"%mod)
     code=open(R+'Core/%s.ps1'%mod,encoding='utf8').read()
@@ -81,9 +81,11 @@ s=s[:a]+logo+s[b:]
 # logo data defined at top of Start-ITHelpDeskApp's file scope
 cat=open(R+'Core/Catalog.json',encoding='utf8').read()
 assert "\n'@" not in cat
+bcmd=open(R+'Core/BuiltinCommands.json',encoding='utf8').read()
+assert "\n'@" not in bcmd
 lang=open(R+'Core/Lang.ar.json',encoding='utf8').read()
 assert "\n'@" not in lang
-s=s.replace("function Start-ITHelpDeskApp {","$script:LogoBase64 = '"+b64+"'\n\n$script:CatalogJson = @'\n"+cat+"\n'@\n\n$script:LangJsonB64 = '"+base64.b64encode(lang.encode('utf-8')).decode()+"'\n\nfunction Start-ITHelpDeskApp {",1)
+s=s.replace("function Start-ITHelpDeskApp {","$script:LogoBase64 = '"+b64+"'\n\n$script:CatalogJson = @'\n"+cat+"\n'@\n\n$script:BuiltinCommandsJson = @'\n"+bcmd+"\n'@\n\n$script:LangJsonB64 = '"+base64.b64encode(lang.encode('utf-8')).decode()+"'\n\nfunction Start-ITHelpDeskApp {",1)
 
 # 5. restart as admin for exe
 old="""function Restart-AsAdministrator {

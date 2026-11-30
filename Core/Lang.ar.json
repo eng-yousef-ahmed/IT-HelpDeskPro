@@ -1322,5 +1322,9 @@
  {
   "e": "Export Settings",
   "a": "تصدير الإعدادات"
+ },
+ {
+  "e": "Export as Built-in Set",
+  "a": "تصدير كمجموعة مدمجة"
  }
 ]
