@@ -43,11 +43,12 @@ assert old_flag in stor2
 stor2=stor2.replace(old_flag,"    if (-not $Script:AppDefaultPortable -and -not (Test-Path -LiteralPath $Flag -PathType Leaf)) { return $LocalBase }",1)
 s=s[:a]+"# ---- Embedded storage module ----\n"+stor2+"\n# ---- end storage module ----\n"+s[b:]
 
-# 2b. inline safe-mode module
-a=s.index("$SafeModeModule = Join-Path $script:AppRoot 'Core\\SafeMode.ps1'")
-b=s.index(". $SafeModeModule")+len(". $SafeModeModule")
-safe=open(R+'Core/SafeMode.ps1',encoding='utf8').read()
-s=s[:a]+"# ---- Embedded safe-mode module ----\n"+safe+"\n# ---- end safe-mode module ----\n"+s[b:]
+# 2b. inline the extra modules (loader block in the main script -> file content)
+for mod in ('SafeMode','NavTools','AdminTools'):
+    a=s.index("$%sModule = Join-Path $script:AppRoot 'Core\\%s.ps1'"%(mod,mod))
+    b=s.index(". $%sModule"%mod)+len(". $%sModule"%mod)
+    code=open(R+'Core/%s.ps1'%mod,encoding='utf8').read()
+    s=s[:a]+"# ---- Embedded %s module ----\n"%mod+code+"\n# ---- end %s module ----\n"%mod+s[b:]
 
 # 3. XAML embedded
 a=s.index("    $XamlPath = Join-Path $script:AppRoot 'UI\\MainWindow.xaml'")

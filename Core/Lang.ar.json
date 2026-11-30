@@ -48,24 +48,24 @@
   "a": "الأجهزة والتعريفات"
  },
  {
-  "e": "Accounts & Active Directory",
-  "a": "الحسابات و Active Directory"
+  "e": "Users & Domain",
+  "a": "المستخدمون والدومين (Active Directory)"
  },
  {
   "e": "MAINTAIN & PROTECT",
   "a": "الصيانة والحماية"
  },
  {
-  "e": "Windows Maintenance",
-  "a": "صيانة Windows"
+  "e": "Cleanup & Repair",
+  "a": "التنظيف والإصلاح"
  },
  {
   "e": "Security & Firewall",
   "a": "الأمان والجدار الناري"
  },
  {
-  "e": "CUSTOMIZE & INSTALL",
-  "a": "التخصيص والتثبيت"
+  "e": "INSTALL",
+  "a": "التثبيت"
  },
  {
   "e": "Windows Tweaks",
@@ -1294,5 +1294,33 @@
  {
   "e": "Safe mode: hide Windows Tweaks, Optimizer and Custom Commands",
   "a": "الوضع الآمن: إخفاء تعديلات ويندوز والمحسّن والأوامر المخصصة"
+ },
+ {
+  "e": "ADVANCED (ADMIN)",
+  "a": "متقدم (للمسؤول)"
+ },
+ {
+  "e": "Favorite Fixes",
+  "a": "الحلول المفضلة"
+ },
+ {
+  "e": "One-click shortcuts to your most used quick fixes. Pin or unpin from the Quick Fixes page.",
+  "a": "اختصارات بضغطة واحدة لأكثر الحلول السريعة استخداماً. ثبّت أو ألغِ التثبيت من صفحة الحلول السريعة."
+ },
+ {
+  "e": "Pin / Unpin on Dashboard",
+  "a": "تثبيت / إلغاء التثبيت في لوحة التحكم"
+ },
+ {
+  "e": "Copy Ticket Text",
+  "a": "نسخ نص التذكرة"
+ },
+ {
+  "e": "Check Update Folder Security",
+  "a": "فحص أمان فولدر التحديثات"
+ },
+ {
+  "e": "Export Settings",
+  "a": "تصدير الإعدادات"
  }
 ]

@@ -73,5 +73,58 @@ try {
 }
 finally { Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue }
 
+
+# 5. wiring: every button wired in $script:ClickActions and every control the new modules use exists in the XAML
+$MainText = Get-Content -LiteralPath (Join-Path $Root 'IT-HelpDeskPro.ps1') -Raw -Encoding UTF8
+$XamlText = Get-Content -LiteralPath (Join-Path $Root 'UI/MainWindow.xaml') -Raw -Encoding UTF8
+$XamlNames = @([regex]::Matches($XamlText, 'x:Name="([A-Za-z0-9_]+)"') | ForEach-Object { $_.Groups[1].Value })
+$Dupes = @($XamlNames | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+Check 'xaml: no duplicate x:Name' ($Dupes.Count -eq 0) ($Dupes -join ', ')
+$ClickBlock = [regex]::Match($MainText, '(?s)\$script:ClickActions = @\{(.*?)\r?\n\}').Groups[1].Value
+$Wired = @([regex]::Matches($ClickBlock, '(?m)^\s*(btn[A-Za-z0-9_]+)\s*=') | ForEach-Object { $_.Groups[1].Value })
+$MissingBtn = @($Wired | Where-Object { $XamlNames -notcontains $_ })
+Check ('xaml: all ' + $Wired.Count + ' wired buttons exist') ($MissingBtn.Count -eq 0) ($MissingBtn -join ', ')
+$Used = @()
+foreach ($M in 'NavTools', 'AdminTools', 'SafeMode') {
+    $T = Get-Content -LiteralPath (Join-Path $Root "Core/$M.ps1") -Raw -Encoding UTF8
+    $Used += @([regex]::Matches($T, '\$script:UI\.([A-Za-z0-9_]+)') | ForEach-Object { $_.Groups[1].Value })
+    $Used += @([regex]::Matches($T, "\$script:UI\.ContainsKey\('([A-Za-z0-9_]+)'\)") | ForEach-Object { $_.Groups[1].Value })
+}
+$Used = @($Used | Select-Object -Unique)
+$MissingUi = @($Used | Where-Object { $XamlNames -notcontains $_ -and $_ -ne 'ContainsKey' })
+Check ('xaml: all ' + $Used.Count + ' controls used by the new modules exist') ($MissingUi.Count -eq 0) ($MissingUi -join ', ')
+$Lang = Get-Content -LiteralPath (Join-Path $Root 'Core/Lang.ar.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$LangKeys = @($Lang | ForEach-Object { $_.e })
+$NavTexts = @([regex]::Matches($XamlText, '<Button x:Name="btn[A-Za-z]+" Content="([^"]+)" Tag="') | ForEach-Object { $_.Groups[1].Value.Replace('&amp;', '&') })
+$NoAr = @($NavTexts | Where-Object { $LangKeys -notcontains $_ })
+Check 'lang: every sidebar button has an Arabic entry' ($NoAr.Count -eq 0) ($NoAr -join ', ')
+$DupLang = @($LangKeys | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+Check 'lang: no duplicate English keys' ($DupLang.Count -eq 0) ($DupLang -join ', ')
+
+# 6. favorites + update folder report logic
+. (Join-Path $Root 'Core/NavTools.ps1')
+. (Join-Path $Root 'Core/AdminTools.ps1')
+$script:Playbooks = @([pscustomobject]@{ Id = 'internet' }, [pscustomobject]@{ Id = 'printer' }, [pscustomobject]@{ Id = 'dns' })
+$script:Settings = @{ FavoriteFixes = ' printer, bogus ,internet,printer,, ' }
+$Fav = @(Get-FavoriteFixIds)
+Check 'favorites: trims, drops unknown ids and duplicates, keeps order' (($Fav -join ',') -eq 'printer,internet') ($Fav -join ',')
+$script:Settings = @{ FavoriteFixes = '' }
+Check 'favorites: empty setting gives no ids' (@(Get-FavoriteFixIds).Count -eq 0)
+$Rep = @(Get-UpdateFolderSecurityReport -Folder '')
+Check 'update folder check: empty path is reported' ($Rep[0] -like 'No update folder*')
+$Rep = @(Get-UpdateFolderSecurityReport -Folder (Join-Path ([System.IO.Path]::GetTempPath()) 'does-not-exist-hdp'))
+Check 'update folder check: missing folder is reported' ($Rep[0] -like '*not found*')
+$Tmp2 = Join-Path ([System.IO.Path]::GetTempPath()) ('hdp-share-' + [guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path $Tmp2)
+try {
+    [System.IO.File]::WriteAllBytes((Join-Path $Tmp2 'A.exe'), (New-Object byte[] 10))
+    $Rep = (Get-UpdateFolderSecurityReport -Folder $Tmp2) -join "`n"
+    Check 'update folder check: exe without .sha256 gets a warning' ($Rep -like '*A.exe has no .sha256*')
+    [System.IO.File]::WriteAllText((Join-Path $Tmp2 'A.exe.sha256'), ('0' * 64))
+    $Rep = (Get-UpdateFolderSecurityReport -Folder $Tmp2) -join "`n"
+    Check 'update folder check: exe with .sha256 is OK' ($Rep -like '*A.exe has a .sha256*')
+}
+finally { Remove-Item -LiteralPath $Tmp2 -Recurse -Force -ErrorAction SilentlyContinue }
+
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green

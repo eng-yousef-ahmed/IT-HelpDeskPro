@@ -47,6 +47,11 @@ function Update-SafeModeUi {
         else         { $script:NavButtons[$PageName].Visibility = [System.Windows.Visibility]::Visible }
     }
 
+    if ($script:UI.ContainsKey('lblNavAdvanced')) {
+        if ($Active) { $script:UI.lblNavAdvanced.Visibility = [System.Windows.Visibility]::Collapsed }
+        else         { $script:UI.lblNavAdvanced.Visibility = [System.Windows.Visibility]::Visible }
+    }
+
     if ($script:UI.ContainsKey('chkSafeMode')) {
         $script:UI.chkSafeMode.IsChecked = $Active
         $script:UI.chkSafeMode.IsEnabled = (-not (Test-SafeModeLocked))

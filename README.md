@@ -14,9 +14,10 @@ By **Eng.Yousef Ahmed** · Version 9.8
 | --- | --- |
 | HELP DESK | Quick Fixes (8 playbooks), Service Log + Device Health Report (HTML), Remote Computers |
 | OVERVIEW | Dashboard, System Diagnostics |
-| TROUBLESHOOT | Network Tools, Network Scanner, Printers, Hardware & Drivers, Accounts & AD |
-| MAINTAIN & PROTECT | Windows Maintenance, Security & Firewall |
-| CUSTOMIZE & INSTALL | Windows Tweaks (65), Optimizer (34 debloat items, 3 presets), Install Programs (239), Custom Commands |
+| TROUBLESHOOT | Network Tools, Network Scanner, Printers, Hardware & Drivers, Users & Domain (was Accounts & Active Directory) |
+| MAINTAIN & PROTECT | Cleanup & Repair (was Windows Maintenance), Security & Firewall |
+| INSTALL | Install Programs (239) |
+| ADVANCED (ADMIN) | Windows Tweaks (65), Optimizer (34 debloat items, 3 presets), Custom Commands |
 | SYSTEM | Reports & Logs, Settings (language, updates) |
 
 Custom Commands: any PowerShell code can be saved as a button and runs as admin, with no safety filtering — you are responsible for what you save.
@@ -36,6 +37,15 @@ Start-ITHelpDeskPro.cmd
 4. `build/Publish-Update.ps1` — publishes a new version to a shared folder for auto-update.
 
 See `build/README-build.txt` for details. Auto-update works only with the compiled exe.
+
+## Finding your way / التنقل
+
+- **Search the menu:** type in the box at the top of the sidebar, or press **Ctrl+K**. Enter opens the first match, Esc clears.
+- **Favorite fixes:** pin quick fixes from Quick Fixes ("Pin / Unpin on Dashboard"); they appear as one-click buttons on the Dashboard.
+- **Copy Ticket Text** (Service Log): copies the selected entry (or the form) as plain text for a ticket or message.
+- **Custom commands:** the exact code is always shown before it runs, and every run is written to the log (user, computer, admin or not, SHA256 prefix, start of the code).
+- **Settings:** *Export Settings* copies Settings.json to the Reports folder; *Check Update Folder Security* reads the folder permissions and warns if ordinary users can write there.
+- Renamed pages: Accounts & Active Directory is now **Users & Domain**; Windows Maintenance is now **Cleanup & Repair**. Windows Tweaks, Optimizer and Custom Commands moved to **ADVANCED (ADMIN)** at the bottom of the sidebar.
 
 ## Safe mode / الوضع الآمن
 

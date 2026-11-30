@@ -195,6 +195,9 @@
 
                     <StackPanel>
 
+                        <TextBox x:Name="txtNavSearch" Style="{StaticResource InputBox}" Margin="10,8,10,4"
+                                 ToolTip="Search pages (Ctrl+K). Enter opens the first match, Esc clears."/>
+
                         <TextBlock Text="HELP DESK"
                                    Foreground="#7F8A9B"
                                    FontSize="11"
@@ -246,7 +249,7 @@
                                 Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
-                        <Button x:Name="btnAD" Content="Accounts &amp; Active Directory" Tag="AD"
+                        <Button x:Name="btnAD" Content="Users &amp; Domain" Tag="AD"
                                 Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
@@ -255,7 +258,7 @@
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
-                        <Button x:Name="btnMaintenance" Content="Windows Maintenance" Tag="Maintenance"
+                        <Button x:Name="btnMaintenance" Content="Cleanup &amp; Repair" Tag="Maintenance"
                                 Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
@@ -263,26 +266,17 @@
                                 Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
-                        <TextBlock Text="CUSTOMIZE &amp; INSTALL"
+                        <TextBlock Text="INSTALL"
                                    Foreground="#7F8A9B"
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
-                        <Button x:Name="btnTweaks" Content="Windows Tweaks" Tag="Tweaks"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
-                                HorizontalContentAlignment="Left" Padding="15,0"/>
 
-                        <Button x:Name="btnOptimizer" Content="Windows Optimizer" Tag="Optimizer"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
-                                HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnPrograms" Content="Install Programs" Tag="Programs"
                                 Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
-                        <Button x:Name="btnCommands" Content="Custom Commands" Tag="Commands"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
-                                HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <TextBlock Text="SYSTEM"
                                    Foreground="#7F8A9B"
@@ -294,6 +288,23 @@
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnSettings" Content="Settings" Tag="Settings"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <TextBlock x:Name="lblNavAdvanced" Text="ADVANCED (ADMIN)"
+                                   Foreground="#E0A458"
+                                   FontSize="11"
+                                   Margin="18,12,0,6"/>
+
+                        <Button x:Name="btnTweaks" Content="Windows Tweaks" Tag="Tweaks"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <Button x:Name="btnOptimizer" Content="Windows Optimizer" Tag="Optimizer"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                HorizontalContentAlignment="Left" Padding="15,0"/>
+
+                        <Button x:Name="btnCommands" Content="Custom Commands" Tag="Commands"
                                 Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
@@ -420,6 +431,15 @@
 
                         </UniformGrid>
 
+                        <Border Style="{StaticResource Card}" Margin="5,5,5,10" Padding="22">
+                            <StackPanel>
+                                <TextBlock Text="Favorite Fixes" FontSize="19" FontWeight="Bold"/>
+                                <TextBlock Text="One-click shortcuts to your most used quick fixes. Pin or unpin from the Quick Fixes page."
+                                           Style="{StaticResource Muted}" Margin="0,10,0,12"/>
+                                <WrapPanel x:Name="wpFavFixes"/>
+                            </StackPanel>
+                        </Border>
+
                         <Border Style="{StaticResource Card}" Margin="5,5,5,15" Padding="22">
                             <StackPanel>
                                 <TextBlock Text="System Overview" FontSize="19" FontWeight="Bold"/>
@@ -500,6 +520,7 @@
 
                         <WrapPanel>
                             <Button x:Name="btnFixRun" Content="Run Fix" Height="34" Width="130" Margin="0,0,8,0" FontWeight="Bold" Background="#1F8A4C"/>
+                            <Button x:Name="btnFixPin" Content="Pin / Unpin on Dashboard" Height="34" Margin="0,0,8,0" Padding="14,0" Background="#414957"/>
                             <Button x:Name="btnFixLog" Content="Add Result to Service Log" Height="34" Margin="0,0,8,0" Padding="14,0" Background="#414957"/>
                             <Button x:Name="btnFixClear" Content="Clear Output" Height="34" Margin="0,0,8,0" Padding="14,0" Background="#414957"/>
                         </WrapPanel>
@@ -588,6 +609,7 @@
                             <WrapPanel Margin="0,8,0,0">
                                 <Button x:Name="btnLogLoad" Content="Load Selected to Form" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#414957"/>
                                 <Button x:Name="btnLogDelete" Content="Delete Selected" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#B83232"/>
+                                <Button x:Name="btnLogCopyTicket" Content="Copy Ticket Text" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#414957"/>
                                 <Button x:Name="btnLogExport" Content="Export to CSV" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#414957"/>
                             </WrapPanel>
                         </StackPanel>
@@ -1148,7 +1170,7 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
 
-                            <TextBlock Text="Accounts &amp; Active Directory" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
+                            <TextBlock Text="Users &amp; Domain" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                             <TextBlock Text="Domain / workgroup status, Group Policy tools, directory user lookup and local account management."
                                        Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
 
@@ -1621,7 +1643,10 @@
                                     <TextBlock Text="Update folder (a shared folder with version.txt and the new exe)" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="txtSetUpdate" Style="{StaticResource InputBox}" HorizontalAlignment="Stretch" Margin="0,0,0,10"/>
                                     <CheckBox x:Name="chkAutoUpdate" Content="Check for updates when the program starts" Margin="0,0,0,10"/>
-                                    <Button x:Name="btnUpdateCheck" Content="Check for Updates" Width="160" Height="34" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                                    <WrapPanel Margin="0,0,0,10">
+                                        <Button x:Name="btnUpdateCheck" Content="Check for Updates" Width="160" Height="34" Margin="0,0,8,0"/>
+                                        <Button x:Name="btnUpdateFolderCheck" Content="Check Update Folder Security" Height="34" Padding="14,0" Background="#414957"/>
+                                    </WrapPanel>
                                     <TextBox x:Name="txtUpdateOutput" Style="{StaticResource OutputBox}" Height="90"/>
                                 </StackPanel>
                             </Border>
@@ -1635,7 +1660,10 @@
                                 <StackPanel>
                                     <TextBlock Text="Storage" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
                                     <TextBlock x:Name="txtStorageInfo" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
-                                    <Button x:Name="btnOpenData" Content="Open Data Folder" Width="160" Height="34" HorizontalAlignment="Left" Background="#414957"/>
+                                    <WrapPanel>
+                                        <Button x:Name="btnOpenData" Content="Open Data Folder" Width="160" Height="34" Margin="0,0,8,0" Background="#414957"/>
+                                        <Button x:Name="btnExportSettings" Content="Export Settings" Width="160" Height="34" Background="#414957"/>
+                                    </WrapPanel>
                                 </StackPanel>
                             </Border>
 

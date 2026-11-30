@@ -7,11 +7,12 @@ IT Help Desk Pro v9.8 - Portable (no installation)
 4. Put your logo in Assets\Logo.png (recommended under 1 MB).
 
 Requirements: Windows 10/11, built-in Windows PowerShell 5.1. Nothing to install.
-Keep the folders together: Core\, UI\, Assets\.
+Keep the folders together: Core\, UI\, Assets\ (Core holds Storage, SafeMode, NavTools, AdminTools).
 
 Main areas: Dashboard, System Diagnostics, Quick Fixes, Service Log (+ device report), Remote Computers,
-Network Tools, Network Scanner, Printer Management, Hardware & Drivers, Accounts & AD, Windows Maintenance,
-Security & Firewall, Windows Tweaks, Windows Optimizer, Install Programs, Custom Commands, Reports & Logs, Settings.
+Network Tools, Network Scanner, Printer Management, Hardware & Drivers, Users & Domain, Cleanup & Repair,
+Security & Firewall, Install Programs, Reports & Logs, Settings; ADVANCED (ADMIN): Windows Tweaks, Windows Optimizer, Custom Commands.
+Tip: Ctrl+K searches the menu.
 
 Custom Commands: any PowerShell code you save is kept in Data\Config\CustomCommands.json and also appears as a
 button in Windows Tweaks. A button runs the code in a hidden PowerShell with the same rights as the program

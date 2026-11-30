@@ -110,6 +110,24 @@ if (-not (Test-Path -LiteralPath $SafeModeModule)) {
 
 . $SafeModeModule
 
+$NavToolsModule = Join-Path $script:AppRoot 'Core\NavTools.ps1'
+
+if (-not (Test-Path -LiteralPath $NavToolsModule)) {
+    Show-FatalError "Navigation tools module not found:`n$NavToolsModule"
+    return
+}
+
+. $NavToolsModule
+
+$AdminToolsModule = Join-Path $script:AppRoot 'Core\AdminTools.ps1'
+
+if (-not (Test-Path -LiteralPath $AdminToolsModule)) {
+    Show-FatalError "Admin tools module not found:`n$AdminToolsModule"
+    return
+}
+
+. $AdminToolsModule
+
 try {
     $null = Initialize-AppStorage -AppRoot $script:AppRoot
 }
@@ -4360,13 +4378,20 @@ function Start-QuickFix {
     $Row = Get-SelectedRow 'dgFixes'
     if ($null -eq $Row) { Show-AppMessage 'Select a problem from the list first.' 'Quick fixes' 'Information'; return }
 
-    $Fix = $script:Playbooks | Where-Object { $_.Id -eq [string]$Row['Id'] } | Select-Object -First 1
+    Start-QuickFixById ([string]$Row['Id'])
+}
+
+function Start-QuickFixById {
+    param([string]$Id, [switch]$GoToPage)
+
+    $Fix = $script:Playbooks | Where-Object { $_.Id -eq $Id } | Select-Object -First 1
     if ($null -eq $Fix) { return }
 
     if ($Fix.Admin -and -not (Test-AdminOrWarn $Fix.Name)) { return }
     if (-not (Confirm-AppAction ("Run this fix?`n`n{0}`n{1}" -f $Fix.Name, $Fix.Desc) 'Quick fix')) { return }
 
     $script:LastFix = $Fix
+    if ($GoToPage) { Show-AppPage 'Fixes' }
 
     [void](Invoke-AppTask -Name 'QuickFix' -Worker 'Invoke-WorkerPlaybook' -Box 'txtFixOutput' -Title $Fix.Name `
         -Arguments @{ Id = $Fix.Id; Name = $Fix.Name } -Buttons $script:FixButtons -Group 'Fix')
@@ -6353,9 +6378,19 @@ function Start-CustomCommandCode {
     $Hint = ''
     if (-not $script:IsAdmin) { $Hint = "`n`nThis session is NOT running as Administrator. Use 'Restart as Administrator' (top of the window) to run it with full rights." }
 
-    if (-not (Confirm-AppAction ("Run '{0}' with {1}?`n`n{2}{3}" -f $Title, $Admin, $Shown, $Hint) 'Run custom command')) { return }
+    # Always show the exact code before it runs, even when "Ask for confirmation" is switched off.
+    if (-not (Confirm-AppAction ("Run '{0}' with {1}?`n`n{2}{3}" -f $Title, $Admin, $Shown, $Hint) 'Run custom command' -Force)) { return }
 
-    Write-AppLog -Source 'Commands' -Message ('Run: ' + $Title)
+    # Audit line: who ran what, where, with which rights, plus a hash and the start of the code.
+    $CodeHash = ''
+    try {
+        $Sha = [System.Security.Cryptography.SHA256]::Create()
+        try { $CodeHash = ([System.BitConverter]::ToString($Sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($Code)))).Replace('-', '').Substring(0, 16).ToLowerInvariant() }
+        finally { $Sha.Dispose() }
+    } catch { }
+    $Flat = (($Code.Trim()) -replace '\s+', ' ')
+    if ($Flat.Length -gt 200) { $Flat = $Flat.Substring(0, 200) + '...' }
+    Write-AppLog -Source 'Commands' -Message ('Run: {0} | user {1}\{2} on {3} | admin={4} | sha256:{5} | code: {6}' -f $Title, $env:USERDOMAIN, $env:USERNAME, $env:COMPUTERNAME, $script:IsAdmin, $CodeHash, $Flat)
 
     $Lock = @('btnCmdRun', 'btnCmdRunNow')
     if ($NoButtons) { $Lock = @() }
@@ -6978,6 +7013,10 @@ $script:ClickActions = @{
     # Quick fixes
     btnFixRun                  = { Start-QuickFix }
     btnFixLog                  = { Add-FixToLog }
+    btnFixPin                  = { Switch-FavoriteFix }
+    btnLogCopyTicket           = { Copy-LogTicketText }
+    btnUpdateFolderCheck       = { Start-UpdateFolderCheck }
+    btnExportSettings          = { Export-AppSettingsFile }
     btnFixClear                = { Clear-Output 'txtFixOutput' }
 
     # Service log and device report
@@ -7275,6 +7314,7 @@ function Start-ITHelpDeskApp {
         $script:UI.txtPrivilege.Text = 'Standard user'
     }
 
+    Initialize-NavTools
     Update-SafeModeUi
 
     # ---- polling timer for async operations ----

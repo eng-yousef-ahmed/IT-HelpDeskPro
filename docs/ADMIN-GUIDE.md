@@ -17,6 +17,8 @@ Things only the administrator can do. The program cannot do them for you.
 4. Same on the **Share** tab > Advanced Sharing > Permissions: staff = Read. / نفس الحاجة في صلاحيات الـ Share: الموظفين = Read.
 5. Test with a normal staff account: opening works, creating a file fails. / جرّب بحساب موظف عادي: القراءة تشتغل، والكتابة تفشل.
 
+**Check it from the program:** Settings > "Check Update Folder Security" reads the folder permissions and the .sha256 file (read-only). Share-level permissions are separate.
+
 **Publishing a new version / نشر نسخة جديدة:** build the exe, then run `build\Publish-Update.ps1 -Folder \\server\IT\HelpDeskPro -Notes "..."`. It now also writes `IT-HelpDeskPro.exe.sha256` next to the exe. Clients refuse an update with no valid hash file.
 بعد بناء الـ exe شغّل `Publish-Update.ps1`، وهو دلوقتي بيكتب ملف `.sha256` جنب الـ exe. النسخ القديمة من البرنامج (قبل هذا التعديل) مش بتفحص الهاش، فحدّثها مرة واحدة يدوياً.
 
@@ -33,7 +35,7 @@ Things only the administrator can do. The program cannot do them for you.
 
 ## 3. Safe mode for junior staff / الوضع الآمن للموظفين الجدد
 
-Safe mode hides **Windows Tweaks, Windows Optimizer and Custom Commands**.
+Safe mode hides the whole **ADVANCED (ADMIN)** group: **Windows Tweaks, Windows Optimizer and Custom Commands**.
 - Easy way: Settings > tick "Safe mode" > Save. A junior can untick it.
 - Locked way: create an empty file named `safe-mode.flag` next to the exe. The checkbox then cannot be turned off from the program. To leave safe mode, delete the file (needs write access to the folder, so combine with step 2).
   طريقة القفل: اعمل ملف فاضي اسمه `safe-mode.flag` جنب الـ exe.
