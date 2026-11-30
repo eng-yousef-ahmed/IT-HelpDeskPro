@@ -2961,7 +2961,7 @@ function Invoke-WorkerPlaybook {
         }
 
         'internet' {
-            Say '1/5 Reading the IP configuration...'
+            Say '1/4 Reading the IP configuration...'
             $Cfg = @(Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.IPv4Address -and $_.NetAdapter.Status -eq 'Up' })
             $Gateway = ''
             foreach ($C in $Cfg) {
@@ -2971,22 +2971,19 @@ function Invoke-WorkerPlaybook {
                 $L.Add(('Adapter {0}: IP {1} | gateway {2} | DNS {3}' -f $C.InterfaceAlias, [string]$C.IPv4Address.IPAddress, $Gw, $Dns))
             }
 
-            Say '2/5 Pinging the router / gateway...'
+            Say '2/4 Pinging the router / gateway...'
             $GwOk = $false
             if ($Gateway) { $GwOk = Ping1 $Gateway }
             $L.Add(('Gateway {0}: {1}' -f $Gateway, $(if ($GwOk) { 'reachable' } else { 'NOT reachable' })))
 
-            Say '3/5 Pinging the internet (8.8.8.8)...'
+            Say '3/4 Pinging the internet (8.8.8.8)...'
             $NetOk = Ping1 '8.8.8.8'
             $L.Add('Internet by IP (8.8.8.8): ' + $(if ($NetOk) { 'reachable' } else { 'NOT reachable' }))
 
-            Say '4/5 Testing DNS (google.com)...'
+            Say '4/4 Testing DNS (google.com)...'
             $DnsOk = $false
             try { [void](Resolve-DnsName -Name 'google.com' -Type A -ErrorAction Stop); $DnsOk = $true } catch { }
             $L.Add('DNS lookup google.com: ' + $(if ($DnsOk) { 'works' } else { 'FAILED' }))
-
-            Say '5/5 Flushing the DNS cache...'
-            try { [void](& ipconfig.exe /flushdns 2>&1) } catch { }
 
             $L.Add('')
             if ($Cfg.Count -eq 0)      { $L.Add('Diagnosis: no connected network adapter. Check the cable / Wi-Fi connection.'); $Ok = $false }
@@ -2998,14 +2995,14 @@ function Invoke-WorkerPlaybook {
         }
 
         'dns' {
-            Say '1/3 Reading the DNS servers...'
+            Say '1/2 Reading the DNS servers...'
             $Servers = @()
             foreach ($D in @(Get-DnsClientServerAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue)) {
                 foreach ($S in @($D.ServerAddresses)) { if ($S -and ($Servers -notcontains $S)) { $Servers += $S } }
             }
             $L.Add('Configured DNS servers: ' + $(if ($Servers.Count) { $Servers -join ', ' } else { '(none)' }))
 
-            Say '2/3 Testing each DNS server...'
+            Say '2/2 Testing each DNS server...'
             $Bad = 0
             foreach ($S in @($Servers + @('8.8.8.8', '1.1.1.1') | Select-Object -Unique)) {
                 $Works = $false
@@ -3014,11 +3011,9 @@ function Invoke-WorkerPlaybook {
                 if (-not $Works -and ($Servers -contains $S)) { $Bad++ }
             }
 
-            Say '3/3 Flushing the DNS cache...'
-            try { [void](& ipconfig.exe /flushdns 2>&1) } catch { }
             $L.Add('')
             if ($Bad -gt 0) { $L.Add('Diagnosis: a configured DNS server is not answering. Change the DNS in Network Tools to 8.8.8.8 / 1.1.1.1.'); $Ok = $false }
-            else            { $L.Add('Diagnosis: the DNS servers answer. The cache was flushed; try the site again.') }
+            else            { $L.Add('Diagnosis: the DNS servers answer. If the site still fails, use Network Tools > Flush DNS Cache.') }
         }
 
         'slowpc' {
@@ -4358,8 +4353,8 @@ $script:LogView = $null
 
 $script:Playbooks = @(
     [pscustomobject]@{ Id = 'printer';   Name = 'Printer is not printing';        Desc = 'Restarts the spooler, clears stuck jobs, lists printers and the default one.';          Admin = $true  },
-    [pscustomobject]@{ Id = 'internet';  Name = 'No or slow internet';            Desc = 'Checks the adapter, router, internet and DNS, flushes the DNS cache and gives a diagnosis.'; Admin = $false },
-    [pscustomobject]@{ Id = 'dns';       Name = 'Websites do not open (DNS)';     Desc = 'Tests every DNS server and flushes the cache.';                                         Admin = $false },
+    [pscustomobject]@{ Id = 'internet';  Name = 'No or slow internet';            Desc = 'Checks the adapter, router, internet and DNS and gives a diagnosis.'; Admin = $false },
+    [pscustomobject]@{ Id = 'dns';       Name = 'Websites do not open (DNS)';     Desc = 'Tests every DNS server (read only).';                                                 Admin = $false },
     [pscustomobject]@{ Id = 'wifi';      Name = 'Wi-Fi will not connect';         Desc = 'Reads the Wi-Fi state, restarts the WLAN service and checks the adapter.';              Admin = $true  },
     [pscustomobject]@{ Id = 'slowpc';    Name = 'PC is slow';                     Desc = 'Reports uptime, memory, heaviest programs, disk space and startup programs (read only).'; Admin = $false },
     [pscustomobject]@{ Id = 'diskfull';  Name = 'Disk almost full';               Desc = 'Cleans temporary files older than 2 days and shows the big folders.';                  Admin = $true  },
