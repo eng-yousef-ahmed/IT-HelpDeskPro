@@ -1,4 +1,4 @@
-IT Help Desk Pro - single file edition (v9.8)
+﻿IT Help Desk Pro - single file edition (v10.0)
 
 IT-HelpDeskPro-Single.ps1   everything in ONE file (UI, logo, code embedded)
 Logo.ico                    icon for the exe

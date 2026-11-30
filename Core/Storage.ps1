@@ -31,7 +31,7 @@ function Get-AppDefaultSettings {
         AutoCheckUpdates    = $false
         Language            = 'en'
         SafeMode            = $false
-        FavoriteFixes       = 'internet,printer,winupdate,slowpc'
+        FavoriteFixes       = 'internet,dns,wifi,slowpc'
     }
 }
 

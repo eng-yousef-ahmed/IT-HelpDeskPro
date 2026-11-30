@@ -1,10 +1,10 @@
-# IT Help Desk Pro
+﻿# IT Help Desk Pro
 
 Portable Windows IT-support toolkit — PowerShell 5.1 + WPF, shipped as a single exe (ps2exe). No installation, runs as Administrator. English / Arabic UI.
 
 أداة دعم فني محمولة لأجهزة Windows: ملف exe واحد بدون تثبيت، بصلاحيات Administrator، وواجهة عربي وإنجليزي.
 
-By **Eng.Yousef Ahmed** · Version 9.8
+By **Eng.Yousef Ahmed** · Version 10.0
 
 ## Features / المميزات
 

@@ -26,7 +26,7 @@ Invoke-ps2exe `
     -iconFile   (Join-Path $Here 'Logo.ico') `
     -noConsole -requireAdmin -STA `
     -title 'IT Help Desk Pro' -product 'IT Help Desk Pro' `
-    -company 'Eng.Yousef Ahmed' -copyright 'Eng.Yousef Ahmed' -version '9.8.0.0'
+    -company 'Eng.Yousef Ahmed' -copyright 'Eng.Yousef Ahmed' -version '10.0.0.0'
 
 Write-Host ''
 Write-Host 'Done: IT-HelpDeskPro.exe was created next to this script.'

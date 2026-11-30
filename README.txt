@@ -1,4 +1,4 @@
-IT Help Desk Pro v9.8 - Portable (no installation)
+﻿IT Help Desk Pro v10.0 - Portable (no installation)
 
 1. Copy the whole folder anywhere (USB drive, network share, Desktop).
 2. Double-click Start-ITHelpDeskPro.cmd  -> accept the UAC prompt (Administrator).

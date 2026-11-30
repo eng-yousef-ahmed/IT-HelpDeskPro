@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 # ==========================================================
 # IT HELP DESK PRO
 # Main Application
@@ -15,7 +15,7 @@
 #  * Workers return one object: New-OpResult (Ok / Message / Text / Data).
 # ==========================================================
 
-$script:AppVersion = '9.8'
+$script:AppVersion = '10.0'
 $script:SelfPath   = $PSCommandPath
 $script:AppRoot    = $PSScriptRoot
 
@@ -2929,37 +2929,6 @@ function Invoke-WorkerPlaybook {
 
     switch ($Id) {
 
-        'printer' {
-            Say '1/4 Stopping the Print Spooler...'
-            Stop-Service -Name Spooler -Force -ErrorAction SilentlyContinue
-
-            Say '2/4 Clearing stuck print jobs...'
-            $Spool = Join-Path $env:SystemRoot 'System32\spool\PRINTERS'
-            $Count = 0
-            foreach ($F in @(Get-ChildItem -LiteralPath $Spool -File -Force -ErrorAction SilentlyContinue)) {
-                try { Remove-Item -LiteralPath $F.FullName -Force -ErrorAction Stop; $Count++ } catch { }
-            }
-            $L.Add(('Stuck print job files removed: {0}' -f $Count))
-
-            Say '3/4 Starting the Print Spooler...'
-            Start-Service -Name Spooler -ErrorAction SilentlyContinue
-            $State = [string](Get-Service -Name Spooler -ErrorAction SilentlyContinue).Status
-            $L.Add('Print Spooler service: ' + $State)
-            if ($State -ne 'Running') { $Ok = $false }
-
-            Say '4/4 Checking installed printers...'
-            $Default = ''
-            try { $Default = [string](Get-CimInstance Win32_Printer -Filter 'Default=True' -ErrorAction Stop | Select-Object -First 1).Name } catch { }
-            $Printers = @(Get-Printer -ErrorAction SilentlyContinue)
-            if ($Printers.Count -eq 0) { $L.Add('No printers are installed.') }
-            foreach ($P in $Printers) {
-                $Mark = ''; if ($P.Name -eq $Default) { $Mark = '  [default]' }
-                $L.Add(('Printer: {0} | {1} | port {2}{3}' -f $P.Name, $P.PrinterStatus, $P.PortName, $Mark))
-            }
-            $L.Add('')
-            $L.Add('Next: print a test page from Printer Management. If it still fails, check the cable / network port and the driver.')
-        }
-
         'internet' {
             Say '1/4 Reading the IP configuration...'
             $Cfg = @(Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.IPv4Address -and $_.NetAdapter.Status -eq 'Up' })
@@ -3083,31 +3052,6 @@ function Invoke-WorkerPlaybook {
             }
             $L.Add('')
             $L.Add('Next: empty the Recycle Bin and use Maintenance > Clean browser cache / Windows Update cache if more space is needed.')
-        }
-
-        'winupdate' {
-            Say '1/4 Stopping the update services...'
-            foreach ($S in @('wuauserv', 'bits', 'cryptsvc')) { Stop-Service -Name $S -Force -ErrorAction SilentlyContinue }
-
-            Say '2/4 Clearing the update download cache...'
-            $Dir = Join-Path $env:SystemRoot 'SoftwareDistribution\Download'
-            $Removed = 0
-            foreach ($I in @(Get-ChildItem -LiteralPath $Dir -Force -ErrorAction SilentlyContinue)) {
-                try { Remove-Item -LiteralPath $I.FullName -Recurse -Force -ErrorAction Stop; $Removed++ } catch { }
-            }
-            $L.Add(('Cache items removed: {0}' -f $Removed))
-
-            Say '3/4 Starting the update services...'
-            foreach ($S in @('cryptsvc', 'bits', 'wuauserv')) { Start-Service -Name $S -ErrorAction SilentlyContinue }
-
-            Say '4/4 Verifying the services...'
-            foreach ($S in @('wuauserv', 'bits', 'cryptsvc')) {
-                $State = [string](Get-Service -Name $S -ErrorAction SilentlyContinue).Status
-                $L.Add(('{0}: {1}' -f $S, $State))
-                if ($State -ne 'Running') { $Ok = $false }
-            }
-            $L.Add('')
-            $L.Add('Next: open Windows Update and check for updates again.')
         }
 
         'audio' {
@@ -4352,13 +4296,11 @@ $script:LogView = $null
 # ---- 8.1a Quick fixes ----
 
 $script:Playbooks = @(
-    [pscustomobject]@{ Id = 'printer';   Name = 'Printer is not printing';        Desc = 'Restarts the spooler, clears stuck jobs, lists printers and the default one.';          Admin = $true  },
     [pscustomobject]@{ Id = 'internet';  Name = 'No or slow internet';            Desc = 'Checks the adapter, router, internet and DNS and gives a diagnosis.'; Admin = $false },
     [pscustomobject]@{ Id = 'dns';       Name = 'Websites do not open (DNS)';     Desc = 'Tests every DNS server (read only).';                                                 Admin = $false },
     [pscustomobject]@{ Id = 'wifi';      Name = 'Wi-Fi will not connect';         Desc = 'Reads the Wi-Fi state, restarts the WLAN service and checks the adapter.';              Admin = $true  },
     [pscustomobject]@{ Id = 'slowpc';    Name = 'PC is slow';                     Desc = 'Reports uptime, memory, heaviest programs, disk space and startup programs (read only).'; Admin = $false },
     [pscustomobject]@{ Id = 'diskfull';  Name = 'Disk almost full';               Desc = 'Cleans temporary files older than 2 days and shows the big folders.';                  Admin = $true  },
-    [pscustomobject]@{ Id = 'winupdate'; Name = 'Windows Update is stuck';        Desc = 'Stops the update services, clears the download cache and starts them again.';          Admin = $true  },
     [pscustomobject]@{ Id = 'audio';     Name = 'No sound';                       Desc = 'Restarts the Windows Audio services and lists the sound devices.';                     Admin = $true  }
 )
 
