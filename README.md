@@ -37,6 +37,18 @@ Start-ITHelpDeskPro.cmd
 
 See `build/README-build.txt` for details. Auto-update works only with the compiled exe.
 
+## Safe mode / الوضع الآمن
+
+Settings > "Safe mode" hides Windows Tweaks, Windows Optimizer and Custom Commands (for junior staff). To lock it, create an empty `safe-mode.flag` next to the program: the checkbox then cannot be turned off from inside the program. It hides pages only; it is not a security boundary. Details: [docs/ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md).
+
+## Updates and integrity / التحديثات
+
+`build/Publish-Update.ps1` copies the exe, writes `<exe>.sha256` and then `version.txt`. Before installing, the program hashes the downloaded file and refuses it (and deletes it) if the hash file is missing, invalid or different. This catches damaged or swapped files, but only helps if the update folder is write-protected for normal users: see the admin guide.
+
+## Checks without Windows
+
+`pwsh -NoProfile -File tests/Check-Static.ps1` (PowerShell 7) parses every script, validates the JSON/XAML, and tests the update hash check and safe mode logic. It does not test the WPF window or Windows cmdlets.
+
 ## Status
 
 Logic was verified with parse checks and stubbed test harnesses on Linux. Real-Windows runs (WPF UI, ps2exe build, Windows cmdlets) have **not** been tested yet — test on a few machines before wide rollout.

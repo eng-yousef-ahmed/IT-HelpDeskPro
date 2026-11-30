@@ -1579,7 +1579,8 @@
                                     <TextBlock Text="Behavior" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
                                     <CheckBox x:Name="chkConfirm" Content="Ask for confirmation before making changes" Margin="0,0,0,8"/>
                                     <CheckBox x:Name="chkRestorePoint" Content="Create a restore point before risky actions (Winsock / TCP-IP / Windows Update resets, printer RPC fix)" Margin="0,0,0,8"/>
-                                    <CheckBox x:Name="chkAutoScan" Content="Scan the dashboard summary automatically at startup"/>
+                                    <CheckBox x:Name="chkAutoScan" Content="Scan the dashboard summary automatically at startup" Margin="0,0,0,8"/>
+                                    <CheckBox x:Name="chkSafeMode" Content="Safe mode: hide Windows Tweaks, Optimizer and Custom Commands"/>
                                 </StackPanel>
                             </Border>
 

@@ -16,6 +16,6 @@ Note: an exe built this way discourages editing and logo swapping, but it is not
 tamper-proof - a determined person can extract the script from it. For real protection
 sign the exe with a code-signing certificate and keep it where users cannot write.
 
-Updates: set the shared update folder in Settings > Updates. Run Publish-Update.ps1 after each build;
-the program checks version.txt and replaces itself with the new exe (it restarts).
+Updates: set the shared update folder in Settings > Updates. Run Publish-Update.ps1 after each build (it also writes IT-HelpDeskPro.exe.sha256);
+the program checks version.txt, verifies the SHA256, and replaces itself with the new exe (it restarts). Lock the folder against writes by normal users (docs/ADMIN-GUIDE.md).
 Language: Settings > Language (English / Arabic menus, titles and buttons).

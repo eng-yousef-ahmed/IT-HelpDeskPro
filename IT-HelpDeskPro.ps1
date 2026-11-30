@@ -101,6 +101,15 @@ if (-not (Test-Path -LiteralPath $StorageModule)) {
 
 . $StorageModule
 
+$SafeModeModule = Join-Path $script:AppRoot 'Core\SafeMode.ps1'
+
+if (-not (Test-Path -LiteralPath $SafeModeModule)) {
+    Show-FatalError "Safe mode module not found:`n$SafeModeModule"
+    return
+}
+
+. $SafeModeModule
+
 try {
     $null = Initialize-AppStorage -AppRoot $script:AppRoot
 }
@@ -3562,7 +3571,44 @@ function Invoke-WorkerUpdate {
 
             if ((Get-Item -LiteralPath ([string]$A.Dest)).Length -ne $Size) { return New-OpResult $false 'The copied file is not complete. Try again.' }
 
-            return New-OpResult $true 'Update downloaded.' '' ([string]$A.Dest)
+            # Integrity check: the update folder must hold <exe name>.sha256 (written by Publish-Update.ps1).
+            # The hash is computed on the LOCAL copy, so the file cannot change between check and install.
+            $HashFile = $Source + '.sha256'
+            if (-not (Test-Path -LiteralPath $HashFile)) {
+                Remove-Item -LiteralPath ([string]$A.Dest) -Force -ErrorAction SilentlyContinue
+                return New-OpResult $false ('Update refused: the hash file was not found (' + $HashFile + '). Publish the update again with Publish-Update.ps1.')
+            }
+
+            $Expected = ''
+            try {
+                $HashText = ([System.IO.File]::ReadAllText($HashFile)).Trim()
+                $Token = @($HashText -split '\s+')[0]
+                if ($Token -match '^[0-9a-fA-F]{64}$') { $Expected = $Token.ToLowerInvariant() }
+            } catch { }
+
+            if ($Expected.Length -eq 0) {
+                Remove-Item -LiteralPath ([string]$A.Dest) -Force -ErrorAction SilentlyContinue
+                return New-OpResult $false 'Update refused: the hash file is not valid (it must start with a 64-character SHA256 hash).'
+            }
+
+            $Sha = [System.Security.Cryptography.SHA256]::Create()
+            $Stream = $null
+            try {
+                $Stream = [System.IO.File]::OpenRead([string]$A.Dest)
+                $Actual = ([System.BitConverter]::ToString($Sha.ComputeHash($Stream))).Replace('-', '').ToLowerInvariant()
+            }
+            finally {
+                if ($null -ne $Stream) { $Stream.Dispose() }
+                $Sha.Dispose()
+            }
+
+            if ($Actual -ne $Expected) {
+                Remove-Item -LiteralPath ([string]$A.Dest) -Force -ErrorAction SilentlyContinue
+                return New-OpResult $false ('Update refused: the file does not match its SHA256 hash. It may be damaged or changed. Nothing was installed.' + "`n" + 'Expected: ' + $Expected + "`n" + 'Actual:   ' + $Actual)
+            }
+
+            Write-Sink $Sink ('  > SHA256 verified: ' + $Actual)
+            return New-OpResult $true 'Update downloaded and verified.' '' ([string]$A.Dest)
         }
 
         default { return New-OpResult $false 'Unknown update task.' }
@@ -6724,6 +6770,8 @@ function Show-SettingsPage {
     $script:UI.txtSetUpdate.Text         = [string]$S.UpdateFolder
     $script:UI.chkAutoUpdate.IsChecked   = [bool]$S.AutoCheckUpdates
     $script:UI.rbLangAr.IsChecked        = ([string]$S.Language -eq 'ar')
+    $script:UI.chkSafeMode.IsChecked     = (Test-SafeModeActive)
+    $script:UI.chkSafeMode.IsEnabled     = (-not (Test-SafeModeLocked))
     $script:UI.rbLangEn.IsChecked        = ([string]$S.Language -ne 'ar')
 
     $Paths = Get-AppStoragePaths
@@ -6772,12 +6820,14 @@ function Save-SettingsFromUI {
     $script:Settings.ReportRetentionDays = $ReportDays
     $script:Settings.UpdateFolder        = ([string]$script:UI.txtSetUpdate.Text).Trim()
     $script:Settings.AutoCheckUpdates    = ($script:UI.chkAutoUpdate.IsChecked -eq $true)
+    if (-not (Test-SafeModeLocked)) { $script:Settings.SafeMode = ($script:UI.chkSafeMode.IsChecked -eq $true) }
     $script:Settings.Language            = $(if ($script:UI.rbLangAr.IsChecked -eq $true) { 'ar' } else { 'en' })
 
     try {
         Save-AppSettings -Settings $script:Settings
         Write-AppLog -Source 'Settings' -Message 'Settings saved.'
         Set-UiLanguage ([string]$script:Settings.Language)
+        Update-SafeModeUi
         Set-Status 'Settings saved.'
     }
     catch { Show-AppMessage ('Could not save settings:' + "`n" + $_.Exception.Message) 'Settings' 'Error' }
@@ -6792,6 +6842,7 @@ function Reset-SettingsToDefault {
 
     Show-SettingsPage
     Set-UiLanguage 'en'
+    Update-SafeModeUi
     Set-Status 'Default settings restored.'
 }
 
@@ -6863,6 +6914,11 @@ function Show-AppPage {
     param([string]$PageName)
 
     if (-not $script:Pages.ContainsKey($PageName)) { return }
+
+    if (Test-PageBlockedBySafeMode $PageName) {
+        Set-Status 'Safe mode is on: this page is hidden. Ask your administrator.'
+        return
+    }
 
     foreach ($Page in $script:Pages.Values) {
         $Page.Visibility = [System.Windows.Visibility]::Collapsed
@@ -7218,6 +7274,8 @@ function Start-ITHelpDeskApp {
         $script:UI.bannerAdmin.Visibility = [System.Windows.Visibility]::Visible
         $script:UI.txtPrivilege.Text = 'Standard user'
     }
+
+    Update-SafeModeUi
 
     # ---- polling timer for async operations ----
     $script:OpTimer = New-Object System.Windows.Threading.DispatcherTimer

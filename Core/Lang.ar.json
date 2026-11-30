@@ -1290,5 +1290,9 @@
  {
   "e": "My Programs",
   "a": "برامجي"
+ },
+ {
+  "e": "Safe mode: hide Windows Tweaks, Optimizer and Custom Commands",
+  "a": "الوضع الآمن: إخفاء تعديلات ويندوز والمحسّن والأوامر المخصصة"
  }
 ]

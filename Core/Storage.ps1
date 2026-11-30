@@ -30,6 +30,7 @@ function Get-AppDefaultSettings {
         UpdateFolder        = ''
         AutoCheckUpdates    = $false
         Language            = 'en'
+        SafeMode            = $false
     }
 }
 

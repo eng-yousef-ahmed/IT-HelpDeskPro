@@ -1,4 +1,23 @@
+# Built programs and release files
 *.exe
-*.bak
-dist/
+*.exe.new
+*.exe.sha256
 *.zip
+dist/
+
+# Backups
+*.bak
+
+# Runtime data (portable mode keeps it next to the program)
+Data/
+*.log
+
+# Local machine switches (per computer, not part of the code)
+safe-mode.flag
+
+# OS / editor noise
+Thumbs.db
+.DS_Store
+*.swp
+.vscode/
+.idea/
