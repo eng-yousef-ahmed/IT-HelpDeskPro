@@ -6,6 +6,7 @@
 - docs/CODE-SIGNING.md (prepared only).
 - Settings page rebuilt in simple groups: Branding (name and logo), Language and start page, Behavior (safe-mode status), Defaults and cleanup, Updates, Backup (open data/logs folder, export/import settings, restore defaults).
 - Founder credit (Eng. Yousef Ahmed) is fixed: watermark and card on Settings, credit line under the menu. Restore Defaults keeps safe mode and branding.
+- Update modes in Settings: Notify only (default), Automatic, Manual (Update Online button), Disabled. Online address (https only) with the same SHA256 check. docs/ONLINE-UPDATES.md.
 
 ## 10.0 (2026-11-30)
 - Update download is verified with SHA256 (`.sha256` written by Publish-Update.ps1).

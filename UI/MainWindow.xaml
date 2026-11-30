@@ -1733,9 +1733,18 @@
                                     <TextBlock Text="Updates" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
                                     <TextBlock Text="Update folder (a shared folder with version.txt and the new exe)" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="txtSetUpdate" Style="{StaticResource InputBox}" HorizontalAlignment="Stretch" Margin="0,0,0,10"/>
-                                    <CheckBox x:Name="chkAutoUpdate" Content="Check for updates when the program starts" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Online update address (https://, a public location with version.txt, the exe and its .sha256)" Style="{StaticResource Muted}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <TextBox x:Name="txtSetUpdateUrl" Style="{StaticResource InputBox}" HorizontalAlignment="Stretch" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Update mode" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
+                                    <StackPanel Margin="0,0,0,10">
+                                        <RadioButton x:Name="rbUpdNotify" Content="Notify only (default): tell me when a new version exists, I choose" GroupName="UpdMode" Margin="0,0,0,4"/>
+                                        <RadioButton x:Name="rbUpdAuto" Content="Automatic: check when the program opens and install the update" GroupName="UpdMode" Margin="0,0,0,4"/>
+                                        <RadioButton x:Name="rbUpdManual" Content="Manual: only when I press Update Online" GroupName="UpdMode" Margin="0,0,0,4"/>
+                                        <RadioButton x:Name="rbUpdOff" Content="Disabled: no update checks" GroupName="UpdMode"/>
+                                    </StackPanel>
                                     <WrapPanel Margin="0,0,0,10">
-                                        <Button x:Name="btnUpdateCheck" Content="Check for Updates" Width="160" Height="34" Margin="0,0,8,0"/>
+                                        <Button x:Name="btnUpdateOnline" Content="Update Online" Width="160" Height="34" Margin="0,0,8,0"/>
+                                        <Button x:Name="btnUpdateCheck" Content="Check for Updates" Width="160" Height="34" Margin="0,0,8,0" Background="#414957"/>
                                         <Button x:Name="btnUpdateFolderCheck" Content="Check Update Folder Security" Height="34" Padding="14,0" Background="#414957"/>
                                     </WrapPanel>
                                     <TextBox x:Name="txtUpdateOutput" Style="{StaticResource OutputBox}" Height="90"/>

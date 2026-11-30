@@ -85,7 +85,7 @@ $Wired = @([regex]::Matches($ClickBlock, '(?m)^\s*(btn[A-Za-z0-9_]+)\s*=') | For
 $MissingBtn = @($Wired | Where-Object { $XamlNames -notcontains $_ })
 Check ('xaml: all ' + $Wired.Count + ' wired buttons exist') ($MissingBtn.Count -eq 0) ($MissingBtn -join ', ')
 $Used = @()
-foreach ($M in 'NavTools', 'AdminTools', 'SafeMode', 'BuiltinCommands', 'AccessControl', 'Branding') {
+foreach ($M in 'NavTools', 'AdminTools', 'SafeMode', 'BuiltinCommands', 'AccessControl', 'Branding', 'Updates') {
     $T = Get-Content -LiteralPath (Join-Path $Root "Core/$M.ps1") -Raw -Encoding UTF8
     $Used += @([regex]::Matches($T, '\$script:UI\.([A-Za-z0-9_]+)') | ForEach-Object { $_.Groups[1].Value })
     $Used += @([regex]::Matches($T, "\$script:UI\.ContainsKey\('([A-Za-z0-9_]+)'\)") | ForEach-Object { $_.Groups[1].Value })
@@ -259,6 +259,61 @@ Check 'reset: keeps safe mode and branding, resets the rest' (($Rst.SafeMode -eq
 $MainText = Get-Content -LiteralPath (Join-Path $Root 'IT-HelpDeskPro.ps1') -Raw -Encoding UTF8
 Check 'settings: founder mark is re-applied at startup and on the Settings page' (($MainText -match 'Initialize-Branding') -and ($MainText -match '(?s)function Show-SettingsPage.*?Assert-FounderMark') -and ($MainText -match '(?s)function Save-SettingsFromUI.*?Assert-FounderMark'))
 Check 'settings: Save validates the brand name and the Reset keeps safe mode' (($MainText -match 'Test-BrandName') -and ($MainText -match 'Get-ResetSettings'))
+
+# ---- update modes and online updates ----
+. (Join-Path $Root 'Core/Updates.ps1')
+foreach ($N in 'rbUpdNotify', 'rbUpdAuto', 'rbUpdManual', 'rbUpdOff', 'txtSetUpdateUrl', 'btnUpdateOnline') { Check "update: window has $N" ($XamlNames -contains $N) }
+$Dd = Get-AppDefaultSettings
+Check 'update: default mode is Notify and the address is empty' (($Dd.UpdateMode -eq 'Notify') -and ($Dd.UpdateUrl -eq ''))
+Check 'update: only https addresses are accepted' (((Test-UpdateUrl '') -eq '') -and ((Test-UpdateUrl 'https://example.com/releases') -eq '') -and ((Test-UpdateUrl 'http://example.com') -ne '') -and ((Test-UpdateUrl 'https://user:pw@example.com') -ne '') -and ((Test-UpdateUrl 'ftp://example.com') -ne '') -and ((Test-UpdateUrl 'https://exa mple.com') -ne ''))
+$script:Settings = @{ UpdateMode = 'Automatic'; UpdateUrl = '' }
+Check 'update: mode is read from settings, unknown mode falls back to Notify' (((Get-UpdateMode) -eq 'Automatic') -and ((& { $script:Settings = @{ UpdateMode = 'x' }; Get-UpdateMode }) -eq 'Notify'))
+$script:Settings = @{ UpdateUrl = 'http://bad.example'; UpdateMode = 'Notify' }
+Check 'update: a non-https address is ignored' ((Get-EffectiveUpdateUrl) -eq '')
+$script:Settings = @{ UpdateUrl = 'https://example.com/r/'; UpdateMode = 'Notify' }
+Check 'update: trailing slash is removed' ((Get-EffectiveUpdateUrl) -eq 'https://example.com/r')
+$ImpU = '{"UpdateMode":"Disabled","UpdateUrl":"https://evil.example","UpdateFolder":"\\\\evil\\share"}' | ConvertFrom-Json
+$ResU = ConvertTo-ValidSettings $ImpU (Get-AppDefaultSettings)
+Check 'import: update mode is imported, update address and folder never are' (($ResU.Values.UpdateMode -eq 'Disabled') -and -not $ResU.Values.ContainsKey('UpdateUrl') -and -not $ResU.Values.ContainsKey('UpdateFolder'))
+$MainU = Get-Content -LiteralPath (Join-Path $Root 'IT-HelpDeskPro.ps1') -Raw -Encoding UTF8
+Check 'update: Manual and Disabled do not check at startup' ($MainU -match "\(Get-UpdateMode\) -in @\('Notify', 'Automatic'\)")
+Check 'update: Disabled refuses both manual checks' (([regex]::Matches($MainU, "-eq 'Disabled'")).Count -ge 2)
+# online worker against a local test server (python3 needed; skipped when it is not installed)
+$TmpU = Join-Path ([System.IO.Path]::GetTempPath()) ('hdp-online-' + [guid]::NewGuid().ToString('N')); [void](New-Item -ItemType Directory -Path $TmpU)
+$Py = Get-Command python3 -ErrorAction SilentlyContinue
+if ($Py) {
+    $Web = Join-Path $TmpU 'web'; [void](New-Item -ItemType Directory -Path $Web)
+    $WB = New-Object byte[] 200000; (New-Object System.Random 9).NextBytes($WB)
+    [System.IO.File]::WriteAllBytes((Join-Path $Web 'IT-HelpDeskPro.exe'), $WB)
+    $WH = (Get-FileHash -LiteralPath (Join-Path $Web 'IT-HelpDeskPro.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+    [System.IO.File]::WriteAllText((Join-Path $Web 'IT-HelpDeskPro.exe.sha256'), "$WH  IT-HelpDeskPro.exe")
+    [System.IO.File]::WriteAllText((Join-Path $Web 'version.txt'), '99.1.0')
+    [System.IO.File]::WriteAllText((Join-Path $Web 'notes.txt'), 'Test notes')
+    $Port = 18000 + (Get-Random -Maximum 1000)
+    $Srv = Start-Process -FilePath $Py.Source -ArgumentList @('-m', 'http.server', "$Port", '--bind', '127.0.0.1', '--directory', $Web) -PassThru -NoNewWindow -RedirectStandardError (Join-Path $TmpU 'srv.err')
+    try {
+        Start-Sleep -Seconds 2
+        $U = "http://127.0.0.1:$Port"
+        $R1 = Invoke-WorkerUpdate -A @{ Task = 'check'; Folder = ''; Url = $U } -Sink $null
+        Check 'online: plain http is refused' (-not $R1.Ok)
+        $R2 = Invoke-WorkerUpdate -A @{ Task = 'check'; Folder = ''; Url = $U; AllowInsecure = $true } -Sink $null
+        Check 'online: version and notes are read' ($R2.Ok -and $R2.Data -eq '99.1.0' -and $R2.Text -eq 'Test notes')
+        $Dn = Join-Path $TmpU 'online.new'
+        $R3 = Invoke-WorkerUpdate -A @{ Task = 'download'; Folder = ''; Url = $U; AllowInsecure = $true; File = 'IT-HelpDeskPro.exe'; Dest = $Dn } -Sink $null
+        Check 'online: download with a correct hash is accepted, no hash file left behind' ($R3.Ok -and (Test-Path $Dn) -and -not (Test-Path ($Dn + '.sha256')))
+        [System.IO.File]::WriteAllText((Join-Path $Web 'IT-HelpDeskPro.exe.sha256'), ('0' * 64))
+        Remove-Item $Dn -ErrorAction SilentlyContinue
+        $R4 = Invoke-WorkerUpdate -A @{ Task = 'download'; Folder = ''; Url = $U; AllowInsecure = $true; File = 'IT-HelpDeskPro.exe'; Dest = $Dn } -Sink $null
+        Check 'online: wrong hash is refused and the file deleted' (-not $R4.Ok -and -not (Test-Path $Dn))
+        Remove-Item (Join-Path $Web 'IT-HelpDeskPro.exe.sha256')
+        $R5 = Invoke-WorkerUpdate -A @{ Task = 'download'; Folder = ''; Url = $U; AllowInsecure = $true; File = 'IT-HelpDeskPro.exe'; Dest = $Dn } -Sink $null
+        Check 'online: missing hash file is refused' (-not $R5.Ok -and -not (Test-Path $Dn))
+        $R6 = Invoke-WorkerUpdate -A @{ Task = 'download'; Folder = ''; Url = $U; AllowInsecure = $true; File = '..\evil.exe'; Dest = $Dn } -Sink $null
+        Check 'online: bad file name is refused' (-not $R6.Ok)
+    }
+    finally { try { $Srv.Kill() } catch { }; Remove-Item -LiteralPath $TmpU -Recurse -Force -ErrorAction SilentlyContinue }
+}
+else { Write-Host 'SKIP online update tests (python3 not found).' -ForegroundColor Yellow }
 
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green

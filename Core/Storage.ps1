@@ -33,6 +33,8 @@ function Get-AppDefaultSettings {
         SafeMode            = $false
         FavoriteFixes       = 'internet,dns,wifi,slowpc'
         StartPage           = 'Dashboard'
+        UpdateMode          = 'Notify'
+        UpdateUrl           = ''
         BrandName           = ''
         BrandLogoFile       = ''
     }

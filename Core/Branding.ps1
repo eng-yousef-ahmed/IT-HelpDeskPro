@@ -57,7 +57,8 @@ function Test-StartPageValid {
 
 function ConvertTo-ValidSettings {
     # Takes settings read from a file and returns ONLY values that are safe: known keys, right type, in range.
-    # SafeMode and BrandLogoFile are never imported (an imported file must not switch safe mode off or point at a file).
+    # SafeMode, BrandLogoFile, UpdateUrl and UpdateFolder are never imported (an imported file must not switch safe mode off,
+    # point at a file, or send the program's updates to another server).
     # Returns @{ Values = <hashtable>; Skipped = <string[]> }.
     param($Imported, $Defaults)
 
@@ -66,7 +67,7 @@ function ConvertTo-ValidSettings {
     if ($null -eq $Imported) { return @{ Values = $Values; Skipped = @() } }
 
     foreach ($Key in @($Defaults.Keys)) {
-        if ($Key -eq 'SafeMode' -or $Key -eq 'BrandLogoFile') { continue }
+        if ($Key -eq 'SafeMode' -or $Key -eq 'BrandLogoFile' -or $Key -eq 'UpdateUrl' -or $Key -eq 'UpdateFolder') { continue }
         $Prop = $Imported.PSObject.Properties[$Key]
         if ($null -eq $Prop) { continue }
 
@@ -90,6 +91,7 @@ function ConvertTo-ValidSettings {
                     'Language'          { if ($Text -eq 'en' -or $Text -eq 'ar') { $Value = $Text; $Ok = $true } }
                     'DefaultPingHost'   { if ($Text -match '^[A-Za-z0-9][A-Za-z0-9\.\-:_]{0,252}$') { $Value = $Text; $Ok = $true } }
                     'DefaultDnsHost'    { if ($Text -match '^[A-Za-z0-9][A-Za-z0-9\.\-:_]{0,252}$') { $Value = $Text; $Ok = $true } }
+                    'UpdateMode'        { if (@('Notify', 'Automatic', 'Manual', 'Disabled') -contains $Text) { $Value = $Text; $Ok = $true } }
                     'StartPage'         { if ($Text -match '^[A-Za-z]{2,20}$') { $Value = $Text; $Ok = $true } }
                     'FavoriteFixes'     { if ($Text -match '^[A-Za-z0-9,\s]{0,200}$') { $Value = $Text; $Ok = $true } }
                     'BrandName'         { if ((Test-BrandName $Text) -eq '') { $Value = (Get-CleanBrandName $Text); $Ok = $true } }

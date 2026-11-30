@@ -155,6 +155,15 @@ if (-not (Test-Path -LiteralPath $BrandingModule)) {
 
 . $BrandingModule
 
+$UpdatesModule = Join-Path $script:AppRoot 'Core\Updates.ps1'
+
+if (-not (Test-Path -LiteralPath $UpdatesModule)) {
+    Show-FatalError "Updates module not found:`n$UpdatesModule"
+    return
+}
+
+. $UpdatesModule
+
 try {
     $null = Initialize-AppStorage -AppRoot $script:AppRoot
 }
@@ -3525,18 +3534,76 @@ function Invoke-WorkerUpdate {
     param($A, $Sink)
 
     $Folder = [string]$A.Folder
-    if ([string]::IsNullOrWhiteSpace($Folder)) { return New-OpResult $false 'No update folder is set.' }
+    $Url    = ([string]$A.Url).Trim().TrimEnd('/')
+    $Online = ($Url.Length -gt 0)
+
+    if (-not $Online -and [string]::IsNullOrWhiteSpace($Folder)) { return New-OpResult $false 'No update folder or online address is set.' }
+
+    # Online mode: https only (the check is repeated after redirects), size-limited, no credentials are ever sent.
+    $Allowed = '^https://[^/\s:@]+(:\d+)?(/\S*)?$'
+    if ($A.AllowInsecure -eq $true) { $Allowed = '^https?://[^/\s:@]+(:\d+)?(/\S*)?$' }
+    if ($Online -and $Url -notmatch $Allowed) { return New-OpResult $false 'The update address must start with https://' }
+
+    $WebGet = {
+        param([string]$Address, [int]$MaxBytes, [string]$ToFile)
+
+        try { [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor [System.Net.SecurityProtocolType]::Tls12 } catch { }
+
+        $Req = [System.Net.HttpWebRequest]::Create($Address)
+        $Req.Method = 'GET'
+        $Req.Timeout = 20000
+        $Req.ReadWriteTimeout = 30000
+        $Req.AllowAutoRedirect = $true
+        $Req.MaximumAutomaticRedirections = 4
+        $Req.UserAgent = 'ITHelpDeskPro-Updater'
+
+        $Resp = $Req.GetResponse()
+        try {
+            if ($Resp.ResponseUri.Scheme -ne 'https' -and $A.AllowInsecure -ne $true) { throw 'The server redirected to a non-https address. Refused.' }
+            if ($Resp.ContentLength -gt $MaxBytes) { throw 'The file on the server is larger than allowed.' }
+
+            $In = $Resp.GetResponseStream()
+            $Out = $null
+            if ($ToFile) { $Out = [System.IO.File]::Create($ToFile) } else { $Out = New-Object System.IO.MemoryStream }
+            try {
+                $Buf = New-Object byte[] 81920
+                $Total = 0
+                while (($N = $In.Read($Buf, 0, $Buf.Length)) -gt 0) {
+                    $Total += $N
+                    if ($Total -gt $MaxBytes) { throw 'The file on the server is larger than allowed.' }
+                    $Out.Write($Buf, 0, $N)
+                }
+                if ($ToFile) { return $Total }
+                return [System.Text.Encoding]::UTF8.GetString($Out.ToArray())
+            }
+            finally { $Out.Dispose(); $In.Dispose() }
+        }
+        finally { $Resp.Close() }
+    }
 
     switch ([string]$A.Task) {
 
         'check' {
+            $Notes = ''
+
+            if ($Online) {
+                try { $Remote = ([string](& $WebGet ($Url + '/version.txt') 64 '')).Trim() }
+                catch { return New-OpResult $false ('Could not read the online version: ' + $_.Exception.Message) }
+
+                if ($Remote -notmatch '^\d+(\.\d+){1,3}$') { return New-OpResult $false ('The online version.txt does not contain a version number.') }
+
+                try { $Notes = ([string](& $WebGet ($Url + '/notes.txt') 4096 '')).Trim() } catch { $Notes = '' }
+                $Notes = ($Notes -replace '[^\P{Cc}\r\n\t]', '')
+
+                return New-OpResult $true ('Version online: ' + $Remote) $Notes $Remote
+            }
+
             $VerFile = Join-Path $Folder 'version.txt'
             if (-not (Test-Path -LiteralPath $VerFile)) { return New-OpResult $false ('version.txt was not found in: ' + $Folder) }
 
             $Remote = ([System.IO.File]::ReadAllText($VerFile)).Trim()
             if ($Remote -notmatch '^\d+(\.\d+){1,3}$') { return New-OpResult $false ('version.txt does not contain a version number: ' + $Remote) }
 
-            $Notes = ''
             $NotesFile = Join-Path $Folder 'notes.txt'
             if (Test-Path -LiteralPath $NotesFile) { try { $Notes = ([System.IO.File]::ReadAllText($NotesFile)).Trim() } catch { } }
 
@@ -3544,20 +3611,48 @@ function Invoke-WorkerUpdate {
         }
 
         'download' {
-            $Source = Join-Path $Folder ([string]$A.File)
-            if (-not (Test-Path -LiteralPath $Source)) { return New-OpResult $false ('Update file not found: ' + $Source) }
+            $HashFile = ''
 
-            $Size = (Get-Item -LiteralPath $Source).Length
-            if ($Size -lt 100KB) { return New-OpResult $false 'The update file looks too small to be valid.' }
+            if ($Online) {
+                $FileName = [System.IO.Path]::GetFileName([string]$A.File)
+                if ($FileName -notmatch '^[A-Za-z0-9][A-Za-z0-9\.\-_]{0,100}\.exe$') { return New-OpResult $false 'The update file name is not valid.' }
 
-            Write-Sink $Sink ('  > Copying the update ({0} MB)...' -f [math]::Round($Size / 1MB, 1))
-            Copy-Item -LiteralPath $Source -Destination ([string]$A.Dest) -Force -ErrorAction Stop
+                $HashFile = ([string]$A.Dest) + '.sha256'
+                try {
+                    Write-Sink $Sink '  > Downloading the update...'
+                    [void](& $WebGet ($Url + '/' + $FileName) 300MB ([string]$A.Dest))
+                    [System.IO.File]::WriteAllText($HashFile, [string](& $WebGet ($Url + '/' + $FileName + '.sha256') 4096 ''))
+                }
+                catch {
+                    Remove-Item -LiteralPath ([string]$A.Dest) -Force -ErrorAction SilentlyContinue
+                    Remove-Item -LiteralPath $HashFile -Force -ErrorAction SilentlyContinue
+                    return New-OpResult $false ('Update download failed: ' + $_.Exception.Message)
+                }
 
-            if ((Get-Item -LiteralPath ([string]$A.Dest)).Length -ne $Size) { return New-OpResult $false 'The copied file is not complete. Try again.' }
+                if ((Get-Item -LiteralPath ([string]$A.Dest)).Length -lt 100KB) {
+                    Remove-Item -LiteralPath ([string]$A.Dest) -Force -ErrorAction SilentlyContinue
+                    Remove-Item -LiteralPath $HashFile -Force -ErrorAction SilentlyContinue
+                    return New-OpResult $false 'The update file looks too small to be valid.'
+                }
+                $Size = (Get-Item -LiteralPath ([string]$A.Dest)).Length
+            }
+            else {
+                $Source = Join-Path $Folder ([string]$A.File)
+                if (-not (Test-Path -LiteralPath $Source)) { return New-OpResult $false ('Update file not found: ' + $Source) }
 
-            # Integrity check: the update folder must hold <exe name>.sha256 (written by Publish-Update.ps1).
+                $Size = (Get-Item -LiteralPath $Source).Length
+                if ($Size -lt 100KB) { return New-OpResult $false 'The update file looks too small to be valid.' }
+
+                Write-Sink $Sink ('  > Copying the update ({0} MB)...' -f [math]::Round($Size / 1MB, 1))
+                Copy-Item -LiteralPath $Source -Destination ([string]$A.Dest) -Force -ErrorAction Stop
+
+                if ((Get-Item -LiteralPath ([string]$A.Dest)).Length -ne $Size) { return New-OpResult $false 'The copied file is not complete. Try again.' }
+
+                $HashFile = $Source + '.sha256'
+            }
+
+            # Integrity check: a <exe name>.sha256 file (written by Publish-Update.ps1) must sit next to the update.
             # The hash is computed on the LOCAL copy, so the file cannot change between check and install.
-            $HashFile = $Source + '.sha256'
             if (-not (Test-Path -LiteralPath $HashFile)) {
                 Remove-Item -LiteralPath ([string]$A.Dest) -Force -ErrorAction SilentlyContinue
                 return New-OpResult $false ('Update refused: the hash file was not found (' + $HashFile + '). Publish the update again with Publish-Update.ps1.')
@@ -3569,6 +3664,8 @@ function Invoke-WorkerUpdate {
                 $Token = @($HashText -split '\s+')[0]
                 if ($Token -match '^[0-9a-fA-F]{64}$') { $Expected = $Token.ToLowerInvariant() }
             } catch { }
+
+            if ($Online) { Remove-Item -LiteralPath $HashFile -Force -ErrorAction SilentlyContinue }
 
             if ($Expected.Length -eq 0) {
                 Remove-Item -LiteralPath ([string]$A.Dest) -Force -ErrorAction SilentlyContinue
@@ -6664,7 +6761,7 @@ function Set-UiLanguage {
 # (program updates are part of Settings)
 # ---- 8.12a Program updates ----
 
-$script:UpdateButtons = @('btnUpdateCheck')
+$script:UpdateButtons = @('btnUpdateCheck', 'btnUpdateOnline')
 $script:UpdateInfo = $null
 
 function ConvertTo-NormalVersion {
@@ -6675,47 +6772,109 @@ function ConvertTo-NormalVersion {
     return [version]($Parts[0..2] -join '.')
 }
 
+function Get-UpdateSource {
+    # The online address wins when one is set (Settings or built into the program); otherwise the shared folder.
+    $Url = Get-EffectiveUpdateUrl
+    $Folder = ([string]$script:Settings.UpdateFolder).Trim()
+    if ($Url.Length -gt 0) { return @{ Url = $Url; Folder = ''; Text = 'online' } }
+    if ($Folder.Length -gt 0) { return @{ Url = ''; Folder = $Folder; Text = 'the update folder' } }
+    return $null
+}
+
 function Start-UpdateCheck {
+    # Manual check from Settings, or the quiet check at startup (-Quiet). -Mode decides what a found update does.
     param([switch]$Quiet)
 
-    $Folder = ([string]$script:UI.txtSetUpdate.Text).Trim()
-    if ($Quiet) { $Folder = ([string]$script:Settings.UpdateFolder).Trim() }
-
-    if ($Folder.Length -eq 0) {
-        if (-not $Quiet) { Show-AppMessage 'Enter the update folder first (a shared folder that contains version.txt and the new exe).' 'Updates' 'Information' }
+    $Mode = Get-UpdateMode
+    if ($Mode -eq 'Disabled') {
+        if (-not $Quiet) { Show-AppMessage 'Update checks are turned off (Update mode: Disabled). Choose another mode in Settings first.' 'Updates' 'Information' }
         return
     }
 
+    $Source = Get-UpdateSource
+    if ($null -eq $Source) {
+        if (-not $Quiet) { Show-AppMessage 'Enter an update folder or an online update address first (Settings > Updates).' 'Updates' 'Information' }
+        return
+    }
+
+    $Args2 = @{ Task = 'check'; Folder = $Source.Folder; Url = $Source.Url }
+
     if ($Quiet) {
-        [void](Start-AppOperation -Name 'UpdateQuiet' -Worker 'Invoke-WorkerUpdate' -Arguments @{ Task = 'check'; Folder = $Folder } `
+        [void](Start-AppOperation -Name 'UpdateQuiet' -Worker 'Invoke-WorkerUpdate' -Arguments $Args2 `
             -OnOutput { param($Line, $Context) } `
             -OnComplete {
                 param($Result, $Context)
-                if ($Result.Ok -and (ConvertTo-NormalVersion $Result.Data) -gt (ConvertTo-NormalVersion $script:AppVersion)) {
-                    Set-Status ('A new version ({0}) is available. Open Settings > Check for Updates.' -f $Result.Data)
-                }
+                if (-not $Result.Ok) { Write-AppLog -Level WARN -Source 'Update' -Message ('Startup update check: ' + [string]$Result.Message); return }
+                if ((ConvertTo-NormalVersion $Result.Data) -le (ConvertTo-NormalVersion $script:AppVersion)) { return }
+
+                $Src = Get-UpdateSource
+                if ($null -eq $Src) { return }
+                $script:UpdateInfo = @{ Folder = $Src.Folder; Url = $Src.Url; Version = [string]$Result.Data }
+                Invoke-UpdateFound -Version ([string]$Result.Data) -Notes ([string]$Result.Text) -Startup
             } -Group 'Update' -StatusText 'Checking for updates...')
         return
     }
 
     [void](Invoke-AppTask -Name 'UpdateCheck' -Worker 'Invoke-WorkerUpdate' -Box 'txtUpdateOutput' -Title 'Update check' `
-        -Arguments @{ Task = 'check'; Folder = $Folder } -Buttons $script:UpdateButtons -Group 'Update' `
-        -Extra $Folder -After {
-            param($Result, $Folder)
+        -Arguments $Args2 -Buttons $script:UpdateButtons -Group 'Update' `
+        -Extra $Source -After {
+            param($Result, $Source)
 
             if (-not $Result.Ok) { return }
 
-            $Remote  = ConvertTo-NormalVersion $Result.Data
-            $Current = ConvertTo-NormalVersion $script:AppVersion
-
-            if ($Remote -le $Current) {
+            if ((ConvertTo-NormalVersion $Result.Data) -le (ConvertTo-NormalVersion $script:AppVersion)) {
                 Add-Output 'txtUpdateOutput' ('You already have the latest version ({0}).' -f $script:AppVersion) -Plain
                 return
             }
 
-            $script:UpdateInfo = @{ Folder = $Folder; Version = [string]$Result.Data }
-            $Msg = "Version {0} is available (you have {1}).`n`n{2}`n`nInstall it now? The program will restart." -f $Result.Data, $script:AppVersion, [string]$Result.Text
-            if (Confirm-AppAction $Msg 'Update available' -Force) { Start-UpdateDownload }
+            $script:UpdateInfo = @{ Folder = $Source.Folder; Url = $Source.Url; Version = [string]$Result.Data }
+            Invoke-UpdateFound -Version ([string]$Result.Data) -Notes ([string]$Result.Text)
+        })
+}
+
+function Invoke-UpdateFound {
+    # A newer version exists. Notify: tell the user and let them choose. Automatic (startup only): install it now.
+    param([string]$Version, [string]$Notes, [switch]$Startup)
+
+    $Mode = Get-UpdateMode
+
+    if ($Startup -and $Mode -eq 'Automatic' -and $script:ExePath) {
+        Write-AppLog -Source 'Update' -Message ('Automatic update to ' + $Version)
+        Set-Status ('Installing update {0}...' -f $Version)
+        Start-UpdateDownload
+        return
+    }
+
+    Set-Status ('A new version ({0}) is available.' -f $Version)
+    $Msg = "Version {0} is available (you have {1}).`n`n{2}`n`nInstall it now? The program will restart." -f $Version, $script:AppVersion, $Notes
+    if (Confirm-AppAction $Msg 'Update available' -Force) { Start-UpdateDownload }
+}
+
+function Start-OnlineUpdate {
+    # The "Update Online" button: pulls the update from the online address and updates this copy.
+    $Mode = Get-UpdateMode
+    if ($Mode -eq 'Disabled') { Show-AppMessage 'Update checks are turned off (Update mode: Disabled).' 'Updates' 'Information'; return }
+
+    $Url = Get-EffectiveUpdateUrl
+    if ($Url.Length -eq 0) {
+        Show-AppMessage 'No online update address is set yet. Ask your administrator, or enter it in Settings > Updates.' 'Updates' 'Information'
+        return
+    }
+
+    [void](Invoke-AppTask -Name 'UpdateOnline' -Worker 'Invoke-WorkerUpdate' -Box 'txtUpdateOutput' -Title 'Online update check' `
+        -Arguments @{ Task = 'check'; Folder = ''; Url = $Url } -Buttons $script:UpdateButtons -Group 'Update' `
+        -Extra $Url -After {
+            param($Result, $Url)
+
+            if (-not $Result.Ok) { return }
+
+            if ((ConvertTo-NormalVersion $Result.Data) -le (ConvertTo-NormalVersion $script:AppVersion)) {
+                Add-Output 'txtUpdateOutput' ('You already have the latest version ({0}).' -f $script:AppVersion) -Plain
+                return
+            }
+
+            $script:UpdateInfo = @{ Folder = ''; Url = $Url; Version = [string]$Result.Data }
+            Invoke-UpdateFound -Version ([string]$Result.Data) -Notes ([string]$Result.Text)
         })
 }
 
@@ -6723,15 +6882,18 @@ function Start-UpdateDownload {
     if ($null -eq $script:UpdateInfo) { return }
 
     if (-not $script:ExePath) {
-        Show-AppMessage ("Automatic installation works for the compiled program (.exe) only.`n`nThe new version is in:`n{0}" -f $script:UpdateInfo.Folder) 'Updates' 'Information'
+        $Where = [string]$script:UpdateInfo.Folder
+        if ($script:UpdateInfo.Url) { $Where = [string]$script:UpdateInfo.Url }
+        Show-AppMessage ("Automatic installation works for the compiled program (.exe) only.`n`nThe new version is at:`n{0}" -f $Where) 'Updates' 'Information'
         return
     }
 
     $Dest = $script:ExePath + '.new'
     $File = [System.IO.Path]::GetFileName($script:ExePath)
+    if ($script:UpdateInfo.Url) { $File = 'IT-HelpDeskPro.exe' }
 
     [void](Invoke-AppTask -Name 'UpdateDownload' -Worker 'Invoke-WorkerUpdate' -Box 'txtUpdateOutput' -Title 'Update download' `
-        -Arguments @{ Task = 'download'; Folder = $script:UpdateInfo.Folder; File = $File; Dest = $Dest } -Buttons $script:UpdateButtons -Group 'Update' `
+        -Arguments @{ Task = 'download'; Folder = [string]$script:UpdateInfo.Folder; Url = [string]$script:UpdateInfo.Url; File = $File; Dest = $Dest } -Buttons $script:UpdateButtons -Group 'Update' `
         -After { param($Result, $Extra) if ($Result.Ok) { Install-DownloadedUpdate } })
 }
 
@@ -6778,7 +6940,8 @@ function Show-SettingsPage {
     $script:UI.txtSetLogDays.Text        = [string]$S.LogRetentionDays
     $script:UI.txtSetReportDays.Text     = [string]$S.ReportRetentionDays
     $script:UI.txtSetUpdate.Text         = [string]$S.UpdateFolder
-    $script:UI.chkAutoUpdate.IsChecked   = [bool]$S.AutoCheckUpdates
+    $script:UI.txtSetUpdateUrl.Text      = [string]$S.UpdateUrl
+    Set-UpdateModeUi (Get-UpdateMode)
     $script:UI.rbLangAr.IsChecked        = ([string]$S.Language -eq 'ar')
     $script:UI.chkSafeMode.IsChecked     = (Test-SafeModeActive)
     $script:UI.chkSafeMode.IsEnabled     = (-not (Test-SafeModeLocked))
@@ -6822,6 +6985,9 @@ function Save-SettingsFromUI {
         $Errors.Add('Report retention must be a number between 1 and 3650.')
     }
 
+    $UrlProblem = Test-UpdateUrl ([string]$script:UI.txtSetUpdateUrl.Text)
+    if ($UrlProblem) { $Errors.Add($UrlProblem) }
+
     $BrandProblem = Test-BrandName ([string]$script:UI.txtBrandName.Text)
     if ($BrandProblem) { $Errors.Add($BrandProblem) }
 
@@ -6842,7 +7008,8 @@ function Save-SettingsFromUI {
     $script:Settings.LogRetentionDays    = $LogDays
     $script:Settings.ReportRetentionDays = $ReportDays
     $script:Settings.UpdateFolder        = ([string]$script:UI.txtSetUpdate.Text).Trim()
-    $script:Settings.AutoCheckUpdates    = ($script:UI.chkAutoUpdate.IsChecked -eq $true)
+    $script:Settings.UpdateUrl           = ([string]$script:UI.txtSetUpdateUrl.Text).Trim().TrimEnd('/')
+    $script:Settings.UpdateMode          = (Get-UpdateModeFromUi)
     $script:Settings.StartPage           = $StartPage
     $script:Settings.BrandName           = (Get-CleanBrandName ([string]$script:UI.txtBrandName.Text))
     if (-not (Test-SafeModeLocked)) { $script:Settings.SafeMode = ($script:UI.chkSafeMode.IsChecked -eq $true) }
@@ -6856,6 +7023,7 @@ function Save-SettingsFromUI {
         Update-BrandUi
         Assert-FounderMark
         Update-SafeStatusText
+        Update-UpdateModeUi
         Set-Status 'Settings saved.'
     }
     catch { Show-AppMessage ('Could not save settings:' + "`n" + $_.Exception.Message) 'Settings' 'Error' }
@@ -7198,6 +7366,7 @@ $script:ClickActions = @{
 
     # Settings
     btnUpdateCheck             = { Start-UpdateCheck }
+    btnUpdateOnline            = { Start-OnlineUpdate }
     btnSaveSettings            = { Save-SettingsFromUI }
     btnResetSettings           = { Reset-SettingsToDefault }
     btnOpenData                = { Open-PathExternal ((Get-AppStoragePaths).Base) }
@@ -7340,6 +7509,7 @@ function Start-ITHelpDeskApp {
     }
 
     Initialize-Branding
+    Update-UpdateModeUi
     Initialize-NavTools
     Initialize-AccessControl
     Update-SafeModeUi
@@ -7391,7 +7561,8 @@ function Start-ITHelpDeskApp {
         Assert-FounderMark
         Show-AppPage (Get-StartPage)
         if ([bool]$script:Settings.AutoScanOnStart) { Start-DashboardScan }
-        if ([bool]$script:Settings.AutoCheckUpdates -and -not [string]::IsNullOrWhiteSpace([string]$script:Settings.UpdateFolder)) { try { Start-UpdateCheck -Quiet } catch { } }
+        # Update mode: Notify and Automatic check when the program opens; Manual and Disabled do not.
+        if ((Get-UpdateMode) -in @('Notify', 'Automatic')) { try { Start-UpdateCheck -Quiet } catch { } }
     })
 
     Write-AppLog -Source 'Startup' -Message ("IT Help Desk Pro v{0} started. Admin={1}" -f $script:AppVersion, $script:IsAdmin)

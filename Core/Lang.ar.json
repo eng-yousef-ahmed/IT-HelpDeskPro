@@ -1458,5 +1458,33 @@
  {
   "e": "Import Settings",
   "a": "استيراد الإعدادات"
+ },
+ {
+  "e": "Online update address (https://, a public location with version.txt, the exe and its .sha256)",
+  "a": "عنوان التحديث عبر الإنترنت (https:// مكان عام فيه version.txt وملف exe وملف .sha256)"
+ },
+ {
+  "e": "Update mode",
+  "a": "وضع التحديث"
+ },
+ {
+  "e": "Notify only (default): tell me when a new version exists, I choose",
+  "a": "إشعار فقط (الافتراضي): أخبرني عند وجود نسخة جديدة وأنا أقرر"
+ },
+ {
+  "e": "Automatic: check when the program opens and install the update",
+  "a": "تلقائي: افحص عند فتح البرنامج وثبّت التحديث"
+ },
+ {
+  "e": "Manual: only when I press Update Online",
+  "a": "يدوي: فقط عندما أضغط تحديث عبر الإنترنت"
+ },
+ {
+  "e": "Disabled: no update checks",
+  "a": "معطل: بدون فحص تحديثات"
+ },
+ {
+  "e": "Update Online",
+  "a": "تحديث عبر الإنترنت"
  }
 ]
