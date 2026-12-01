@@ -315,5 +315,17 @@ if ($Py) {
 }
 else { Write-Host 'SKIP online update tests (python3 not found).' -ForegroundColor Yellow }
 
+# ---- the built single file must survive ps2exe: exactly one BOM (as the first bytes), none inside ----
+$SingleBytes = [System.IO.File]::ReadAllBytes((Join-Path $Root 'build/IT-HelpDeskPro-Single.ps1'))
+Check 'bundle: starts with exactly one UTF-8 BOM' (($SingleBytes[0] -eq 0xEF) -and ($SingleBytes[1] -eq 0xBB) -and ($SingleBytes[2] -eq 0xBF) -and -not (($SingleBytes[3] -eq 0xEF) -and ($SingleBytes[4] -eq 0xBB)))
+$SingleText = [System.IO.File]::ReadAllText((Join-Path $Root 'build/IT-HelpDeskPro-Single.ps1'))   # like ps2exe: one BOM is removed
+Check 'bundle: no BOM character left in the text (a second BOM turns #Requires into a command name)' (-not $SingleText.Contains([string][char]0xFEFF))
+$SErr = $null; $STok = $null
+$SAst = [System.Management.Automation.Language.Parser]::ParseInput($SingleText, [ref]$STok, [ref]$SErr)
+$SBad = @($SAst.FindAll({ param($N) $N -is [System.Management.Automation.Language.CommandAst] -and $N.GetCommandName() -match '^[^A-Za-z&\.\\\$]' }, $true) | ForEach-Object { $_.GetCommandName() } | Select-Object -First 5)
+Check 'bundle: no command with a strange name (as ps2exe would run it)' ($SBad.Count -eq 0) ($SBad -join ', ')
+Check 'bundle: parses with 0 errors' ($SErr.Count -eq 0)
+Check 'bundle.py reads sources without keeping BOMs' ((Get-Content -LiteralPath (Join-Path $Root 'build/bundle.py') -Raw) -match "ufeff")
+
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green

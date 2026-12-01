@@ -1,4 +1,4 @@
-﻿﻿#Requires -Version 5.1
+﻿#Requires -Version 5.1
 # ==========================================================
 # IT HELP DESK PRO
 # Main Application
@@ -12837,7 +12837,7 @@ function Start-ITHelpDeskApp {
 
     # ---- load XAML ----
     $XamlText = @'
-﻿<Window
+<Window
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="IT Help Desk Pro"

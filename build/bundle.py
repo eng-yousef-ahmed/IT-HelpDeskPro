@@ -3,9 +3,9 @@ from PIL import Image
 HERE=os.path.dirname(os.path.abspath(__file__))
 R=os.path.join(os.path.dirname(HERE),'')   # repo root
 OUT=HERE
-s=open(R+'IT-HelpDeskPro.ps1',encoding='utf8').read()
-stor=open(R+'Core/Storage.ps1',encoding='utf8').read()
-xaml=open(R+'UI/MainWindow.xaml',encoding='utf8').read()
+s=open(R+'IT-HelpDeskPro.ps1',encoding='utf-8-sig').read()
+stor=open(R+'Core/Storage.ps1',encoding='utf-8-sig').read()
+xaml=open(R+'UI/MainWindow.xaml',encoding='utf-8-sig').read()
 assert "'@" not in xaml.replace("\r","") or True
 assert "\n'@" not in xaml
 
@@ -47,7 +47,7 @@ s=s[:a]+"# ---- Embedded storage module ----\n"+stor2+"\n# ---- end storage modu
 for mod in ('SafeMode','NavTools','AdminTools','BuiltinCommands','AccessControl','Branding','Updates'):
     a=s.index("$%sModule = Join-Path $script:AppRoot 'Core\\%s.ps1'"%(mod,mod))
     b=s.index(". $%sModule"%mod)+len(". $%sModule"%mod)
-    code=open(R+'Core/%s.ps1'%mod,encoding='utf8').read()
+    code=open(R+'Core/%s.ps1'%mod,encoding='utf-8-sig').read()
     s=s[:a]+"# ---- Embedded %s module ----\n"%mod+code+"\n# ---- end %s module ----\n"%mod+s[b:]
 
 # 3. XAML embedded
@@ -79,13 +79,13 @@ logo="""    # ---- logo (embedded in the file) ----
 """
 s=s[:a]+logo+s[b:]
 # logo data defined at top of Start-ITHelpDeskApp's file scope
-cat=open(R+'Core/Catalog.json',encoding='utf8').read()
+cat=open(R+'Core/Catalog.json',encoding='utf-8-sig').read()
 assert "\n'@" not in cat
-bcmd=open(R+'Core/BuiltinCommands.json',encoding='utf8').read()
+bcmd=open(R+'Core/BuiltinCommands.json',encoding='utf-8-sig').read()
 assert "\n'@" not in bcmd
-apol=open(R+'Core/AccessPolicy.json',encoding='utf8').read()
+apol=open(R+'Core/AccessPolicy.json',encoding='utf-8-sig').read()
 assert "\n'@" not in apol
-lang=open(R+'Core/Lang.ar.json',encoding='utf8').read()
+lang=open(R+'Core/Lang.ar.json',encoding='utf-8-sig').read()
 assert "\n'@" not in lang
 s=s.replace("function Start-ITHelpDeskApp {","$script:LogoBase64 = '"+b64+"'\n\n$script:CatalogJson = @'\n"+cat+"\n'@\n\n$script:BuiltinCommandsJson = @'\n"+bcmd+"\n'@\n\n$script:AccessPolicyJson = @'\n"+apol+"\n'@\n\n$script:LangJsonB64 = '"+base64.b64encode(lang.encode('utf-8')).decode()+"'\n\nfunction Start-ITHelpDeskApp {",1)
 
@@ -106,5 +106,6 @@ new="""function Restart-AsAdministrator {
 new=new.replace("`\\n","`n")
 assert old in s; s=s.replace(old,new,1)
 s=s.replace("# Portable Edition","# Portable Edition - single file",1)
+s=s.replace('\ufeff','')   # no BOM character may stay inside the text: a second BOM before #Requires makes it a command name
 open(os.path.join(OUT,'IT-HelpDeskPro-Single.ps1'),'w',encoding='utf-8-sig').write(s)
 print(len(s))
