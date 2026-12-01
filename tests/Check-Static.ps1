@@ -85,7 +85,7 @@ $Wired = @([regex]::Matches($ClickBlock, '(?m)^\s*(btn[A-Za-z0-9_]+)\s*=') | For
 $MissingBtn = @($Wired | Where-Object { $XamlNames -notcontains $_ })
 Check ('xaml: all ' + $Wired.Count + ' wired buttons exist') ($MissingBtn.Count -eq 0) ($MissingBtn -join ', ')
 $Used = @()
-foreach ($M in 'NavTools', 'AdminTools', 'SafeMode', 'BuiltinCommands', 'AccessControl', 'Branding', 'Updates') {
+foreach ($M in 'NavTools', 'AdminTools', 'SafeMode', 'BuiltinCommands', 'Branding', 'Updates') {
     $T = Get-Content -LiteralPath (Join-Path $Root "Core/$M.ps1") -Raw -Encoding UTF8
     $Used += @([regex]::Matches($T, '\$script:UI\.([A-Za-z0-9_]+)') | ForEach-Object { $_.Groups[1].Value })
     $Used += @([regex]::Matches($T, "\$script:UI\.ContainsKey\('([A-Za-z0-9_]+)'\)") | ForEach-Object { $_.Groups[1].Value })
@@ -186,57 +186,24 @@ Check 'network page: no separate Scanner page or nav button left' (($XamlText -n
 $NetPage = [regex]::Match($XamlText, '(?s)<Grid x:Name="pageNetwork".*?\n                </Grid>\r?\n').Value
 Check 'network page: scanner pane is inside the Network page' ($NetPage -match 'paneNetScanner' -and $NetPage -match 'txtScanRange')
 
-# ---- Admin & Access: owner password, profiles, language button ----
-. (Join-Path $Root 'Core/AccessControl.ps1')
-$Rec = New-PasswordRecord 'correct horse battery'
-$Rec2 = New-PasswordRecord 'correct horse battery'
-Check 'access: right password is accepted' (Test-PasswordRecord $Rec 'correct horse battery')
-Check 'access: wrong, empty and near passwords are refused' (-not (Test-PasswordRecord $Rec 'wrong') -and -not (Test-PasswordRecord $Rec '') -and -not (Test-PasswordRecord $Rec 'correct horse batterY'))
-Check 'access: same password gets a different salt and hash each time' ($Rec.Salt -ne $Rec2.Salt -and $Rec.Hash -ne $Rec2.Hash)
-Check 'access: record holds no plain text' (($Rec | ConvertTo-Json) -notmatch 'correct horse')
-Check 'access: broken or missing record is refused' (-not (Test-PasswordRecord $null 'x') -and -not (Test-PasswordRecord ([pscustomobject]@{ Salt = '!!'; Hash = '??'; Iterations = 100000 }) 'x'))
-$Def = ConvertTo-AccessPolicy ''
-Check 'access: empty policy has no owner and the 3 default profiles' ($null -eq $Def.Owner -and $Def.Profiles.Count -eq 3 -and $Def.ActiveProfile -eq 'Professional')
-$Js = ConvertTo-AccessPolicyJson ([pscustomobject]@{ Owner = $Rec; ActiveProfile = 'Beginner'; Profiles = @(Get-DefaultAccessProfiles) })
-$Rt = ConvertTo-AccessPolicy $Js
-Check 'access: policy JSON round trip keeps owner, active profile and pages' ($Rt.Owner.Hash -eq $Rec.Hash -and $Rt.ActiveProfile -eq 'Beginner' -and (@((Get-AccessProfile $Rt 'Beginner').Pages) -contains 'Printers') -and (Test-PasswordRecord $Rt.Owner 'correct horse battery'))
-Check 'access: bad JSON gives the default policy' ((ConvertTo-AccessPolicy '{not json').Profiles.Count -eq 3)
-$Single = ConvertTo-AccessPolicy '{"Profiles":[{"Name":"Solo","Pages":"Fixes"}],"ActiveProfile":"Nope"}'
-Check 'access: single page string becomes a list, unknown active profile falls back, Professional is always kept' ((@((Get-AccessProfile $Single 'Solo').Pages) -join ',') -eq 'Fixes' -and $Single.ActiveProfile -eq 'Professional' -and $null -ne (Get-AccessProfile $Single 'Professional'))
-Check 'access: Professional is forced to allow everything' (Test-ProfileAllowsAll (Get-AccessProfile (ConvertTo-AccessPolicy '{"Profiles":[{"Name":"Professional","Pages":["Fixes"]}]}') 'Professional'))
-$Beg = Get-AccessProfile $Def 'Beginner'
-Check 'access: Beginner sees Dashboard and Fixes, not Tweaks, Commands or Security' ((Test-ProfileAllowsPage $Beg 'Dashboard') -and (Test-ProfileAllowsPage $Beg 'Fixes') -and -not (Test-ProfileAllowsPage $Beg 'Tweaks') -and -not (Test-ProfileAllowsPage $Beg 'Commands') -and -not (Test-ProfileAllowsPage $Beg 'Security'))
-Check 'access: Admin & Access is never decided by a profile' (Test-ProfileAllowsPage $Beg 'Access')
-Check 'access: Work hides only the 3 advanced pages' ((@($script:AccessPageList | Where-Object { -not (Test-ProfileAllowsPage (Get-AccessProfile $Def 'Work') $_) }) -join ',') -eq 'Tweaks,Optimizer,Commands')
-$Bund = ConvertTo-AccessPolicy $Js
-$Same = ConvertTo-AccessPolicy (ConvertTo-AccessPolicyJson ([pscustomobject]@{ Owner = $Rec; ActiveProfile = 'Work'; Profiles = @(Get-DefaultAccessProfiles) }))
-$Other = ConvertTo-AccessPolicy (ConvertTo-AccessPolicyJson ([pscustomobject]@{ Owner = (New-PasswordRecord 'stranger password'); ActiveProfile = 'Professional'; Profiles = @(Get-DefaultAccessProfiles) }))
-Check 'access: local file with the same owner as the built-in policy is used' ((Resolve-AccessPolicy $Bund $Same).ActiveProfile -eq 'Work')
-Check 'access: local file with another owner is ignored when the exe carries an owner' ((Resolve-AccessPolicy $Bund $Other).Owner.Hash -eq $Rec.Hash -and (Resolve-AccessPolicy $Bund $Other).ActiveProfile -eq 'Beginner')
-Check 'access: without a built-in owner the local policy is used' ((Resolve-AccessPolicy $Def $Other).Owner.Hash -eq $Other.Owner.Hash)
-# safe mode and profile together
+# ---- Admin & Access was removed (the program has no owner password and no access profiles) ----
+Check 'access: page, profiles, owner password and nav button are gone from the window file' (($XamlNames -notcontains 'pageAccess') -and ($XamlNames -notcontains 'btnAccess') -and ($XamlNames -notcontains 'lblNavOwner') -and ($XamlNames -notcontains 'dgAccessProfiles') -and ($XamlText -notmatch 'PasswordBox'))
+Check 'access: module and policy file are gone' (-not (Test-Path -LiteralPath (Join-Path $Root 'Core/AccessControl.ps1')) -and -not (Test-Path -LiteralPath (Join-Path $Root 'Core/AccessPolicy.json')))
+$NoAccessCode = $true
+foreach ($F in 'IT-HelpDeskPro.ps1', 'Core/SafeMode.ps1', 'Core/Branding.ps1', 'build/bundle.py', 'build/IT-HelpDeskPro-Single.ps1') {
+    if ((Get-Content -LiteralPath (Join-Path $Root $F) -Raw -Encoding UTF8) -match 'AccessPolicy|AccessProfile|Request-OwnerAccess|OwnerPassword|Initialize-AccessControl|Update-AccessView') { $NoAccessCode = $false }
+}
+Check 'access: no access-profile or owner-password code is left in the program or the bundle' $NoAccessCode
+Check 'language button still works without the access module (Switch-UiLanguage kept, button kept)' (($MainText -match 'function Switch-UiLanguage') -and ($XamlNames -contains 'btnLangToggle') -and ($ClickBlock -match 'btnLangToggle\s*=\s*\{\s*Switch-UiLanguage'))
 $script:Settings = @{ SafeMode = $false }
 $script:AppRoot = ''
-$script:AccessPolicy = $Bund
-Check 'access: active profile hides pages through the safe-mode check' ((Test-PageBlockedBySafeMode 'Tweaks') -and -not (Test-PageBlockedBySafeMode 'Fixes') -and -not (Test-PageBlockedBySafeMode 'Access'))
-$script:AccessPolicy = $Def
-Check 'access: Professional alone blocks nothing' (-not (Test-PageBlockedBySafeMode 'Tweaks') -and -not (Test-PageBlockedBySafeMode 'Commands'))
-$script:Settings = @{ SafeMode = $true }
-$script:AccessPolicy = $Same
-Check 'access: safe mode and Work profile together' ((Test-PageBlockedBySafeMode 'Commands') -and -not (Test-PageBlockedBySafeMode 'Network'))
-$script:Settings = @{ SafeMode = $false }
-$script:AccessPolicy = $null
-Check 'access: no policy blocks nothing' (-not (Test-PageBlockedBySafeMode 'Tweaks'))
-Check 'access: language button, access page and nav button exist in the window file' (($XamlNames -contains 'btnLangToggle') -and ($XamlNames -contains 'pageAccess') -and ($XamlNames -contains 'btnAccess') -and ($XamlNames -contains 'dgAccessProfiles') -and ($XamlNames -contains 'wpAccessPages'))
-$AccessCtl = [regex]::Match($XamlText, '(?s)x:Name="pageAccess".*?<!-- SETTINGS -->').Value
-Check 'access: page has no password box or secret field' ($AccessCtl -notmatch 'PasswordBox')
-Check 'Core/AccessPolicy.json default is valid and holds no owner' ((ConvertTo-AccessPolicy (Get-Content -LiteralPath (Join-Path $Root 'Core/AccessPolicy.json') -Raw)).Owner -eq $null)
+Check 'safe mode alone decides the blocked pages' ((-not (Test-PageBlockedBySafeMode 'Tweaks')) -and (-not (Test-PageBlockedBySafeMode 'Commands')))
 
 # ---- settings page rebuild: branding, founder mark, import, reset ----
 . (Join-Path $Root 'Core/Storage.ps1')
 . (Join-Path $Root 'Core/Branding.ps1')
 $SetPage = [regex]::Match($XamlText, '(?s)x:Name="pageSettings".*?(?=\r?\n            </Grid>)').Value
-foreach ($N in 'txtBrandName', 'btnBrandLogo', 'btnBrandLogoReset', 'imgBrandPreview', 'cmbStartPage', 'btnImportSettings', 'btnOpenLogs', 'txtSafeStatus', 'imgFounderWatermark', 'imgFounderMark', 'txtFounderCard', 'cardFounder', 'txtBrandTitle', 'txtFounderCredit') {
+foreach ($N in 'cmbStartPage', 'btnImportSettings', 'btnOpenLogs', 'txtSafeStatus', 'imgFounderWatermark', 'imgFounderMark', 'txtFounderCard', 'cardFounder', 'txtBrandTitle', 'txtFounderCredit') {
     Check "settings: window has $N" ($XamlNames -contains $N)
 }
 Check 'settings: founder watermark is not clickable, not bound to any setting' (($SetPage -match 'x:Name="imgFounderWatermark"[^>]*IsHitTestVisible="False"') -and ($SetPage -notmatch 'Binding'))
@@ -244,21 +211,57 @@ $Branding = Get-Content -LiteralPath (Join-Path $Root 'Core/Branding.ps1') -Raw 
 Check 'settings: founder name is fixed in code, not read from settings' (($Branding -match "FounderName = 'Eng. Yousef Ahmed'") -and ($Branding -notmatch 'Settings\.Founder'))
 $Defs = Get-AppDefaultSettings
 Check 'settings: founder is not a setting' (-not ($Defs.Keys -match 'Founder'))
-Check 'settings: new defaults exist' (($Defs.StartPage -eq 'Dashboard') -and ($Defs.BrandName -eq '') -and ($Defs.BrandLogoFile -eq ''))
-Check 'brand: name is trimmed and capped' ((Get-CleanBrandName ("  Acme`tCorp  ")) -eq 'Acme Corp' -and (Get-CleanBrandName ('x' * 100)).Length -eq 40)
-Check 'brand: bad names are refused' ((Test-BrandName ('x' * 41)) -ne '' -and (Test-BrandName 'a<b') -ne '' -and (Test-BrandName 'Acme IT') -eq '' -and (Test-BrandName '') -eq '')
-Check 'brand: logo file checks' ((Test-BrandLogoFile '/nonexistent/x.png') -ne '' -and (Test-BrandLogoFile (Join-Path $Root 'Core/Lang.ar.json')) -ne '')
+Check 'settings: new defaults exist' (($Defs.StartPage -eq 'Dashboard') -and -not ($Defs.Keys -match 'Brand'))
 $Imp = '{"ConfirmActions":false,"LogRetentionDays":"99999","DefaultPingHost":"bad host!","DefaultDnsHost":"example.com","Language":"ar","SafeMode":false,"BrandLogoFile":"C:\\x.png","BrandName":"Acme","Unknown":1,"StartPage":"Network"}' | ConvertFrom-Json
 $Res = ConvertTo-ValidSettings $Imp $Defs
-Check 'import: valid values are kept' (($Res.Values.ConfirmActions -eq $false) -and ($Res.Values.DefaultDnsHost -eq 'example.com') -and ($Res.Values.Language -eq 'ar') -and ($Res.Values.BrandName -eq 'Acme') -and ($Res.Values.StartPage -eq 'Network'))
+Check 'import: valid values are kept' (($Res.Values.ConfirmActions -eq $false) -and ($Res.Values.DefaultDnsHost -eq 'example.com') -and ($Res.Values.Language -eq 'ar') -and ($Res.Values.StartPage -eq 'Network'))
 Check 'import: invalid values are skipped' (($Res.Skipped -contains 'LogRetentionDays') -and ($Res.Skipped -contains 'DefaultPingHost') -and -not $Res.Values.ContainsKey('LogRetentionDays'))
-Check 'import: never imports SafeMode, logo path or unknown keys' (-not $Res.Values.ContainsKey('SafeMode') -and -not $Res.Values.ContainsKey('BrandLogoFile') -and -not $Res.Values.ContainsKey('Unknown'))
-$Cur = Get-AppDefaultSettings; $Cur.SafeMode = $true; $Cur.BrandName = 'Acme'; $Cur.BrandLogoFile = 'brand-logo.png'; $Cur.Language = 'ar'; $Cur.LogRetentionDays = 7
+Check 'import: never imports SafeMode, brand name, logo path or unknown keys' (-not $Res.Values.ContainsKey('SafeMode') -and -not $Res.Values.ContainsKey('BrandLogoFile') -and -not $Res.Values.ContainsKey('BrandName') -and -not $Res.Values.ContainsKey('Unknown'))
+$Cur = Get-AppDefaultSettings; $Cur.SafeMode = $true; $Cur.Language = 'ar'; $Cur.LogRetentionDays = 7
 $Rst = Get-ResetSettings $Cur (Get-AppDefaultSettings)
-Check 'reset: keeps safe mode and branding, resets the rest' (($Rst.SafeMode -eq $true) -and ($Rst.BrandName -eq 'Acme') -and ($Rst.BrandLogoFile -eq 'brand-logo.png') -and ($Rst.Language -eq 'en') -and ($Rst.LogRetentionDays -eq 30))
+Check 'reset: keeps safe mode, resets the rest' (($Rst.SafeMode -eq $true) -and ($Rst.Language -eq 'en') -and ($Rst.LogRetentionDays -eq 30))
 $MainText = Get-Content -LiteralPath (Join-Path $Root 'IT-HelpDeskPro.ps1') -Raw -Encoding UTF8
 Check 'settings: founder mark is re-applied at startup and on the Settings page' (($MainText -match 'Initialize-Branding') -and ($MainText -match '(?s)function Show-SettingsPage.*?Assert-FounderMark') -and ($MainText -match '(?s)function Save-SettingsFromUI.*?Assert-FounderMark'))
-Check 'settings: Save validates the brand name and the Reset keeps safe mode' (($MainText -match 'Test-BrandName') -and ($MainText -match 'Get-ResetSettings'))
+Check 'settings: the Reset keeps safe mode' ($MainText -match 'Get-ResetSettings')
+
+# ---- locked branding: no setting, no control and no file can change the name, logo or founder credit ----
+foreach ($N in 'txtBrandName', 'btnBrandLogo', 'btnBrandLogoReset', 'imgBrandPreview') { Check "brand lock: window has no $N" ($XamlNames -notcontains $N) }
+$NoBrandSetting = $true
+foreach ($F in 'IT-HelpDeskPro.ps1', 'Core/Branding.ps1', 'Core/Storage.ps1', 'Core/SafeMode.ps1', 'build/IT-HelpDeskPro-Single.ps1') {
+    if ((Get-Content -LiteralPath (Join-Path $Root $F) -Raw -Encoding UTF8) -match 'Settings\.Brand|Get-CleanBrandName|Test-BrandName|Set-BrandLogoFromFile|Select-BrandLogo|Reset-BrandLogo|Get-BrandLogoBase64|BrandLogoFile\s*=') { $NoBrandSetting = $false }
+}
+Check 'brand lock: no code reads, saves or imports a brand name or logo file' $NoBrandSetting
+Check 'brand lock: the founder elements are not on an input control' ($XamlText -notmatch '(?s)<(TextBox|CheckBox|ComboBox|Button)[^>]*x:Name="(txtFounderCredit|txtFounderCard|imgFounderMark|imgFounderWatermark|cardFounder|txtBrandTitle)"')
+
+$script:AppRoot = $Root
+$script:BrandSealExpected = $null
+$script:LogoBase64 = $null
+$PySource = (Get-Content -LiteralPath (Join-Path $Root 'Core/BrandSeal.txt') -Raw).Trim()
+Check 'brand seal: source mode, the seal made by build/brandseal.py (Python) equals the one computed here (PowerShell)' ((Get-BrandSeal $XamlText (Get-RunningLogoSha256)) -eq $PySource) $PySource
+Check 'brand seal: source mode, the untouched program passes' (Test-BrandIntegrity $XamlText)
+$Orig = $script:FounderName
+$script:FounderName = 'Someone Else'
+Check 'brand seal: a changed founder name is detected' (-not (Test-BrandIntegrity $XamlText))
+$script:FounderName = $Orig
+$OrigTitle = $script:BrandDisplayName
+$script:BrandDisplayName = 'ACME HELP'
+Check 'brand seal: a changed program name is detected' (-not (Test-BrandIntegrity $XamlText))
+$script:BrandDisplayName = $OrigTitle
+$OrigRole = $script:FounderRole
+$script:FounderRole = 'Owner'
+Check 'brand seal: a changed credit role is detected' (-not (Test-BrandIntegrity $XamlText))
+$script:FounderRole = $OrigRole
+Check 'brand seal: a removed credit element is detected' (-not (Test-BrandIntegrity ($XamlText -replace '<TextBlock x:Name="txtFounderCredit"[^>]*/>', '')))
+Check 'brand seal: a hidden credit element is detected' (-not (Test-BrandIntegrity ($XamlText -replace '(<TextBlock x:Name="txtFounderCredit")', '$1 Visibility="Collapsed"')))
+Check 'brand seal: a changed sidebar title text is detected' (-not (Test-BrandIntegrity ($XamlText -replace 'Text="IT HELP DESK PRO"', 'Text="OTHER NAME"')))
+Check 'brand seal: whitespace-only changes in the window file are not a change' (Test-BrandIntegrity ($XamlText -replace '(<TextBlock x:Name="txtFounderCredit")', '$1   '))
+$script:LogoBase64 = [Convert]::ToBase64String([byte[]]([System.IO.File]::ReadAllBytes((Join-Path $Root 'Assets/Logo.png')) + [byte[]](0)))
+Check 'brand seal: a changed logo is detected' (-not (Test-BrandIntegrity $XamlText))
+$script:LogoBase64 = $null
+$script:BrandSealExpected = ('0' * 64)
+Check 'brand seal: a wrong or forged seal value is refused' (-not (Test-BrandIntegrity $XamlText))
+$script:BrandSealExpected = $null
+
 
 # ---- update modes and online updates ----
 . (Join-Path $Root 'Core/Updates.ps1')
@@ -329,3 +332,20 @@ Check 'bundle.py reads sources without keeping BOMs' ((Get-Content -LiteralPath 
 
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green
+
+# ---- brand seal inside the single-file bundle ----
+$BLogo = [regex]::Match($SingleText, '(?m)^\$script:LogoBase64 = ''([A-Za-z0-9+/=]+)''').Groups[1].Value
+$BSeal = [regex]::Match($SingleText, '(?m)^\$script:BrandSealExpected = ''([0-9a-f]{64})''').Groups[1].Value
+$BXaml = [regex]::Match($SingleText, "(?s)\`$XamlText = @'\r?\n(.*?)\r?\n'@").Groups[1].Value
+Check 'bundle seal: logo, seal and window text were found in the bundle' (($BLogo.Length -gt 100) -and ($BSeal.Length -eq 64) -and ($BXaml.Length -gt 1000))
+$script:LogoBase64 = $BLogo
+$script:BrandSealExpected = $BSeal
+Check 'bundle seal: the seal written by the build (Python) equals the one computed here (PowerShell)' ((Get-BrandSeal $BXaml (Get-RunningLogoSha256)) -eq $BSeal)
+Check 'bundle seal: the untouched bundle passes' (Test-BrandIntegrity $BXaml)
+Check 'bundle seal: a changed credit in the bundle window text is detected' (-not (Test-BrandIntegrity ($BXaml -replace '(<TextBlock x:Name="txtFounderCard")', '$1 Visibility="Hidden"')))
+$script:LogoBase64 = $BLogo.Substring(0, $BLogo.Length - 8) + 'AAAAAAAA'
+Check 'bundle seal: a changed embedded logo is detected' (-not (Test-BrandIntegrity $BXaml))
+$script:LogoBase64 = $BLogo
+Check 'bundle seal: the bundle checks the seal at startup and stops a modified copy' (($SingleText -match 'Initialize-Branding -XamlText \$XamlText') -and ($SingleText -match '(?s)function Stop-ModifiedProgram.*?Environment\]::Exit'))
+Check 'bundle seal: the credit is put back after every language change and every minute' (($MainText -match '(?s)function Set-UiLanguage.*?Assert-FounderMark') -and ((Get-Content -LiteralPath (Join-Path $Root 'Core/Branding.ps1') -Raw) -match 'FromSeconds\(60\)'))
+

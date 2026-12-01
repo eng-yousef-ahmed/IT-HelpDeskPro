@@ -35,8 +35,6 @@ function Get-AppDefaultSettings {
         StartPage           = 'Dashboard'
         UpdateMode          = 'Notify'
         UpdateUrl           = ''
-        BrandName           = ''
-        BrandLogoFile       = ''
     }
 }
 

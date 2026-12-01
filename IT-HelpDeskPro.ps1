@@ -137,15 +137,6 @@ if (-not (Test-Path -LiteralPath $BuiltinCommandsModule)) {
 
 . $BuiltinCommandsModule
 
-$AccessControlModule = Join-Path $script:AppRoot 'Core\AccessControl.ps1'
-
-if (-not (Test-Path -LiteralPath $AccessControlModule)) {
-    Show-FatalError "Access control module not found:`n$AccessControlModule"
-    return
-}
-
-. $AccessControlModule
-
 $BrandingModule = Join-Path $script:AppRoot 'Core\Branding.ps1'
 
 if (-not (Test-Path -LiteralPath $BrandingModule)) {
@@ -4650,8 +4641,6 @@ function Export-ServiceLog {
 }
 
 function Get-LogoBase64 {
-    $Brand = Get-BrandLogoBase64
-    if ($Brand) { return $Brand }
     if ($script:LogoBase64) { return [string]$script:LogoBase64 }
 
     foreach ($File in @('Assets\Logo.png', 'Assets\logo.png')) {
@@ -6754,6 +6743,9 @@ function Set-UiLanguage {
 
     Set-LangOnElement $script:Window $Table ($Code -eq 'ar')
     $script:LangCode = $Code
+
+    # The translation must never change the name or the founder credit.
+    Assert-FounderMark
 }
 
 # ---- 8.12 Settings ----
@@ -6763,6 +6755,21 @@ function Set-UiLanguage {
 
 $script:UpdateButtons = @('btnUpdateCheck', 'btnUpdateOnline')
 $script:UpdateInfo = $null
+
+function Switch-UiLanguage {
+    # The language button in the window header: no settings page needed.
+    $New = 'ar'
+    if ($script:LangCode -eq 'ar') { $New = 'en' }
+
+    Set-UiLanguage $New
+
+    if ($script:LangCode -ne $New) { Set-Status 'Arabic translation is not available.'; return }
+
+    $script:Settings.Language = $New
+    if ($script:UI.ContainsKey('rbLangAr')) { $script:UI.rbLangAr.IsChecked = ($New -eq 'ar') }
+    if ($script:UI.ContainsKey('rbLangEn')) { $script:UI.rbLangEn.IsChecked = ($New -ne 'ar') }
+    try { Save-AppSettings -Settings $script:Settings } catch { }
+}
 
 function ConvertTo-NormalVersion {
     param([string]$Text)
@@ -6946,11 +6953,9 @@ function Show-SettingsPage {
     $script:UI.chkSafeMode.IsChecked     = (Test-SafeModeActive)
     $script:UI.chkSafeMode.IsEnabled     = (-not (Test-SafeModeLocked))
     $script:UI.rbLangEn.IsChecked        = ([string]$S.Language -ne 'ar')
-    $script:UI.txtBrandName.Text         = [string]$S.BrandName
 
     Update-StartPageChoices
     Update-SafeStatusText
-    Update-BrandUi
     Assert-FounderMark
 
     $Paths = Get-AppStoragePaths
@@ -6988,9 +6993,6 @@ function Save-SettingsFromUI {
     $UrlProblem = Test-UpdateUrl ([string]$script:UI.txtSetUpdateUrl.Text)
     if ($UrlProblem) { $Errors.Add($UrlProblem) }
 
-    $BrandProblem = Test-BrandName ([string]$script:UI.txtBrandName.Text)
-    if ($BrandProblem) { $Errors.Add($BrandProblem) }
-
     if ($Errors.Count -gt 0) {
         Show-AppMessage ($Errors -join "`n") 'Settings not saved' 'Warning'
         return
@@ -7011,7 +7013,6 @@ function Save-SettingsFromUI {
     $script:Settings.UpdateUrl           = ([string]$script:UI.txtSetUpdateUrl.Text).Trim().TrimEnd('/')
     $script:Settings.UpdateMode          = (Get-UpdateModeFromUi)
     $script:Settings.StartPage           = $StartPage
-    $script:Settings.BrandName           = (Get-CleanBrandName ([string]$script:UI.txtBrandName.Text))
     if (-not (Test-SafeModeLocked)) { $script:Settings.SafeMode = ($script:UI.chkSafeMode.IsChecked -eq $true) }
     $script:Settings.Language            = $(if ($script:UI.rbLangAr.IsChecked -eq $true) { 'ar' } else { 'en' })
 
@@ -7020,7 +7021,6 @@ function Save-SettingsFromUI {
         Write-AppLog -Source 'Settings' -Message 'Settings saved.'
         Set-UiLanguage ([string]$script:Settings.Language)
         Update-SafeModeUi
-        Update-BrandUi
         Assert-FounderMark
         Update-SafeStatusText
         Update-UpdateModeUi
@@ -7030,9 +7030,9 @@ function Save-SettingsFromUI {
 }
 
 function Reset-SettingsToDefault {
-    if (-not (Confirm-AppAction 'Restore all settings to their defaults? Safe mode, the name and the logo stay as they are.' 'Restore defaults' -Force)) { return }
+    if (-not (Confirm-AppAction 'Restore all settings to their defaults? Safe mode stays as it is.' 'Restore defaults' -Force)) { return }
 
-    # Safe mode and the branding are kept: a reset must not switch safe mode off.
+    # Safe mode is kept: a reset must not switch safe mode off.
     $script:Settings = Get-ResetSettings $script:Settings (Get-AppDefaultSettings)
 
     try { Save-AppSettings -Settings $script:Settings } catch { }
@@ -7040,7 +7040,6 @@ function Reset-SettingsToDefault {
     Show-SettingsPage
     Set-UiLanguage 'en'
     Update-SafeModeUi
-    Update-BrandUi
     Assert-FounderMark
     Set-Status 'Default settings restored.'
 }
@@ -7072,7 +7071,6 @@ function Invoke-PageEnter {
             Update-PrinterBackupList
         }
 
-        'Access' { Update-AccessView }
 
         'Fixes' {
             if (-not $script:PageLoaded.ContainsKey('Fixes')) { $script:PageLoaded['Fixes'] = $true; Update-FixList }
@@ -7132,9 +7130,6 @@ function Show-AppPage {
         return
     }
 
-    # Admin & Access needs the owner password every time; leaving the page locks it again.
-    if ($PageName -eq 'Access') { if (-not (Request-OwnerAccess)) { return } }
-    else                        { $script:AccessUnlocked = $false }
 
     foreach ($Page in $script:Pages.Values) {
         $Page.Visibility = [System.Windows.Visibility]::Collapsed
@@ -7198,8 +7193,6 @@ $script:ClickActions = @{
     btnExportSettings          = { Export-AppSettingsFile }
     btnImportSettings          = { Import-AppSettingsFile }
     btnOpenLogs                = { Open-LogsFolder }
-    btnBrandLogo               = { Select-BrandLogo }
-    btnBrandLogoReset          = { Reset-BrandLogo }
     btnFixClear                = { Clear-Output 'txtFixOutput' }
 
     # Service log and device report
@@ -7340,13 +7333,6 @@ $script:ClickActions = @{
     btnCmdNew                  = { $script:UI.txtCmdName.Text = ''; $script:UI.txtCmdCode.Text = ''; $script:EditingCommand = '' }
     btnCmdExport               = { Export-CustomCommands }
     btnLangToggle              = { Switch-UiLanguage }
-    btnAccessUse               = { Use-AccessProfile }
-    btnAccessSave              = { Save-AccessProfileEdit }
-    btnAccessNew               = { New-AccessProfile }
-    btnAccessDelete            = { Remove-AccessProfile }
-    btnAccessPassword          = { Edit-OwnerPassword }
-    btnAccessExport            = { Export-AccessPolicyFile }
-    btnAccessLock              = { Lock-AccessPage }
     btnNetTabTools             = { Set-NetworkTab 'Tools' }
     btnNetTabScanner           = { Set-NetworkTab 'Scanner' }
     btnCmdExportBuiltin        = { Export-BuiltinCommandSet }
@@ -7421,7 +7407,7 @@ function Start-ITHelpDeskApp {
     $script:Pages = @{}
     $script:NavButtons = @{}
 
-    foreach ($Name in @('Dashboard', 'Diagnostics', 'Fixes', 'Log', 'Network', 'Hardware', 'Remote', 'Maintenance', 'Security', 'Printers', 'AD', 'Tweaks', 'Commands', 'Optimizer', 'Programs', 'Reports', 'Settings', 'Access')) {
+    foreach ($Name in @('Dashboard', 'Diagnostics', 'Fixes', 'Log', 'Network', 'Hardware', 'Remote', 'Maintenance', 'Security', 'Printers', 'AD', 'Tweaks', 'Commands', 'Optimizer', 'Programs', 'Reports', 'Settings')) {
         $script:Pages[$Name] = $script:UI['page' + $Name]
     }
 
@@ -7508,10 +7494,9 @@ function Start-ITHelpDeskApp {
         $script:UI.txtPrivilege.Text = 'Standard user'
     }
 
-    Initialize-Branding
+    Initialize-Branding -XamlText $XamlText
     Update-UpdateModeUi
     Initialize-NavTools
-    Initialize-AccessControl
     Update-SafeModeUi
 
     # ---- polling timer for async operations ----

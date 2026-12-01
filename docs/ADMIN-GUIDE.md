@@ -64,11 +64,10 @@ Commands you add are saved in `Data\Config\CustomCommands.json`. An exe cannot r
 
 Limits: delete in the program only hides a built-in on that PC (list kept in `Data\Config\DeletedBuiltins.json`); to remove it everywhere, export again and rebuild. A command added after the last build exists only in that PC's Data folder (mirrored in `%LOCALAPPDATA%\ITHelpDeskPro`, restored if Data is missing on the same PC) until you export again.
 
-## 7. Admin & Access (owner only) / الإدارة والصلاحيات
+## 7. Locked branding / حماية الاسم والشعار والاعتماد
 
-- Menu: **OWNER > Admin & Access** (or **Ctrl+Shift+A** from anywhere, even when a profile hides the menu button).
-- First use: you choose the owner password in a dialog (8+ characters). Only a salted hash is stored, in `Data\Config\Access.json`. It cannot be recovered; if lost, delete that file and set a new one.
-- Profiles: Professional (everything, cannot be edited), Work (hides Tweaks, Optimizer, Custom Commands), Beginner (Quick Fixes, Service Log, Network, Printers, Reports). Create your own: tick pages, "Save as New Profile". "Use Selected Profile" sets the one the program starts with. Safe mode still hides its pages on top of the profile.
-- Giving the program to others: Export Policy for Build > save as `Core\AccessPolicy.json` > `python build/bundle.py` > `build/Build-Exe.ps1`. The exe carries your hash and profiles; others cannot set a different owner password. Give only the exe, not the source folder.
-- Limits: this is a convenience lock. A person with Administrator rights on the PC can edit or delete files in `Data`, change `Settings.json`, or run the source. A local `Access.json` with a different owner is ignored when the exe carries yours, but a copy that reuses your hash can change the profile on that PC. Keep AccessPolicy.json private (it holds the hash); use a long password.
-- Language: the **EN | عربي** button in the window header switches language for any user.
+- There is no Admin & Access page, owner password or access profile. Everyone who runs a copy gets the same program.
+- The program name (IT HELP DESK PRO), the logo and the founder credit (Eng. Yousef Ahmed) are fixed. No setting, page or file next to the exe changes them.
+- Only the builder changes them: edit the source (`Core\Branding.ps1`, `UI\MainWindow.xaml`, `Assets\Logo.png`), then run `python build/bundle.py`. That writes the new seal (`Core\BrandSeal.txt` and the seal inside the bundle). If you regenerate the bundle some other way, run `python build/brandseal.py --bundle`.
+- At startup the program recomputes the seal from the name, credit text, logo bytes and the credit elements in the window. A mismatch shows a message and the program closes. While it runs the credit is put back every minute and after each language change.
+- Limits (honest): this is PowerShell. A person who has the source, or who unpacks the exe, can change the text and recompute the seal. It stops casual and accidental changes. For stronger protection give people only the code-signed exe (`docs\CODE-SIGNING.md`) and never the source folder.

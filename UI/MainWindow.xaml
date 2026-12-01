@@ -302,16 +302,6 @@
                                 Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
-                        <TextBlock x:Name="lblNavOwner" Text="OWNER"
-                                   Foreground="#E0A458"
-                                   FontSize="11"
-                                   Margin="18,12,0,6"/>
-
-                        <Button x:Name="btnAccess" Content="Admin &amp; Access" Tag="Access"
-                                ToolTip="Owner only: access profiles and owner password. Shortcut: Ctrl+Shift+A"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
-                                HorizontalContentAlignment="Left" Padding="15,0"/>
-
                     </StackPanel>
 
                 </ScrollViewer>
@@ -1598,65 +1588,6 @@
                 </ScrollViewer>
 
                 <!-- ================================== -->
-                <!-- ADMIN AND ACCESS (owner only) -->
-                <!-- ================================== -->
-
-                <ScrollViewer x:Name="pageAccess" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel>
-
-                    <TextBlock Text="Admin &amp; Access" FontSize="20" FontWeight="Bold" Margin="0,0,0,4"/>
-                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"
-                               Text="Owner only. Choose which pages each kind of user can see. The program starts with the active profile. Leaving this page locks it again."/>
-
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Text="Access profiles" Style="{StaticResource CardTitle}"/>
-                            <TextBlock x:Name="txtAccessActive" Style="{StaticResource Muted}" Margin="0,0,0,6" Text="Active profile on this program: Professional"/>
-                            <DataGrid x:Name="dgAccessProfiles" Height="120">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Profile" Binding="{Binding Name}" Width="*"/>
-                                    <DataGridTextColumn Header="Pages" Binding="{Binding Pages}" Width="140"/>
-                                    <DataGridTextColumn Header="Status" Binding="{Binding Active}" Width="100"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                            <WrapPanel Margin="0,8,0,0">
-                                <Button x:Name="btnAccessUse" Content="Use Selected Profile" Height="32" Margin="0,0,8,0" FontWeight="Bold"/>
-                                <Button x:Name="btnAccessDelete" Content="Delete Selected Profile" Height="32" Margin="0,0,8,0" Background="#B83232"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Text="Pages in the selected profile" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
-                                       Text="Select a profile above, tick the pages it may open, then Save Changes. Dashboard is always visible. Safe mode still hides its pages on top of the profile."/>
-                            <WrapPanel x:Name="wpAccessPages" Margin="0,0,0,6"/>
-                            <WrapPanel>
-                                <Button x:Name="btnAccessSave" Content="Save Changes to Profile" Height="32" Margin="0,0,16,0" Background="#1F8A4C"/>
-                                <TextBox x:Name="txtProfileName" Style="{StaticResource InputBox}" Width="180" Height="32" Margin="0,0,8,0"/>
-                                <Button x:Name="btnAccessNew" Content="Save as New Profile" Height="32" Margin="0,0,8,0" Background="#414957"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Text="Owner password and distribution" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
-                                       Text="To lock a copy you give to others: Export Policy, save it as Core\AccessPolicy.json, rebuild the exe. The exe then carries your password hash and profiles and nobody else can set a password. Give people only the compiled exe, not the source folder. This is a convenience lock: a person with Administrator rights on a PC can still edit or delete files in the Data folder."/>
-                            <WrapPanel>
-                                <Button x:Name="btnAccessPassword" Content="Change Owner Password" Height="32" Margin="0,0,8,0" Background="#414957"/>
-                                <Button x:Name="btnAccessExport" Content="Export Policy for Build" Height="32" Margin="0,0,8,0" Background="#1F8A4C"/>
-                                <Button x:Name="btnAccessLock" Content="Lock Now" Height="32" Background="#414957"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-
-                </StackPanel>
-                </ScrollViewer>
-
-                <!-- ================================== -->
                 <!-- SETTINGS -->
                 <!-- ================================== -->
 
@@ -1673,23 +1604,6 @@
                             <TextBlock Text="Settings" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                             <TextBlock Text="Simple settings in groups. Press Save Settings to keep your changes."
                                        Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
-
-                            <Border Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <TextBlock Text="Branding" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
-                                    <TextBlock Text="Name shown in the program (company, person or organization)" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
-                                    <TextBox x:Name="txtBrandName" Style="{StaticResource InputBox}" Width="320" MaxLength="40" HorizontalAlignment="Left" Margin="0,0,0,12"/>
-                                    <TextBlock Text="Logo shown in the program" Style="{StaticResource Muted}" Margin="0,0,0,6"/>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Image x:Name="imgBrandPreview" Width="72" Height="72" Stretch="Uniform" Margin="0,0,14,0"/>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <Button x:Name="btnBrandLogo" Content="Choose Logo..." Width="160" Height="34" Margin="0,0,0,6"/>
-                                            <Button x:Name="btnBrandLogoReset" Content="Use Default Logo" Width="160" Height="34" Background="#414957"/>
-                                        </StackPanel>
-                                    </StackPanel>
-                                    <TextBlock Text="Picture files only (png, jpg, bmp, gif, ico), up to 8 MB. Empty name = default name." Style="{StaticResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </Border>
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>

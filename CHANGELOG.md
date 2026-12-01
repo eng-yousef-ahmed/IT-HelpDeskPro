@@ -1,11 +1,11 @@
 # Changelog
 
 ## Unreleased (after 10.0)
-- Admin & Access page (owner password, access profiles Professional / Work / Beginner, export for build), Ctrl+Shift+A.
 - Language button (EN | عربي) in the window header.
 - docs/CODE-SIGNING.md (prepared only).
-- Settings page rebuilt in simple groups: Branding (name and logo), Language and start page, Behavior (safe-mode status), Defaults and cleanup, Updates, Backup (open data/logs folder, export/import settings, restore defaults).
-- Founder credit (Eng. Yousef Ahmed) is fixed: watermark and card on Settings, credit line under the menu. Restore Defaults keeps safe mode and branding.
+- Settings page rebuilt in simple groups: Language and start page, Behavior (safe-mode status), Defaults and cleanup, Updates, Backup (open data/logs folder, export/import settings, restore defaults).
+- Founder credit (Eng. Yousef Ahmed) is fixed: watermark and card on Settings, credit line under the menu. Restore Defaults keeps safe mode.
+- Branding is locked: name, logo and founder credit cannot be changed from the program or by files. Startup integrity check (seal) refuses to run a modified copy. Admin & Access, owner password and profiles removed. docs/ADMIN-GUIDE.md section 7.
 - Update modes in Settings: Notify only (default), Automatic, Manual (Update Online button), Disabled. Online address (https only) with the same SHA256 check. docs/ONLINE-UPDATES.md.
 
 ## 10.0 (2026-11-30)

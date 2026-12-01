@@ -44,7 +44,7 @@ stor2=stor2.replace(old_flag,"    if (-not $Script:AppDefaultPortable -and -not 
 s=s[:a]+"# ---- Embedded storage module ----\n"+stor2+"\n# ---- end storage module ----\n"+s[b:]
 
 # 2b. inline the extra modules (loader block in the main script -> file content)
-for mod in ('SafeMode','NavTools','AdminTools','BuiltinCommands','AccessControl','Branding','Updates'):
+for mod in ('SafeMode','NavTools','AdminTools','BuiltinCommands','Branding','Updates'):
     a=s.index("$%sModule = Join-Path $script:AppRoot 'Core\\%s.ps1'"%(mod,mod))
     b=s.index(". $%sModule"%mod)+len(". $%sModule"%mod)
     code=open(R+'Core/%s.ps1'%mod,encoding='utf-8-sig').read()
@@ -83,11 +83,9 @@ cat=open(R+'Core/Catalog.json',encoding='utf-8-sig').read()
 assert "\n'@" not in cat
 bcmd=open(R+'Core/BuiltinCommands.json',encoding='utf-8-sig').read()
 assert "\n'@" not in bcmd
-apol=open(R+'Core/AccessPolicy.json',encoding='utf-8-sig').read()
-assert "\n'@" not in apol
 lang=open(R+'Core/Lang.ar.json',encoding='utf-8-sig').read()
 assert "\n'@" not in lang
-s=s.replace("function Start-ITHelpDeskApp {","$script:LogoBase64 = '"+b64+"'\n\n$script:CatalogJson = @'\n"+cat+"\n'@\n\n$script:BuiltinCommandsJson = @'\n"+bcmd+"\n'@\n\n$script:AccessPolicyJson = @'\n"+apol+"\n'@\n\n$script:LangJsonB64 = '"+base64.b64encode(lang.encode('utf-8')).decode()+"'\n\nfunction Start-ITHelpDeskApp {",1)
+s=s.replace("function Start-ITHelpDeskApp {","$script:LogoBase64 = '"+b64+"'\n\n$script:CatalogJson = @'\n"+cat+"\n'@\n\n$script:BuiltinCommandsJson = @'\n"+bcmd+"\n'@\n\n$script:BrandSealExpected = '"+'0'*64+"'\n\n$script:LangJsonB64 = '"+base64.b64encode(lang.encode('utf-8')).decode()+"'\n\nfunction Start-ITHelpDeskApp {",1)
 
 # 5. restart as admin for exe
 old="""function Restart-AsAdministrator {
@@ -109,3 +107,8 @@ s=s.replace("# Portable Edition","# Portable Edition - single file",1)
 s=s.replace('\ufeff','')   # no BOM character may stay inside the text: a second BOM before #Requires makes it a command name
 open(os.path.join(OUT,'IT-HelpDeskPro-Single.ps1'),'w',encoding='utf-8-sig').write(s)
 print(len(s))
+# 6. seal the brand (name, credit, logo, founder elements): the program checks this at startup
+import sys; sys.path.insert(0, HERE)
+import brandseal
+brandseal.reseal_bundle()
+open(R+'Core/BrandSeal.txt','w',encoding='ascii',newline='').write(brandseal.source_seal()+'\n')

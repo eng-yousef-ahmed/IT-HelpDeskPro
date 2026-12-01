@@ -33,38 +33,21 @@ function Test-SafeModeActive {
 }
 
 function Test-PageBlockedBySafeMode {
-    # Name kept for the callers: a page is blocked by safe mode OR by the active access profile (Core\AccessControl.ps1).
+    # Name kept for the callers.
     param([string]$PageName)
 
     if ((Test-SafeModeActive) -and ($script:SafeModePages -contains $PageName)) { return $true }
 
-    if (Get-Command -Name Test-PageBlockedByProfile -CommandType Function -ErrorAction SilentlyContinue) { return (Test-PageBlockedByProfile $PageName) }
-
     return $false
 }
 
-# Show or hide the navigation buttons to match safe mode and the active access profile.
+# Show or hide the navigation buttons to match safe mode.
 function Update-SafeModeUi {
     $Active = Test-SafeModeActive
 
     foreach ($PageName in @($script:NavButtons.Keys)) {
-        if ($PageName -eq 'Access') { continue }
         if (Test-PageBlockedBySafeMode $PageName) { $script:NavButtons[$PageName].Visibility = [System.Windows.Visibility]::Collapsed }
         else                                      { $script:NavButtons[$PageName].Visibility = [System.Windows.Visibility]::Visible }
-    }
-
-    # Admin & Access: its menu button is shown only for a profile that allows everything (open it with Ctrl+Shift+A otherwise).
-    $ShowOwner = $true
-    if (Get-Command -Name Get-AccessProfile -CommandType Function -ErrorAction SilentlyContinue) {
-        if ($null -ne $script:AccessPolicy) { $ShowOwner = Test-ProfileAllowsAll (Get-AccessProfile $script:AccessPolicy ([string]$script:AccessPolicy.ActiveProfile)) }
-    }
-    if ($script:NavButtons.ContainsKey('Access')) {
-        if ($ShowOwner) { $script:NavButtons['Access'].Visibility = [System.Windows.Visibility]::Visible }
-        else            { $script:NavButtons['Access'].Visibility = [System.Windows.Visibility]::Collapsed }
-    }
-    if ($script:UI.ContainsKey('lblNavOwner')) {
-        if ($ShowOwner) { $script:UI.lblNavOwner.Visibility = [System.Windows.Visibility]::Visible }
-        else            { $script:UI.lblNavOwner.Visibility = [System.Windows.Visibility]::Collapsed }
     }
 
     if ($script:UI.ContainsKey('lblNavAdvanced')) {
@@ -81,15 +64,14 @@ function Update-SafeModeUi {
 
     if ($script:UI.ContainsKey('txtPrivilege')) {
         $Base = [string]$script:UI.txtPrivilege.Text
-        while ($Base -match ' \((safe mode|profile: [^)]*)\)$') { $Base = $Base -replace ' \((safe mode|profile: [^)]*)\)$', '' }
+        while ($Base -match ' \(safe mode\)$') { $Base = $Base -replace ' \(safe mode\)$', '' }
         if ($Active) { $Base += ' (safe mode)' }
-        if ($null -ne $script:AccessPolicy -and [string]$script:AccessPolicy.ActiveProfile -ne 'Professional') { $Base += (' (profile: {0})' -f [string]$script:AccessPolicy.ActiveProfile) }
         $script:UI.txtPrivilege.Text = $Base
     }
 
     # If the user is looking at a page that just became hidden, go back to the dashboard.
     foreach ($PageName in @($script:Pages.Keys)) {
-        if ($PageName -ne 'Access' -and (Test-PageBlockedBySafeMode $PageName) -and $script:Pages[$PageName].Visibility -eq [System.Windows.Visibility]::Visible) {
+        if ((Test-PageBlockedBySafeMode $PageName) -and $script:Pages[$PageName].Visibility -eq [System.Windows.Visibility]::Visible) {
             Show-AppPage 'Dashboard'
             break
         }
