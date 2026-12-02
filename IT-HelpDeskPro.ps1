@@ -146,6 +146,15 @@ if (-not (Test-Path -LiteralPath $BrandingModule)) {
 
 . $BrandingModule
 
+$DeviceSerialModule = Join-Path $script:AppRoot 'Core\DeviceSerial.ps1'
+
+if (-not (Test-Path -LiteralPath $DeviceSerialModule)) {
+    Show-FatalError "Device serial module not found:`n$DeviceSerialModule"
+    return
+}
+
+. $DeviceSerialModule
+
 $UpdatesModule = Join-Path $script:AppRoot 'Core\Updates.ps1'
 
 if (-not (Test-Path -LiteralPath $UpdatesModule)) {
@@ -529,7 +538,8 @@ $script:SharedHelperNames = @(
     'Get-SafeValue', 'Get-IPv4Address', 'ConvertTo-SizeText', 'Get-FolderSizeBytes',
     'Test-ProtectedPath', 'Write-Sink', 'New-OpResult', 'Remove-ChildItemsSafe',
     'ConvertTo-CleanToolOutput', 'Invoke-ExternalTool', 'New-RestorePointSafe',
-    'Get-BlockExeFiles', 'Get-FirewallBlockMap', 'Test-PingHost', 'Convert-DnsRecordToText'
+    'Get-BlockExeFiles', 'Get-FirewallBlockMap', 'Test-PingHost', 'Convert-DnsRecordToText',
+    'Test-SerialUsable', 'Select-DeviceSerial', 'Get-DeviceSerialInfo'
 )
 
 # ==========================================================
@@ -566,14 +576,7 @@ function Invoke-WorkerQuickScan {
         $D.RAM = '{0} GB' -f [math]::Round($CS.TotalPhysicalMemory / 1GB, 2)
     } catch { }
 
-    try {
-        $Bios   = Get-CimInstance Win32_BIOS -ErrorAction Stop | Select-Object -First 1
-        $Serial = Get-SafeValue $Bios.SerialNumber
-        if ($Serial -match 'To Be Filled|Default String|System Serial Number|Not Specified|0123456789') {
-            $Serial = 'Not Available'
-        }
-        $D.Serial = $Serial
-    } catch { }
+    try { $D.Serial = [string](Get-DeviceSerialInfo).Serial } catch { }
 
     try {
         $Cpu = Get-CimInstance Win32_Processor -ErrorAction Stop | Select-Object -First 1
@@ -610,11 +613,8 @@ function Invoke-WorkerDiagnostics {
     $RamGB    = [math]::Round($Computer.TotalPhysicalMemory / 1GB, 2)
 
     $Serial = 'Not Available'
-    try {
-        $BiosMain = Get-CimInstance Win32_BIOS -ErrorAction Stop | Select-Object -First 1
-        $Serial   = Get-SafeValue $BiosMain.SerialNumber
-        if ($Serial -match 'To Be Filled|Default String|System Serial Number|Not Specified|0123456789') { $Serial = 'Not Available' }
-    } catch { }
+    $SerialInfo = $null
+    try { $SerialInfo = Get-DeviceSerialInfo; $Serial = [string]$SerialInfo.Serial } catch { }
 
     $Uptime = (Get-Date) - $OS.LastBootUpTime
 
@@ -625,6 +625,10 @@ function Invoke-WorkerDiagnostics {
     $L.Add('Computer Name: ' + $env:COMPUTERNAME)
     $L.Add('Username: ' + $env:USERNAME)
     $L.Add('Serial Number: ' + $Serial)
+    if ($null -ne $SerialInfo) {
+        $L.Add('  ' + [string]$SerialInfo.Note)
+        foreach ($Line in @($SerialInfo.Details)) { $L.Add('  checked - ' + $Line) }
+    }
     $L.Add('')
     $L.Add('WINDOWS INFORMATION')
     $L.Add('==========================================')
@@ -3141,7 +3145,7 @@ function Invoke-WorkerDeviceReport {
 
     AddRow $System 'Computer name' $env:COMPUTERNAME
     if ($CS)   { AddRow $System 'Manufacturer / model' ('{0} {1}' -f $CS.Manufacturer, $CS.Model); AddRow $System 'Signed-in user' $CS.UserName; AddRow $System 'Domain / workgroup' $CS.Domain }
-    if ($Bios) { AddRow $System 'Serial number' $Bios.SerialNumber }
+    try { $SerialInfo = Get-DeviceSerialInfo; AddRow $System 'Serial number' $SerialInfo.Serial; AddRow $System 'Serial source' $SerialInfo.Note } catch { if ($Bios) { AddRow $System 'Serial number' $Bios.SerialNumber } }
     if ($OS)   {
         AddRow $System 'Windows' ('{0} (build {1})' -f $OS.Caption, $OS.BuildNumber)
         $Up = (Get-Date) - $OS.LastBootUpTime

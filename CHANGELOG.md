@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (after 10.0)
+- Serial number: robust lookup (BIOS, system product, chassis, motherboard, WMI, wmic, registry). OEM placeholders ("To be filled by O.E.M.", "Default string", zeros ...) are ignored. Custom builds show the motherboard serial; hardware with no serial says so plainly and shows the machine ID. Dashboard, diagnostics report and Hardware page.
 - Language button (EN | عربي) in the window header.
 - docs/CODE-SIGNING.md (prepared only).
 - Settings page rebuilt in simple groups: Language and start page, Behavior (safe-mode status), Defaults and cleanup, Updates, Backup (open data/logs folder, export/import settings, restore defaults).

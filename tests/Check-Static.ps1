@@ -333,6 +333,46 @@ Check 'bundle.py reads sources without keeping BOMs' ((Get-Content -LiteralPath 
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green
 
+# ---- device serial number: placeholders ignored, fallbacks in order, never throws ----
+. (Join-Path $Root 'Core/DeviceSerial.ps1')
+$BadSerials = @('To Be Filled By O.E.M.', 'to be filled by oem', 'Default string', 'System Serial Number', 'Not Specified', '0123456789', '1234567890', '0000000000', 'FFFFFFFF', 'None', 'N/A', 'Unknown', 'Chassis Serial Number', 'Base Board Serial Number', 'Type2 - Board Serial Number', 'xxxxxxxx', '', '   ', '0', 'OEM', 'Not Applicable', 'To be filled by O.E.M')
+$BadLeft = @($BadSerials | Where-Object { Test-SerialUsable $_ })
+Check 'serial: OEM placeholders and empty values are not serial numbers' ($BadLeft.Count -eq 0) ($BadLeft -join ' | ')
+$GoodSerials = @('PF3ABCDE', '5CG1234XYZ', 'MB-2024-0001', 'M80-12345678', 'VMware-56 4d 12 34', 'Z1D2E3F4G5')
+$GoodLeft = @($GoodSerials | Where-Object { -not (Test-SerialUsable $_) })
+Check 'serial: real serial numbers are accepted' ($GoodLeft.Count -eq 0) ($GoodLeft -join ' | ')
+$Pick = Select-DeviceSerial @([pscustomobject]@{ Source = 'BIOS'; Value = 'To Be Filled By O.E.M.' }, [pscustomobject]@{ Source = 'chassis'; Value = 'Default string' }, [pscustomobject]@{ Source = 'motherboard'; Value = 'M80-7788' })
+Check 'serial: custom build, the placeholder BIOS is skipped and the motherboard serial is used' ($Pick.Found -and $Pick.Serial -eq 'M80-7788' -and $Pick.Source -eq 'motherboard')
+$Pick = Select-DeviceSerial @([pscustomobject]@{ Source = 'BIOS'; Value = 'PF3ABCDE' }, [pscustomobject]@{ Source = 'motherboard'; Value = 'M80-7788' })
+Check 'serial: branded PC, the BIOS serial wins over the board' ($Pick.Source -eq 'BIOS' -and $Pick.Serial -eq 'PF3ABCDE')
+$Pick = Select-DeviceSerial @([pscustomobject]@{ Source = 'BIOS'; Value = 'None' }, $null, [pscustomobject]@{ Source = 'motherboard'; Value = '' })
+Check 'serial: nothing usable gives Found = false' (-not $Pick.Found -and $Pick.Serial -eq '')
+$Info = Get-DeviceSerialInfo
+Check 'serial: the lookup never throws and always returns text and a note' (($null -ne $Info) -and ([string]$Info.Serial).Length -gt 0 -and ([string]$Info.Note).Length -gt 0)
+Check 'serial: honest message when the hardware has none (not just "Not Available")' ($Info.Found -or ([string]$Info.Serial -like 'Not set by the maker*' -or [string]$Info.Serial -like 'None in firmware*'))
+# simulated machines: Get-CimInstance is replaced for these checks only
+function Get-CimInstance { param([string]$ClassName, $ErrorAction)
+    switch ($ClassName) {
+        'Win32_BIOS'                   { [pscustomobject]@{ SerialNumber = $script:SimBios } }
+        'Win32_ComputerSystemProduct'  { [pscustomobject]@{ IdentifyingNumber = $script:SimProd; UUID = '4C4C4544-0042-5310-8052-B8C04F4D5A33' } }
+        'Win32_SystemEnclosure'        { [pscustomobject]@{ SerialNumber = $script:SimChassis } }
+        'Win32_BaseBoard'              { [pscustomobject]@{ SerialNumber = $script:SimBoard } }
+    }
+}
+$script:SimBios = 'To Be Filled By O.E.M.'; $script:SimProd = 'To Be Filled By O.E.M.'; $script:SimChassis = 'Default string'; $script:SimBoard = 'M80-7788-ZX'
+$I1 = Get-DeviceSerialInfo
+Check 'serial: simulated custom build (Core Ultra desktop), the board serial is shown and labelled' ($I1.Found -and $I1.Value -eq 'M80-7788-ZX' -and $I1.Serial -like '*motherboard*' -and $I1.Note -like '*custom build*' -and (@($I1.Details) -join ';') -like '*placeholder, ignored*')
+$script:SimBios = 'PF3ABCDE'
+$I2 = Get-DeviceSerialInfo
+Check 'serial: simulated branded laptop, the BIOS serial is shown as it is' ($I2.Found -and $I2.Serial -eq 'PF3ABCDE' -and $I2.Source -eq 'BIOS')
+$script:SimBios = 'None'; $script:SimBoard = ''
+$I3 = Get-DeviceSerialInfo
+Check 'serial: simulated board with nothing, honest message plus the machine ID' ((-not $I3.Found) -and $I3.Serial -like 'None in firmware (ID: 4C4C4544*' -and $I3.Note -like '*no serial number in its firmware*')
+Remove-Item Function:\Get-CimInstance
+Check 'serial: the three helpers are copied into the worker runspaces' (($MainText -match "'Test-SerialUsable', 'Select-DeviceSerial', 'Get-DeviceSerialInfo'"))
+Check 'serial: the dashboard scan, the diagnostics report and the hardware page use the fallback lookup' ((([regex]::Matches($MainText, 'Get-DeviceSerialInfo')).Count -ge 3) -and ($MainText -notmatch 'Get-SafeValue \$Bios(Main)?\.SerialNumber'))
+Check 'serial: the single-file bundle contains the serial module' ((Get-Content -LiteralPath (Join-Path $Root 'build/IT-HelpDeskPro-Single.ps1') -Raw) -match 'function Get-DeviceSerialInfo')
+
 # ---- brand seal inside the single-file bundle ----
 $BLogo = [regex]::Match($SingleText, '(?m)^\$script:LogoBase64 = ''([A-Za-z0-9+/=]+)''').Groups[1].Value
 $BSeal = [regex]::Match($SingleText, '(?m)^\$script:BrandSealExpected = ''([0-9a-f]{64})''').Groups[1].Value
