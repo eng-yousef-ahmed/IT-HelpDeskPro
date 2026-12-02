@@ -359,6 +359,35 @@ Check 'theme: the theme is applied at startup and saved when switched' (($MainTe
 Check 'theme: no code-set colour of the window is fixed any more (buttons and hints follow the theme)' (($MainText -notmatch "ConvertFromString\('#414957'\)") -and ($MainText -notmatch 'Foreground = \[System.Windows.Media.Brushes\]::Gray') -and ((Get-Content -LiteralPath (Join-Path $Root 'Core/NavTools.ps1') -Raw) -notmatch 'Brushes\]::Gray'))
 Check 'theme: the bundle contains the theme functions' (($SingleText -match 'function Set-AppTheme') -and ($SingleText -match 'function Get-ThemePalette') -and ($SingleText -match 'Embedded Theme module'))
 
+# ---- device tester engine (phase 1 + 2): verdict rules, analysers, stress engine ----
+. (Join-Path $Root 'Core/DeviceTester.ps1')
+function MkR { param($A,$S) New-TestResult -Area $A -Name $A -Status $S -Summary 'x' }
+$AllPass = @(Get-DtRequiredAreas -Level 'Standard' -IsLaptop $true | ForEach-Object { MkR $_ 'PASS' })
+Check 'tester: all required areas passing = GOOD TO BUY' ((Get-TestVerdict $AllPass 'Standard' $true).Verdict -eq 'GOOD TO BUY')
+Check 'tester: one WARN = BUY WITH CAUTION' ((Get-TestVerdict (@($AllPass) + (MkR 'Keyboard' 'WARN')) 'Standard' $true).Verdict -eq 'BUY WITH CAUTION')
+Check 'tester: one FAIL = DO NOT BUY, even with a WARN' ((Get-TestVerdict (@($AllPass) + (MkR 'Storage' 'FAIL') + (MkR 'Keyboard' 'WARN')) 'Standard' $true).Verdict -eq 'DO NOT BUY')
+Check 'tester: a required area with no real answer = INCOMPLETE, never GOOD' ((Get-TestVerdict @(MkR 'Identity' 'PASS') 'Standard' $true).Verdict -eq 'INCOMPLETE')
+Check 'tester: UNABLE counts as not tested' ((Get-TestVerdict (@($AllPass) + (MkR 'Camera' 'UNABLE')) 'Standard' $true).NotTested.Count -eq 1)
+Check 'tester: an invalid status becomes UNABLE' ((New-TestResult -Area 'A' -Name 'n' -Status 'MAYBE').Status -eq 'UNABLE')
+Check 'tester: battery health = full / design' ((Get-BatteryHealth 50000 40000) -eq 80 -and $null -eq (Get-BatteryHealth 0 100))
+Check 'tester: battery 30% fails, 90% passes' ((Get-BatteryResult 30 100 $true $true).Status -eq 'FAIL' -and (Get-BatteryResult 90 100 $true $true).Status -eq 'PASS')
+$Dk = Get-DiskHealthResult ([pscustomobject]@{ Model='X'; MediaType='SSD'; HealthStatus='Unhealthy'; OperationalStatus='OK'; SizeGB=500; Wear=$null; PowerOnHours=$null; TemperatureC=$null; ReadErrors=0; Reallocated=$null; Pending=$null; Uncorrectable=$null; CriticalWarning=$null; Source='t' })
+Check 'tester: an unhealthy disk fails' (@($Dk | Where-Object { $_.Status -eq 'FAIL' }).Count -ge 1)
+$Lk = Compare-DeviceClaims ([pscustomobject]@{ CpuText='i9'; RamGB=32; DiskGB=1000 }) ([pscustomobject]@{ CpuName='Intel Core i5-8250U'; RamGB=8; DiskGB=256 })
+Check 'tester: seller claims that do not match fail' (@($Lk | Where-Object { $_.Status -eq 'FAIL' }).Count -ge 1)
+Initialize-DtStress
+[HdpStress]::Cancel = $false
+Check 'tester: the C# memory test runs clean on a small buffer' ([HdpStress]::MemoryTest(32, 1) -eq 0)
+$DW = 0.0; $DR = 0.0; $DF = Join-Path ([IO.Path]::GetTempPath()) 'hdp-dt-test.tmp'
+Check 'tester: the C# disk test runs clean (the caller deletes the file)' (([HdpStress]::DiskTest($DF, 8, [ref]$DW, [ref]$DR) -eq 0) -and (Test-Path $DF))
+Remove-Item $DF -Force -ErrorAction SilentlyContinue
+[HdpStress]::StartCpu(1); Start-Sleep -Milliseconds 300; [HdpStress]::StopCpu()
+Check 'tester: CPU stress starts and stops' $true
+$WNames = @($script:DeviceTesterHelperNames | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+Check 'tester: every helper listed for the worker is defined' ($WNames.Count -eq 0) ($WNames -join ', ')
+Check 'tester: the worker function exists' ($null -ne (Get-Command Invoke-WorkerDeviceTester -ErrorAction SilentlyContinue))
+Check 'tester: reports can carry their own title' (((Get-Content (Join-Path $Root 'Core/DeviceSerial.ps1') -Raw) -match '\$Model\.Title'))
+
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green
 

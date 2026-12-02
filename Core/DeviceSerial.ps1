@@ -478,7 +478,7 @@ table.grid th{background:#f2f6fa;border-bottom:1px solid #dde3ea}
 .foot{margin-top:28px;color:#8a949e;font-size:11px;border-top:1px solid #dde3ea;padding-top:8px}
 @media print{body{margin:0;max-width:none}}
 </style></head><body>
-<div class="head">$Logo<div><h1>Device Inventory Report</h1>
+<div class="head">$Logo<div><h1>$(Enc $(if ($Model.Title) { [string]$Model.Title } else { 'Device Inventory Report' }))</h1>
 <div class="sub">$(Enc $Model.Computer) &middot; $(Enc $Model.Date)</div>
 <div class="sub">$Who</div></div></div>
 $($Body.ToString())
@@ -528,7 +528,7 @@ function ConvertTo-InventoryXlsx {
     function Cell { param([string]$Ref, [string]$Text, [int]$Style) if ($Text -eq '') { return ('<c r="{0}" s="{1}"/>' -f $Ref, $Style) }; return ('<c r="{0}" s="{1}" t="inlineStr"><is><t xml:space="preserve">{2}</t></is></c>' -f $Ref, $Style, (X $Text)) }
 
     # header block (rows 1-3)
-    $R = 1; [void]$Rows.Append('<row r="1" ht="30" customHeight="1">' + (Cell 'B1' 'Device Inventory Report' 1) + '</row>'); $Merges.Add('B1:G1')
+    $R = 1; [void]$Rows.Append('<row r="1" ht="30" customHeight="1">' + (Cell 'B1' $(if ($Model.Title) { [string]$Model.Title } else { 'Device Inventory Report' }) 1) + '</row>'); $Merges.Add('B1:G1')
     $R = 2; [void]$Rows.Append('<row r="2" ht="18" customHeight="1">' + (Cell 'B2' ('{0}   |   {1}' -f $Model.Computer, $Model.Date) 2) + '</row>'); $Merges.Add('B2:G2')
     $Who = @(); if ($Model.Client) { $Who += ('Employee / client: ' + $Model.Client) }; if ($Model.Tech) { $Who += ('Technician: ' + $Model.Tech) }
     $R = 3; [void]$Rows.Append('<row r="3" ht="18" customHeight="1">' + (Cell 'B3' ($Who -join '   |   ') 2) + '</row>'); $Merges.Add('B3:G3')
