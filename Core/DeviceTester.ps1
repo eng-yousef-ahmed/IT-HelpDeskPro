@@ -1133,6 +1133,49 @@ function Save-DtResultsJson {
     return $Path
 }
 
+function Compare-DtRuns {
+    # Two saved runs (objects from Save-DtResultsJson). Returns rows: Area, Test, Before, After, Change (Worse / Better / Same / New / Gone).
+    param($Before, $After)
+
+    $Rank = @{ FAIL = 0; WARN = 1; UNABLE = 2; SKIPPED = 2; PASS = 3 }
+    $Key = { param($R) ([string]$R.Area + '|' + [string]$R.Name) }
+    $B = @{}; foreach ($R in @($Before.Results)) { if ($null -ne $R) { $B[(& $Key $R)] = $R } }
+    $A = @{}; foreach ($R in @($After.Results)) { if ($null -ne $R) { $A[(& $Key $R)] = $R } }
+    $Rows = New-Object System.Collections.Generic.List[object]
+    foreach ($K in (@($B.Keys) + @($A.Keys) | Sort-Object -Unique)) {
+        $Old = $B[$K]; $New = $A[$K]
+        $Change = 'Same'
+        if ($null -eq $Old) { $Change = 'New' }
+        elseif ($null -eq $New) { $Change = 'Gone' }
+        elseif ([string]$Old.Status -ne [string]$New.Status) {
+            if ([int]$Rank[[string]$New.Status] -lt [int]$Rank[[string]$Old.Status]) { $Change = 'Worse' }
+            elseif ([int]$Rank[[string]$New.Status] -gt [int]$Rank[[string]$Old.Status]) { $Change = 'Better' }
+            else { $Change = 'Changed' }
+        }
+        $Src = $New; if ($null -eq $Src) { $Src = $Old }
+        $Rows.Add([ordered]@{ Area = [string]$Src.Area; Test = [string]$Src.Name; Before = $(if ($Old) { [string]$Old.Status } else { '-' }); After = $(if ($New) { [string]$New.Status } else { '-' }); Change = $Change })
+    }
+    return @($Rows.ToArray())
+}
+
+function Get-DtCompareModel {
+    param($Before, $After, [string]$LogoB64 = '', [string]$Computer = '')
+
+    $Rows = @(Compare-DtRuns $Before $After)
+    $Order = @{ Worse = 0; Changed = 1; New = 2; Gone = 3; Better = 4; Same = 5 }
+    $Sorted = @($Rows | Sort-Object @{ Expression = { $Order[[string]$_.Change] } }, @{ Expression = { $_.Area } })
+    $Head = New-Object System.Collections.Generic.List[object]
+    $Head.Add([pscustomobject]@{ K = 'Earlier run'; V = ('{0} ({1}) verdict: {2}' -f $Before.Saved, $Before.Level, $Before.Verdict) })
+    $Head.Add([pscustomobject]@{ K = 'Later run'; V = ('{0} ({1}) verdict: {2}' -f $After.Saved, $After.Level, $After.Verdict) })
+    $Head.Add([pscustomobject]@{ K = 'Got worse'; V = [string]@($Rows | Where-Object { $_.Change -eq 'Worse' }).Count })
+    $Head.Add([pscustomobject]@{ K = 'Got better'; V = [string]@($Rows | Where-Object { $_.Change -eq 'Better' }).Count })
+    $Secs = @(
+        (New-InventorySection 'Summary' 'kv' $Head),
+        (New-InventorySection 'Test by test (changes first)' 'table' $null @('Area', 'Test', 'Before', 'After', 'Change') $Sorted)
+    )
+    return [pscustomobject]@{ Title = 'Device Test Comparison'; Computer = $Computer; Date = (Get-Date -Format 'yyyy-MM-dd HH:mm'); Client = ''; Tech = ''; LogoB64 = $LogoB64; Sections = $Secs; Notes = @('A change from NOT TESTED to a result, or the reverse, is shown as Changed, not as better or worse.') }
+}
+
 $script:DeviceTesterHelperNames = @(
     'New-TestResult', 'Get-DtRequiredAreas', 'Get-TestVerdict', 'Get-BatteryHealth', 'Get-BatteryResult', 'Get-DiskHealthResult', 'ConvertFrom-SmartctlJson',
     'Get-MemoryLayoutResults', 'Compare-DeviceClaims', 'Get-EventsResults', 'Get-StressAnalysis', 'Get-KeyboardResult', 'Get-PhysicalCheckResults', 'Get-PortTestResult', 'Get-DtText',

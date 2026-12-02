@@ -408,6 +408,26 @@ $DtJ = Save-DtResultsJson -Folder (Join-Path ([IO.Path]::GetTempPath()) 'hdp-dtj
 Check 'tester: results are saved as JSON for comparing later' ((Test-Path $DtJ) -and ((Get-Content $DtJ -Raw -Encoding UTF8 | ConvertFrom-Json).Verdict -eq 'DO NOT BUY'))
 Remove-Item (Split-Path $DtJ) -Recurse -Force -ErrorAction SilentlyContinue
 
+# ---- device tester hands-on tests and compare (phases 3 and 5) ----
+. (Join-Path $Root 'Core/DeviceTesterUI.ps1')
+$Wav = New-DtToneWav -Channel 'L' -Freq 440 -Seconds 0.1
+Check 'tester: the left-channel tone is a valid stereo WAV with a silent right channel' (([System.Text.Encoding]::ASCII.GetString($Wav, 0, 4) -eq 'RIFF') -and ($Wav.Length -eq 44 + 4410 * 4) -and ($Wav[44 + 4 * 100 + 2] -eq 0) -and ($Wav[44 + 4 * 100 + 3] -eq 0))
+$KL = Get-DtKeyLayout
+Check 'tester: keyboard layout has the main keys and no duplicates' (($KL.Expected.Count -gt 70) -and ($KL.Expected.Count -eq @($KL.Expected | Sort-Object -Unique).Count) -and ($KL.Expected -contains 'Space') -and ($KL.Expected -contains 'Oem2'))
+Check 'tester: keys detected = pass, three missing = warning, four missing = fail' (((Get-KeyboardResult $KL.Expected $KL.Expected $KL.Optional).Status -eq 'PASS') -and ((Get-KeyboardResult $KL.Expected @($KL.Expected | Select-Object -Skip 3) $KL.Optional).Status -eq 'WARN') -and ((Get-KeyboardResult $KL.Expected @($KL.Expected | Select-Object -Skip 4) $KL.Optional).Status -eq 'FAIL'))
+$Ph = Get-PhysicalCheckResults @{ Liquid = $true; Scratches = $true }
+Check 'tester: a ticked liquid-damage box fails, nothing ticked passes' ((@($Ph | Where-Object { $_.Status -eq 'FAIL' }).Count -eq 1) -and ((Get-PhysicalCheckResults @{})[0].Status -eq 'PASS'))
+Check 'tester: ports: one bad port fails, only skipped ports are SKIPPED' (((Get-PortTestResult @([pscustomobject]@{ Name='a'; Outcome='OK' }, [pscustomobject]@{ Name='b'; Outcome='Bad' })).Status -eq 'FAIL') -and ((Get-PortTestResult @([pscustomobject]@{ Name='a'; Outcome='NA' })).Status -eq 'SKIPPED'))
+$RunA = [pscustomobject]@{ Saved = '2026-01-01T10:00:00'; Level = 'Quick'; Verdict = 'GOOD TO BUY'; Results = @((MkR 'Storage' 'PASS'), (MkR 'Memory' 'PASS'), (MkR 'Camera' 'PASS'), (MkR 'Audio' 'SKIPPED')) }
+$RunB = [pscustomobject]@{ Saved = '2026-01-02T10:00:00'; Level = 'Full'; Verdict = 'DO NOT BUY'; Results = @((MkR 'Storage' 'FAIL'), (MkR 'Memory' 'PASS'), (MkR 'Audio' 'PASS'), (MkR 'Ports' 'PASS')) }
+$Cmp = @(Compare-DtRuns $RunA $RunB)
+$Chg = @{}; foreach ($C in $Cmp) { $Chg[$C.Area] = $C.Change }
+Check 'tester: compare marks worse, better, same, new and gone correctly' (($Chg['Storage'] -eq 'Worse') -and ($Chg['Memory'] -eq 'Same') -and ($Chg['Audio'] -eq 'Better') -and ($Chg['Ports'] -eq 'New') -and ($Chg['Camera'] -eq 'Gone'))
+$CmpHtml = ConvertTo-InventoryHtml (Get-DtCompareModel $RunA $RunB)
+Check 'tester: the comparison report has its own title and lists the changes' (($CmpHtml -match 'Device Test Comparison') -and ($CmpHtml -match 'Worse'))
+Check 'tester: hands-on buttons wired once, with Arabic' ((($MainText -match 'btnDtGuided\s*=\s*\{ Start-DtGuided \}') -and ($MainText -match 'btnDtCompare\s*=\s*\{ Show-DtCompare \}') -and ($XamlNames -contains 'btnDtGuided') -and ($XamlNames -contains 'btnDtCompare') -and ($DtLang -match 'Compare two saved tests') -and ($DtLang -match 'Hands-on tests')))
+Check 'tester: the bundle contains the hands-on window module' (($SingleText -match 'function Invoke-DtGuidedChecks') -and ($SingleText -match 'function Show-DtCompare'))
+
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green
 

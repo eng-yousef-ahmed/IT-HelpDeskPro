@@ -44,7 +44,7 @@ stor2=stor2.replace(old_flag,"    if (-not $Script:AppDefaultPortable -and -not 
 s=s[:a]+"# ---- Embedded storage module ----\n"+stor2+"\n# ---- end storage module ----\n"+s[b:]
 
 # 2b. inline the extra modules (loader block in the main script -> file content)
-for mod in ('SafeMode','NavTools','AdminTools','BuiltinCommands','DeviceSerial','DeviceTester','Theme','Branding','Updates'):
+for mod in ('SafeMode','NavTools','AdminTools','BuiltinCommands','DeviceSerial','DeviceTester','DeviceTesterUI','Theme','Branding','Updates'):
     a=s.index("$%sModule = Join-Path $script:AppRoot 'Core\\%s.ps1'"%(mod,mod))
     b=s.index(". $%sModule"%mod)+len(". $%sModule"%mod)
     code=open(R+'Core/%s.ps1'%mod,encoding='utf-8-sig').read()

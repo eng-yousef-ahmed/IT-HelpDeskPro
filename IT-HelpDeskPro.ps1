@@ -164,6 +164,15 @@ if (-not (Test-Path -LiteralPath $DeviceTesterModule)) {
 
 . $DeviceTesterModule
 
+$DeviceTesterUIModule = Join-Path $script:AppRoot 'Core\DeviceTesterUI.ps1'
+
+if (-not (Test-Path -LiteralPath $DeviceTesterUIModule)) {
+    Show-FatalError "Device tester window module not found:`n$DeviceTesterUIModule"
+    return
+}
+
+. $DeviceTesterUIModule
+
 $ThemeModule = Join-Path $script:AppRoot 'Core\Theme.ps1'
 
 if (-not (Test-Path -LiteralPath $ThemeModule)) {
@@ -4501,7 +4510,7 @@ function Add-FixToLog {
 
 # ---- 8.1b Service log and device report ----
 
-$script:LogButtons = @('btnReportGenerate', 'btnInventory', 'btnDtQuick', 'btnDtStandard', 'btnDtFull')
+$script:LogButtons = @('btnReportGenerate', 'btnInventory', 'btnDtQuick', 'btnDtStandard', 'btnDtFull', 'btnDtGuided')
 
 function Get-ServiceLogFile {
     return (Join-Path (Get-AppStoragePaths).Config 'ServiceLog.json')
@@ -4759,20 +4768,69 @@ function Start-DeviceTest {
         -After {
             param($Result, $Extra)
             if (-not $Result.Data -or -not $Result.Data.Results) { return }
-            try {
-                $Model = Get-DtReportModel -Data $Result.Data -Tech ([string]$Extra.Tech) -LogoB64 (Get-LogoBase64) -Computer $env:COMPUTERNAME -Lang ([string]$Extra.Lang)
-                $Files = Get-InventoryFilePaths -Folder ([string]$Extra.Folder) -UserName ('DeviceTest_' + $env:COMPUTERNAME)
-                [System.IO.File]::WriteAllText($Files.Html, (ConvertTo-InventoryHtml $Model), (New-Object System.Text.UTF8Encoding($true)))
-                ConvertTo-InventoryXlsx -Model $Model -Path $Files.Xlsx
-                [void](Save-DtResultsJson -Folder ([string]$Extra.Folder) -Data $Result.Data -Verdict $Model.Verdict)
-                Add-Output 'txtLogOutput' ('VERDICT: ' + $Model.Verdict.Verdict)
-                foreach ($Rs in $Model.Verdict.Reasons) { Add-Output 'txtLogOutput' ('  - ' + $Rs) }
-                Open-PathExternal $Files.Html
-            }
-            catch { Add-Output 'txtLogOutput' ('The tests finished but the report could not be written: ' + $_.Exception.Message) }
+            $script:DtLastData = $Result.Data
+            Write-DtReport -Data $Result.Data -Folder ([string]$Extra.Folder) -Tech ([string]$Extra.Tech) -Lang ([string]$Extra.Lang)
         }
-
     if ($Started) { Show-AppPage 'Log' }
+}
+
+function Get-DtLang {
+    $L = 'en'; try { if ([string]$script:Settings.Language -eq 'ar') { $L = 'ar' } } catch { }
+    return $L
+}
+
+function Write-DtReport {
+    param($Data, [string]$Folder, [string]$Tech = '', [string]$Lang = 'en')
+
+    try {
+        $Model = Get-DtReportModel -Data $Data -Tech $Tech -LogoB64 (Get-LogoBase64) -Computer $env:COMPUTERNAME -Lang $Lang
+        $Files = Get-InventoryFilePaths -Folder $Folder -UserName ('DeviceTest_' + $env:COMPUTERNAME)
+        [System.IO.File]::WriteAllText($Files.Html, (ConvertTo-InventoryHtml $Model), (New-Object System.Text.UTF8Encoding($true)))
+        ConvertTo-InventoryXlsx -Model $Model -Path $Files.Xlsx
+        [void](Save-DtResultsJson -Folder $Folder -Data $Data -Verdict $Model.Verdict)
+        Add-Output 'txtLogOutput' ('VERDICT: ' + $Model.Verdict.Verdict)
+        foreach ($Rs in $Model.Verdict.Reasons) { Add-Output 'txtLogOutput' ('  - ' + $Rs) }
+        Open-PathExternal $Files.Html
+    }
+    catch { Add-Output 'txtLogOutput' ('The tests finished but the report could not be written: ' + $_.Exception.Message) }
+}
+
+function Start-DtGuided {
+    # Hands-on tests (windows on this thread). They are added to the last automatic run, or make a run of their own.
+    try { $Folder = Get-DtFolder } catch { Show-AppMessage ('The device test folder could not be created: ' + $_.Exception.Message); return }
+    Show-AppMessage 'Guided hands-on tests: physical inspection, keyboard, screen, touchpad, speakers, microphone, camera and ports. You can skip any step. A skipped step is reported as not tested, never as a pass.'
+    $New = @(Invoke-DtGuidedChecks)
+    $Data = $script:DtLastData
+    if ($null -eq $Data) { $Data = [pscustomobject]@{ Results = @(); Facts = $null; IsLaptop = (Get-DtIsLaptop); Level = 'Standard'; Cancelled = $false } }
+    $Areas = @($New | ForEach-Object { [string]$_.Area } | Sort-Object -Unique)
+    $Keep = @($Data.Results | Where-Object { $Areas -notcontains [string]$_.Area })
+    $Merged = [pscustomobject]@{ Results = @($Keep + $New); Facts = $Data.Facts; IsLaptop = $Data.IsLaptop; Level = $Data.Level; Cancelled = $Data.Cancelled }
+    $script:DtLastData = $Merged
+    Write-DtReport -Data $Merged -Folder $Folder -Tech ([string]$script:UI.txtLogTech.Text).Trim() -Lang (Get-DtLang)
+}
+
+function Show-DtCompare {
+    try { $Folder = Get-DtFolder } catch { Show-AppMessage ('The device test folder could not be created: ' + $_.Exception.Message); return }
+    $Pick = {
+        param([string]$Title)
+        $D = New-Object Microsoft.Win32.OpenFileDialog
+        $D.Title = $Title; $D.InitialDirectory = $Folder; $D.Filter = 'Saved device tests (DeviceTest_*.json)|DeviceTest_*.json|All JSON|*.json'
+        if ($D.ShowDialog()) { return [string]$D.FileName }
+        return ''
+    }
+    $F1 = & $Pick 'Choose the EARLIER saved test'
+    if (-not $F1) { return }
+    $F2 = & $Pick 'Choose the LATER saved test'
+    if (-not $F2) { return }
+    try {
+        $A = Get-Content -LiteralPath $F1 -Raw -Encoding UTF8 | ConvertFrom-Json
+        $B = Get-Content -LiteralPath $F2 -Raw -Encoding UTF8 | ConvertFrom-Json
+        $Model = Get-DtCompareModel -Before $A -After $B -LogoB64 (Get-LogoBase64) -Computer $env:COMPUTERNAME
+        $Out = Join-Path $Folder ('Compare_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.html')
+        [System.IO.File]::WriteAllText($Out, (ConvertTo-InventoryHtml $Model), (New-Object System.Text.UTF8Encoding($true)))
+        Open-PathExternal $Out
+    }
+    catch { Show-AppMessage ('The two tests could not be compared: ' + $_.Exception.Message) }
 }
 
 function Stop-DeviceTest {
@@ -7354,6 +7412,8 @@ $script:ClickActions = @{
     btnDtQuick                 = { Start-DeviceTest 'Quick' }
     btnDtStandard              = { Start-DeviceTest 'Standard' }
     btnDtFull                  = { Start-DeviceTest 'Full' }
+    btnDtGuided                = { Start-DtGuided }
+    btnDtCompare               = { Show-DtCompare }
     btnDtCancel                = { Stop-DeviceTest }
 
     # Network tools

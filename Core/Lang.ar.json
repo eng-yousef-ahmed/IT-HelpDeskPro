@@ -1546,5 +1546,13 @@
  {
   "e": "Stop the test",
   "a": "إيقاف الاختبار"
+ },
+ {
+  "e": "Hands-on tests (keyboard, screen, camera...)",
+  "a": "اختبارات يدوية (الكيبورد، الشاشة، الكاميرا...)"
+ },
+ {
+  "e": "Compare two saved tests",
+  "a": "مقارنة اختبارين محفوظين"
  }
 ]

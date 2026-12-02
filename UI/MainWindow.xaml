@@ -497,12 +497,14 @@
                                     <TextBox x:Name="txtDtRam" Style="{StaticResource InputBox}" Width="90" Margin="0,0,8,0"/>
                                     <TextBox x:Name="txtDtDisk" Style="{StaticResource InputBox}" Width="90"/>
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal">
+                                <WrapPanel>
                                     <Button x:Name="btnDtQuick" Content="Quick test" Height="38" Padding="18,0" Margin="0,0,8,0" Background="#1A7A42"/>
                                     <Button x:Name="btnDtStandard" Content="Standard test" Height="38" Padding="18,0" Margin="0,0,8,0" Background="#1A7A42"/>
                                     <Button x:Name="btnDtFull" Content="Full test" Height="38" Padding="18,0" Margin="0,0,8,0" Background="#1A7A42"/>
-                                    <Button x:Name="btnDtCancel" Content="Stop the test" Height="38" Padding="18,0"/>
-                                </StackPanel>
+                                    <Button x:Name="btnDtCancel" Content="Stop the test" Height="38" Padding="18,0" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnDtGuided" Content="Hands-on tests (keyboard, screen, camera...)" Height="38" Padding="18,0" Margin="0,0,8,0"/>
+                                    <Button x:Name="btnDtCompare" Content="Compare two saved tests" Height="38" Padding="18,0"/>
+                                </WrapPanel>
                             </StackPanel>
                         </Border>
 
