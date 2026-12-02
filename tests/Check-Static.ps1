@@ -446,7 +446,8 @@ function Get-CimInstance {
 }
 $InvPath = Join-Path ([System.IO.Path]::GetTempPath()) 'inv-test.html'
 $InvCsvPath = Join-Path ([System.IO.Path]::GetTempPath()) 'inv-test.csv'
-$InvRes = Invoke-WorkerInventory @{ Path = $InvPath; CsvPath = $InvCsvPath; Date = '2026-12-02 09:00'; Client = 'Ali'; Tech = 'Yousef'; LogoB64 = ''; UserName = 'Ali Hassan' } $null
+$InvXlsxPath = Join-Path ([System.IO.Path]::GetTempPath()) 'inv-test.xlsx'
+$InvRes = Invoke-WorkerInventory @{ Path = $InvPath; CsvPath = $InvCsvPath; XlsxPath = $InvXlsxPath; Date = '2026-12-02 09:00'; Client = 'Ali'; Tech = 'Yousef'; LogoB64 = ''; UserName = 'Ali Hassan' } $null
 Remove-Item Function:\Get-CimInstance
 $InvOut = ''; if (Test-Path $InvPath) { $InvOut = Get-Content -LiteralPath $InvPath -Raw }
 $InvCsvOut = ''; if (Test-Path $InvCsvPath) { $InvCsvOut = Get-Content -LiteralPath $InvCsvPath -Raw }
@@ -455,7 +456,26 @@ Check 'inventory: HTML carries serials, CPU, RAM modules, disk, graphics, USB, a
 Check 'inventory: a placeholder RAM serial and asset tag are not reported as real' (($InvOut -notmatch '>00000000<') -and ($InvOut -match 'Asset tag \(firmware\)</th><td>not set'))
 Check 'inventory: what Windows does not expose is stated, never invented' (($InvOut -match 'does not list the physical ports') -and ($InvOut -match 'Installed software \(0\)'))
 Check 'inventory: CSV row has the identity columns' (($InvCsvOut -match '"Serial"') -and ($InvCsvOut -match '"PF3ABCDE"') -and ($InvCsvOut -match '"Monitors"') -and ($InvCsvOut -match '"Ali"'))
-Remove-Item $InvPath, $InvCsvPath -ErrorAction SilentlyContinue
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$XZ = $null; $XNames = @(); $XSheet = ''; $XStyles = $null; $XWb = $null
+try {
+    $XZ = [System.IO.Compression.ZipFile]::OpenRead($InvXlsxPath)
+    $XNames = @($XZ.Entries | ForEach-Object { $_.FullName })
+    $Rd = New-Object System.IO.StreamReader(($XZ.GetEntry('xl/worksheets/sheet1.xml')).Open()); $XSheet = $Rd.ReadToEnd(); $Rd.Dispose()
+    $Rd = New-Object System.IO.StreamReader(($XZ.GetEntry('xl/styles.xml')).Open()); $XStyles = [xml]$Rd.ReadToEnd(); $Rd.Dispose()
+    $Rd = New-Object System.IO.StreamReader(($XZ.GetEntry('xl/workbook.xml')).Open()); $XWb = [xml]$Rd.ReadToEnd(); $Rd.Dispose()
+} catch { } finally { if ($XZ) { $XZ.Dispose() } }
+Check 'inventory: Excel file is a valid package with the sheet, styles and workbook parts' (($XNames -contains '[Content_Types].xml') -and ($XNames -contains 'xl/workbook.xml') -and ($XNames -contains 'xl/worksheets/sheet1.xml') -and ($XNames -contains 'xl/styles.xml') -and ($null -ne $XStyles) -and ($null -ne $XWb))
+$XSheetXml = $null; try { $XSheetXml = [xml]$XSheet } catch { }
+Check 'inventory: Excel sheet is well-formed XML with a title, section bars, tables and merged cells' (($null -ne $XSheetXml) -and ($XSheet -match 'Device Inventory Report') -and ($XSheet -match 'Memory \(RAM\)') -and ($XSheet -match 'DELL|Realtek Audio') -and ($XSheet -match '<mergeCells') -and ($XSheet -match 'PF3ABCDE'))
+Check 'inventory: Excel cells use text cells, so a value starting with = is never a formula' (($XSheet -notmatch '<f>') -and ($XSheet -match 't="inlineStr"'))
+$LogoPng = [Convert]::ToBase64String([byte[]](0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A,1,2,3,4))
+$XPath2 = Join-Path ([System.IO.Path]::GetTempPath()) 'inv-test2.xlsx'
+ConvertTo-InventoryXlsx ([pscustomobject]@{ Computer = 'PC-01'; Date = 'd'; Client = 'A'; Tech = 'T'; LogoB64 = $LogoPng; Sections = $InvSec; Notes = @('n1') }) $XPath2
+$XZ = [System.IO.Compression.ZipFile]::OpenRead($XPath2); $XNames2 = @($XZ.Entries | ForEach-Object { $_.FullName }); $XZ.Dispose()
+Check 'inventory: a PNG logo is embedded in the Excel file; a bad logo is skipped without failing' (($XNames2 -contains 'xl/media/image1.png') -and ($XNames2 -contains 'xl/drawings/drawing1.xml') -and ($XNames -notcontains 'xl/media/image1.png'))
+Remove-Item $InvPath, $InvCsvPath, $InvXlsxPath, $XPath2 -ErrorAction SilentlyContinue
 Check 'inventory: window has the button and the app wires it (click action, shared helpers, log buttons)' (($XamlNames -contains 'btnInventory') -and ($MainText -match 'btnInventory\s*=\s*\{ Start-InventoryReport \}') -and ($MainText -match "'ConvertTo-InventoryHtml'") -and ($MainText -match "LogButtons = @\('btnReportGenerate', 'btnInventory'\)"))
 Check 'inventory: the single-file bundle contains the inventory worker' ((Get-Content -LiteralPath (Join-Path $Root 'build/IT-HelpDeskPro-Single.ps1') -Raw) -match 'function Invoke-WorkerInventory')
 Check 'inventory: the report shows the edited user name and the Windows profile' (($InvOut -match 'User name for this report</th><td>Ali Hassan') -and ($InvCsvOut -match '"Report user name"') -and ($InvCsvOut -match '"Ali Hassan"'))
@@ -465,7 +485,7 @@ $InvDir = Join-Path ([System.IO.Path]::GetTempPath()) ('inv-dir-' + [guid]::NewG
 $IF1 = Get-InventoryFilePaths -Folder $InvDir -UserName 'Ali Hassan'
 Set-Content -LiteralPath $IF1.Html -Value 'x'
 $IF2 = Get-InventoryFilePaths -Folder $InvDir -UserName 'Ali Hassan' -Now ([datetime]'2026-12-02T09:05:07')
-Check 'inventory: file is named after the user; a second report for the same name gets a time stamp, nothing is overwritten' (((Split-Path $IF1.Html -Leaf) -eq 'Ali Hassan.html') -and ((Split-Path $IF1.Csv -Leaf) -eq 'Ali Hassan.csv') -and ((Split-Path $IF2.Html -Leaf) -eq 'Ali Hassan_20261202_090507.html'))
+Check 'inventory: file is named after the user; a second report for the same name gets a time stamp, nothing is overwritten' (((Split-Path $IF1.Html -Leaf) -eq 'Ali Hassan.html') -and ((Split-Path $IF1.Csv -Leaf) -eq 'Ali Hassan.csv') -and ((Split-Path $IF1.Xlsx -Leaf) -eq 'Ali Hassan.xlsx') -and ((Split-Path $IF2.Xlsx -Leaf) -eq 'Ali Hassan_20261202_090507.xlsx') -and ((Split-Path $IF2.Html -Leaf) -eq 'Ali Hassan_20261202_090507.html'))
 Remove-Item -LiteralPath $InvDir -Recurse -Force
 Check 'inventory: the user name box exists and is pre-filled from the Windows profile' (($XamlNames -contains 'txtInvUser') -and ($MainText -match 'txtInvUser\.Text = \[string\]\$env:USERNAME'))
 Check 'serial: the three helpers are copied into the worker runspaces' (($MainText -match "'Test-SerialUsable', 'Select-DeviceSerial', 'Get-DeviceSerialInfo'"))

@@ -504,6 +504,145 @@ function ConvertTo-InventoryCsv {
     return (($Head -join ',') + "`r`n" + ($Vals -join ',') + "`r`n")
 }
 
+function ConvertTo-InventoryXlsx {
+    # Writes an organised Excel workbook (one sheet): logo, title, header data, then one block per section (key/value block or table).
+    # Pure .NET zip + XML, no Excel needed. Model: same object as ConvertTo-InventoryHtml. Never throws on a bad logo (the logo is skipped).
+    param($Model, [string]$Path)
+
+    Add-Type -AssemblyName System.IO.Compression
+    function X { param($V) $S = [string]$V; $S = [regex]::Replace($S, '[\x00-\x08\x0B\x0C\x0E-\x1F]', ''); return [System.Security.SecurityElement]::Escape($S) }
+    function ColName { param([int]$I) return [string][char](64 + $I) }
+    $Widths = @(34, 28, 24, 18, 18, 24, 20)
+    $Last = 7
+    $MergeText = [int](($Widths[1..6] | Measure-Object -Sum).Sum * 1.05)
+
+    function Lines { param([string]$Text, [double]$Width) $N = 0; foreach ($Part in @(([string]$Text) -split "`n")) { $N += [math]::Max(1, [math]::Ceiling($Part.Length / [math]::Max(1, $Width * 1.05))) }; return $N }
+
+    # logo
+    $LogoBytes = $null
+    try { if ($Model.LogoB64) { $B = [Convert]::FromBase64String([string]$Model.LogoB64); if ($B.Length -gt 8 -and $B[0] -eq 0x89 -and $B[1] -eq 0x50 -and $B[2] -eq 0x4E -and $B[3] -eq 0x47) { $LogoBytes = $B } } } catch { }
+
+    $Rows = New-Object System.Text.StringBuilder
+    $Merges = New-Object System.Collections.Generic.List[string]
+    $R = 0
+    function Cell { param([string]$Ref, [string]$Text, [int]$Style) if ($Text -eq '') { return ('<c r="{0}" s="{1}"/>' -f $Ref, $Style) }; return ('<c r="{0}" s="{1}" t="inlineStr"><is><t xml:space="preserve">{2}</t></is></c>' -f $Ref, $Style, (X $Text)) }
+
+    # header block (rows 1-3)
+    $R = 1; [void]$Rows.Append('<row r="1" ht="30" customHeight="1">' + (Cell 'B1' 'Device Inventory Report' 1) + '</row>'); $Merges.Add('B1:G1')
+    $R = 2; [void]$Rows.Append('<row r="2" ht="18" customHeight="1">' + (Cell 'B2' ('{0}   |   {1}' -f $Model.Computer, $Model.Date) 2) + '</row>'); $Merges.Add('B2:G2')
+    $Who = @(); if ($Model.Client) { $Who += ('Employee / client: ' + $Model.Client) }; if ($Model.Tech) { $Who += ('Technician: ' + $Model.Tech) }
+    $R = 3; [void]$Rows.Append('<row r="3" ht="18" customHeight="1">' + (Cell 'B3' ($Who -join '   |   ') 2) + '</row>'); $Merges.Add('B3:G3')
+    $R = 4
+
+    foreach ($S in @($Model.Sections)) {
+        if ($null -eq $S) { continue }
+        $R += 2   # one empty row, then the section bar
+        $Cells = Cell ('A' + $R) ([string]$S.Title) 3
+        for ($C = 2; $C -le $Last; $C++) { $Cells += Cell ((ColName $C) + $R) '' 3 }
+        [void]$Rows.Append(('<row r="{0}" ht="22" customHeight="1">{1}</row>' -f $R, $Cells)); $Merges.Add(('A{0}:G{0}' -f $R))
+        if ($S.Note) {
+            $R++
+            $Ht = 15 * (Lines ([string]$S.Note) ($Widths | Measure-Object -Sum).Sum)
+            [void]$Rows.Append(('<row r="{0}" ht="{1}" customHeight="1">{2}</row>' -f $R, $Ht, (Cell ('A' + $R) ([string]$S.Note) 8))); $Merges.Add(('A{0}:G{0}' -f $R))
+        }
+        if ($S.Kind -eq 'table') {
+            $Cols = @($S.Columns); $Items = @($S.Items)
+            if ($Items.Count -eq 0) { $R++; [void]$Rows.Append(('<row r="{0}">{1}</row>' -f $R, (Cell ('A' + $R) 'Nothing found.' 8))); continue }
+            $R++
+            $Cells = ''; for ($C = 1; $C -le $Cols.Count; $C++) { $Cells += Cell ((ColName $C) + $R) ([string]$Cols[$C - 1]) 6 }
+            [void]$Rows.Append(('<row r="{0}" ht="20" customHeight="1">{1}</row>' -f $R, $Cells))
+            foreach ($I in $Items) {
+                $R++; $Cells = ''; $Max = 1
+                for ($C = 1; $C -le $Cols.Count; $C++) {
+                    $V = ''; $Name = [string]$Cols[$C - 1]
+                    if ($I -is [System.Collections.IDictionary]) { if ($I.Contains($Name)) { $V = [string]$I[$Name] } }
+                    elseif ($null -ne $I.PSObject.Properties[$Name]) { $V = [string]$I.PSObject.Properties[$Name].Value }
+                    $Max = [math]::Max($Max, (Lines $V $Widths[$C - 1]))
+                    $Cells += Cell ((ColName $C) + $R) $V 7
+                }
+                [void]$Rows.Append(('<row r="{0}" ht="{1}" customHeight="1">{2}</row>' -f $R, (15 * $Max), $Cells))
+            }
+        }
+        else {
+            $Items = @($S.Rows)
+            if ($Items.Count -eq 0) { $R++; [void]$Rows.Append(('<row r="{0}">{1}</row>' -f $R, (Cell ('A' + $R) 'Nothing found.' 8))); continue }
+            foreach ($I in $Items) {
+                $R++
+                $Cells = (Cell ('A' + $R) ([string]$I.K) 4) + (Cell ('B' + $R) ([string]$I.V) 5)
+                for ($C = 3; $C -le $Last; $C++) { $Cells += Cell ((ColName $C) + $R) '' 5 }
+                $Ht = 15 * [math]::Max((Lines ([string]$I.K) $Widths[0]), (Lines ([string]$I.V) $MergeText))
+                [void]$Rows.Append(('<row r="{0}" ht="{1}" customHeight="1">{2}</row>' -f $R, $Ht, $Cells)); $Merges.Add(('B{0}:G{0}' -f $R))
+            }
+        }
+    }
+    $Notes = @($Model.Notes | Where-Object { $_ })
+    if ($Notes.Count -gt 0) {
+        $R += 2
+        $Cells = Cell ('A' + $R) 'Notes about this report' 3
+        for ($C = 2; $C -le $Last; $C++) { $Cells += Cell ((ColName $C) + $R) '' 3 }
+        [void]$Rows.Append(('<row r="{0}" ht="22" customHeight="1">{1}</row>' -f $R, $Cells)); $Merges.Add(('A{0}:G{0}' -f $R))
+        foreach ($N in $Notes) { $R++; [void]$Rows.Append(('<row r="{0}" ht="{1}" customHeight="1">{2}</row>' -f $R, (15 * (Lines ([string]$N) 160)), (Cell ('A' + $R) ([string]$N) 8))); $Merges.Add(('A{0}:G{0}' -f $R)) }
+    }
+    $R += 2
+    [void]$Rows.Append(('<row r="{0}">{1}</row>' -f $R, (Cell ('A' + $R) 'Generated by IT Help Desk Pro - Eng. Yousef Ahmed' 8))); $Merges.Add(('A{0}:G{0}' -f $R))
+
+    $Ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+    $ColXml = '<cols>'; for ($C = 1; $C -le $Last; $C++) { $ColXml += ('<col min="{0}" max="{0}" width="{1}" customWidth="1"/>' -f $C, $Widths[$C - 1]) }; $ColXml += '</cols>'
+    $MergeXml = '<mergeCells count="' + $Merges.Count + '">' + (($Merges | ForEach-Object { '<mergeCell ref="' + $_ + '"/>' }) -join '') + '</mergeCells>'
+    $DrawRef = ''; if ($LogoBytes) { $DrawRef = '<drawing r:id="rId1"/>' }
+    $Sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ' + $Ns + '><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>' + $ColXml + '<sheetData>' + $Rows.ToString() + '</sheetData>' + $MergeXml + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' + $DrawRef + '</worksheet>'
+
+    $Styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+        '<fonts count="6"><font><sz val="10"/><name val="Segoe UI"/></font><font><b/><sz val="10"/><name val="Segoe UI"/></font><font><b/><sz val="18"/><color rgb="FF1877C9"/><name val="Segoe UI"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Segoe UI"/></font><font><sz val="10"/><color rgb="FF5B6672"/><name val="Segoe UI"/></font><font><i/><sz val="9"/><color rgb="FF5B6672"/><name val="Segoe UI"/></font></fonts>' +
+        '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1877C9"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F6FA"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+        '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFDDE3EA"/></left><right style="thin"><color rgb="FFDDE3EA"/></right><top style="thin"><color rgb="FFDDE3EA"/></top><bottom style="thin"><color rgb="FFDDE3EA"/></bottom><diagonal/></border></borders>' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+        '<cellXfs count="9">' +
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+        '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment vertical="center"/></xf>' +
+        '<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment vertical="center"/></xf>' +
+        '<xf numFmtId="0" fontId="3" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment vertical="center" indent="1"/></xf>' +
+        '<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment vertical="top" wrapText="1"/></xf>' +
+        '<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1"><alignment vertical="top" wrapText="1"/></xf>' +
+        '<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf>' +
+        '<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1"><alignment vertical="top" wrapText="1"/></xf>' +
+        '<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment vertical="top" wrapText="1"/></xf>' +
+        '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
+
+    $Rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+    $Parts = New-Object System.Collections.Generic.List[object]
+    $PngDefault = ''; $DrawOverride = ''
+    if ($LogoBytes) { $PngDefault = '<Default Extension="png" ContentType="image/png"/>'; $DrawOverride = '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' }
+    $Parts.Add(@('[Content_Types].xml', ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + $PngDefault + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + $DrawOverride + '</Types>')))
+    $Parts.Add(@('_rels/.rels', ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + $Rel + '/officeDocument" Target="xl/workbook.xml"/></Relationships>')))
+    $Parts.Add(@('xl/workbook.xml', ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ' + $Ns + '><bookViews><workbookView/></bookViews><sheets><sheet name="Inventory" sheetId="1" r:id="rId1"/></sheets></workbook>')))
+    $Parts.Add(@('xl/_rels/workbook.xml.rels', ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + $Rel + '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + $Rel + '/styles" Target="styles.xml"/></Relationships>')))
+    $Parts.Add(@('xl/styles.xml', $Styles))
+    $Parts.Add(@('xl/worksheets/sheet1.xml', $Sheet))
+    if ($LogoBytes) {
+        $Parts.Add(@('xl/worksheets/_rels/sheet1.xml.rels', ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + $Rel + '/drawing" Target="../drawings/drawing1.xml"/></Relationships>')))
+        $Parts.Add(@('xl/drawings/_rels/drawing1.xml.rels', ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + $Rel + '/image" Target="../media/image1.png"/></Relationships>')))
+        $Parts.Add(@('xl/drawings/drawing1.xml', ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>95250</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>38100</xdr:rowOff></xdr:from><xdr:ext cx="685800" cy="685800"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="685800" cy="685800"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>')))
+        $Parts.Add(@('xl/media/image1.png', $LogoBytes))
+    }
+
+    $Fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write)
+    try {
+        $Zip = New-Object System.IO.Compression.ZipArchive($Fs, [System.IO.Compression.ZipArchiveMode]::Create, $false)
+        try {
+            foreach ($P in $Parts) {
+                $Bytes = $P[1]
+                if ($Bytes -is [string]) { $Bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes([string]$Bytes) }
+                $Entry = $Zip.CreateEntry([string]$P[0])
+                $Out = $Entry.Open()
+                try { $Out.Write($Bytes, 0, $Bytes.Length) } finally { $Out.Dispose() }
+            }
+        }
+        finally { $Zip.Dispose() }
+    }
+    finally { $Fs.Dispose() }
+}
+
 function Invoke-WorkerInventory {
     param($A, $Sink)
 
@@ -806,12 +945,17 @@ function Invoke-WorkerInventory {
     $Model = [pscustomobject]@{ Computer = $env:COMPUTERNAME; Date = [string]$A.Date; Client = [string]$A.Client; Tech = [string]$A.Tech; LogoB64 = [string]$A.LogoB64; Sections = @($Secs.ToArray()); Notes = @($Notes.ToArray()) }
     $Html = ConvertTo-InventoryHtml $Model
     [System.IO.File]::WriteAllText([string]$A.Path, $Html, (New-Object System.Text.UTF8Encoding($true)))
+    $XlsxOk = $false
+    if ($A.XlsxPath) {
+        try { ConvertTo-InventoryXlsx $Model ([string]$A.XlsxPath); $XlsxOk = $true } catch { $Notes.Add('The Excel file could not be written: ' + $_.Exception.Message) }
+    }
     $Csv = ConvertTo-InventoryCsv $Flat
     [System.IO.File]::WriteAllText([string]$A.CsvPath, $Csv, (New-Object System.Text.UTF8Encoding($true)))
 
     $Text.Add('')
     $Text.Add('HTML report: ' + [string]$A.Path)
-    $Text.Add('CSV row (for inventory sheets): ' + [string]$A.CsvPath)
+    if ($XlsxOk) { $Text.Add('Excel report: ' + [string]$A.XlsxPath) }
+    $Text.Add('CSV row (for pasting into an inventory sheet): ' + [string]$A.CsvPath)
     foreach ($Nt in $Notes) { $Text.Add('Note: ' + $Nt) }
     return (New-OpResult $true ('Inventory report saved: ' + [string]$A.Path) ($Text -join "`r`n") $A.Path)
 }
@@ -837,10 +981,12 @@ function Get-InventoryFilePaths {
     $Base = ConvertTo-SafeFileName $UserName
     $Html = Join-Path $Folder ($Base + '.html')
     $Csv  = Join-Path $Folder ($Base + '.csv')
-    if ((Test-Path -LiteralPath $Html) -or (Test-Path -LiteralPath $Csv)) {
+    $Xlsx = Join-Path $Folder ($Base + '.xlsx')
+    if ((Test-Path -LiteralPath $Html) -or (Test-Path -LiteralPath $Csv) -or (Test-Path -LiteralPath $Xlsx)) {
         $Base = '{0}_{1}' -f $Base, $Now.ToString('yyyyMMdd_HHmmss')
         $Html = Join-Path $Folder ($Base + '.html')
         $Csv  = Join-Path $Folder ($Base + '.csv')
+        $Xlsx = Join-Path $Folder ($Base + '.xlsx')
     }
-    return [pscustomobject]@{ Html = $Html; Csv = $Csv; Name = $Base }
+    return [pscustomobject]@{ Html = $Html; Csv = $Csv; Xlsx = $Xlsx; Name = $Base }
 }

@@ -440,7 +440,7 @@
                         <Border Style="{StaticResource Card}" Margin="5,5,5,10" Padding="22">
                             <StackPanel>
                                 <TextBlock Text="Full Device Inventory" FontSize="19" FontWeight="Bold"/>
-                                <TextBlock Text="One click reads this PC: serials, specs, RAM, disks, graphics, every monitor (model and serial), ports and connections, and all installed software. It opens an HTML report (print it to PDF) and saves a CSV row for your inventory sheet."
+                                <TextBlock Text="One click reads this PC: serials, specs, RAM, disks, graphics, every monitor (model and serial), ports and connections, and all installed software. It opens an HTML report (print it to PDF) and also saves an organised Excel file and a one-row CSV for your inventory sheet."
                                            Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,12"/>
                                 <TextBlock Text="User name for this report (from the Windows profile, you can edit it). The files are saved with this name in the Inventory data folder."
                                            Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,4"/>

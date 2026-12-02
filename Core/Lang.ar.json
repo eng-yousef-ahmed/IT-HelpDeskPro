@@ -400,8 +400,8 @@
   "a": "جرد الجهاز الكامل"
  },
  {
-  "e": "One click reads this PC: serials, specs, RAM, disks, graphics, every monitor (model and serial), ports and connections, and all installed software. It opens an HTML report (print it to PDF) and saves a CSV row for your inventory sheet.",
-  "a": "بضغطة واحدة يقرأ هذا الجهاز: الأرقام التسلسلية والمواصفات والذاكرة والأقراص والكرت الرسومي وكل شاشة (الطراز والرقم التسلسلي) والمنافذ والاتصالات وكل البرامج المثبتة. يفتح تقرير HTML (اطبعه PDF) ويحفظ سطر CSV لجدول الجرد."
+  "e": "One click reads this PC: serials, specs, RAM, disks, graphics, every monitor (model and serial), ports and connections, and all installed software. It opens an HTML report (print it to PDF) and also saves an organised Excel file and a one-row CSV for your inventory sheet.",
+  "a": "بضغطة واحدة يقرأ هذا الجهاز: الأرقام التسلسلية والمواصفات والذاكرة والأقراص والكرت الرسومي وكل شاشة (الطراز والرقم التسلسلي) والمنافذ والاتصالات وكل البرامج المثبتة. يفتح تقرير HTML (اطبعه PDF) ويحفظ أيضا ملف Excel منظم وسطر CSV لجدول الجرد."
  },
  {
   "e": "Create Full Inventory Report",

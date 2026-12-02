@@ -541,7 +541,7 @@ $script:SharedHelperNames = @(
     'Get-BlockExeFiles', 'Get-FirewallBlockMap', 'Test-PingHost', 'Convert-DnsRecordToText',
     'Test-SerialUsable', 'Select-DeviceSerial', 'Get-DeviceSerialInfo',
     'ConvertTo-EdidText', 'Get-MonitorMakerName', 'Test-MonitorSerialUsable', 'ConvertFrom-EdidBytes', 'New-MonitorRecord', 'Get-MonitorInfo', 'Get-MonitorLines',
-    'Get-ChassisTypeName', 'Get-MemoryTypeName', 'New-InventorySection', 'ConvertTo-InventoryHtml', 'ConvertTo-InventoryCsv'
+    'Get-ChassisTypeName', 'Get-MemoryTypeName', 'New-InventorySection', 'ConvertTo-InventoryHtml', 'ConvertTo-InventoryCsv', 'ConvertTo-InventoryXlsx'
 )
 
 # ==========================================================
@@ -4702,6 +4702,7 @@ function Start-InventoryReport {
     $ReportArgs = @{
         Path     = $Files.Html
         CsvPath  = $Files.Csv
+        XlsxPath = $Files.Xlsx
         UserName = $UserName
         Date     = (Get-Date -Format 'yyyy-MM-dd HH:mm')
         Client   = $UserName
