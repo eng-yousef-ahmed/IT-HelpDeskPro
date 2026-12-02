@@ -1518,5 +1518,33 @@
  {
   "e": "Switch between Dark and Light mode",
   "a": "التبديل بين الوضع الداكن والفاتح"
+ },
+ {
+  "e": "Device Tester (buy or repair check)",
+  "a": "فاحص الجهاز (فحص الشراء أو الصيانة)"
+ },
+ {
+  "e": "One click checks this PC: identity and seller claims, storage health, RAM, battery, Windows errors from the last 90 days, built-in devices, security, then a stress test. It ends with a clear verdict and an HTML and Excel report. Quick takes about 3 minutes, Standard about 12, Full about 40. Standard and Full need the charger. Tests that cannot run are shown as not tested and never count as a pass.",
+  "a": "بضغطة واحدة يفحص هذا الجهاز: الهوية ومطابقة كلام البائع، صحة الهارد، الرام، البطارية، أخطاء ويندوز في آخر 90 يوما، الأجهزة الداخلية، الأمان، ثم اختبار إجهاد. وينتهي بحكم واضح وتقرير HTML وExcel. السريع نحو 3 دقائق والعادي نحو 12 والكامل نحو 40. العادي والكامل يحتاجان الشاحن. الاختبار الذي لا يعمل يظهر كغير مفحوص ولا يُحسب أبدا كنجاح."
+ },
+ {
+  "e": "What the seller claims (optional, leave empty if unknown): processor, RAM in GB, disk size in GB",
+  "a": "ما يدعيه البائع (اختياري، اتركه فارغا إن لم تعرف): المعالج، الرام بالجيجا، حجم الهارد بالجيجا"
+ },
+ {
+  "e": "Quick test",
+  "a": "اختبار سريع"
+ },
+ {
+  "e": "Standard test",
+  "a": "اختبار عادي"
+ },
+ {
+  "e": "Full test",
+  "a": "اختبار كامل"
+ },
+ {
+  "e": "Stop the test",
+  "a": "إيقاف الاختبار"
  }
 ]

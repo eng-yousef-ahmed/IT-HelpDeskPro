@@ -1766,7 +1766,7 @@ table.grid th{background:#f2f6fa;border-bottom:1px solid #dde3ea}
 .foot{margin-top:28px;color:#8a949e;font-size:11px;border-top:1px solid #dde3ea;padding-top:8px}
 @media print{body{margin:0;max-width:none}}
 </style></head><body>
-<div class="head">$Logo<div><h1>Device Inventory Report</h1>
+<div class="head">$Logo<div><h1>$(Enc $(if ($Model.Title) { [string]$Model.Title } else { 'Device Inventory Report' }))</h1>
 <div class="sub">$(Enc $Model.Computer) &middot; $(Enc $Model.Date)</div>
 <div class="sub">$Who</div></div></div>
 $($Body.ToString())
@@ -1816,7 +1816,7 @@ function ConvertTo-InventoryXlsx {
     function Cell { param([string]$Ref, [string]$Text, [int]$Style) if ($Text -eq '') { return ('<c r="{0}" s="{1}"/>' -f $Ref, $Style) }; return ('<c r="{0}" s="{1}" t="inlineStr"><is><t xml:space="preserve">{2}</t></is></c>' -f $Ref, $Style, (X $Text)) }
 
     # header block (rows 1-3)
-    $R = 1; [void]$Rows.Append('<row r="1" ht="30" customHeight="1">' + (Cell 'B1' 'Device Inventory Report' 1) + '</row>'); $Merges.Add('B1:G1')
+    $R = 1; [void]$Rows.Append('<row r="1" ht="30" customHeight="1">' + (Cell 'B1' $(if ($Model.Title) { [string]$Model.Title } else { 'Device Inventory Report' }) 1) + '</row>'); $Merges.Add('B1:G1')
     $R = 2; [void]$Rows.Append('<row r="2" ht="18" customHeight="1">' + (Cell 'B2' ('{0}   |   {1}' -f $Model.Computer, $Model.Date) 2) + '</row>'); $Merges.Add('B2:G2')
     $Who = @(); if ($Model.Client) { $Who += ('Employee / client: ' + $Model.Client) }; if ($Model.Tech) { $Who += ('Technician: ' + $Model.Tech) }
     $R = 3; [void]$Rows.Append('<row r="3" ht="18" customHeight="1">' + (Cell 'B3' ($Who -join '   |   ') 2) + '</row>'); $Merges.Add('B3:G3')
@@ -2280,6 +2280,1216 @@ function Get-InventoryFilePaths {
 }
 
 # ---- end DeviceSerial module ----
+
+
+# ---- Embedded DeviceTester module ----
+# ==========================================================
+# DEVICE TESTER ENGINE (one-click test of a laptop or PC)
+#   Part 1: result model, verdict rules, pure calculations (all testable without Windows).
+#   Part 2: collectors (read-only Windows reads), stress tests, state file, report model.
+#   Rules that never change:
+#     - every test gives ONE status: PASS, WARN, FAIL, SKIPPED (not run) or UNABLE (could not be tested, with the reason);
+#     - a failed read is never a pass: it is UNABLE, and an important area that is UNABLE or SKIPPED makes the verdict INCOMPLETE;
+#     - nothing is repaired, deleted or changed. Stress tests only load CPU, memory and a temporary file that is removed.
+#   Dot-sourced by IT-HelpDeskPro.ps1 and inlined by build/bundle.py. Worker runspaces get the names in $script:DeviceTesterHelperNames.
+# ==========================================================
+
+
+function New-TestResult {
+    # Area: Identity, Locks, Storage, Memory, Cooling, Stability, Battery, Errors, Devices, Windows, Security, Keyboard, Screen, Graphics, Camera, Audio, Ports, Touchpad, Physical
+    param([string]$Area, [string]$Name, [string]$Status, [string]$Summary = '', [string]$Detail = '', [string]$Source = '')
+
+    if (@('PASS', 'WARN', 'FAIL', 'SKIPPED', 'UNABLE') -notcontains $Status) { $Status = 'UNABLE'; if (-not $Summary) { $Summary = 'Invalid status given to the test result.' } }
+    return [pscustomobject]@{ Area = $Area; Name = $Name; Status = $Status; Summary = $Summary; Detail = $Detail; Source = $Source }
+}
+
+function Get-DtRequiredAreas {
+    # The areas that must have a real answer (not only UNABLE/SKIPPED) before the verdict may say anything other than INCOMPLETE.
+    param([string]$Level = 'Standard', [bool]$IsLaptop = $true)
+
+    $Need = New-Object System.Collections.Generic.List[string]
+    foreach ($A in 'Identity', 'Storage', 'Memory', 'Errors') { $Need.Add($A) }
+    if ($IsLaptop) { $Need.Add('Battery') }
+    if ($Level -eq 'Standard' -or $Level -eq 'Full') {
+        $Need.Add('Stability')
+        $Need.Add('Keyboard')
+        $Need.Add('Screen')
+    }
+    if ($Level -eq 'Full') {
+        foreach ($A in 'Graphics', 'Audio', 'Ports') { $Need.Add($A) }
+        if ($IsLaptop) { $Need.Add('Camera') }
+    }
+    return @($Need.ToArray())
+}
+
+function Get-TestVerdict {
+    # Order of precedence: any FAIL -> DO NOT BUY; else an important area with no real answer -> INCOMPLETE; else any WARN -> BUY WITH CAUTION; else GOOD TO BUY.
+    # Returns Verdict, Reasons (why), NotTested (every UNABLE/SKIPPED item), Counts.
+    param($Results, [string]$Level = 'Standard', [bool]$IsLaptop = $true)
+
+    $All = @($Results | Where-Object { $null -ne $_ })
+    $Reasons = New-Object System.Collections.Generic.List[string]
+    $NotTested = New-Object System.Collections.Generic.List[string]
+    $Counts = [ordered]@{ PASS = 0; WARN = 0; FAIL = 0; SKIPPED = 0; UNABLE = 0 }
+
+    foreach ($R in $All) {
+        $Counts[[string]$R.Status] = [int]$Counts[[string]$R.Status] + 1
+        if ($R.Status -eq 'UNABLE' -or $R.Status -eq 'SKIPPED') { $NotTested.Add(('{0} / {1} ({2}): {3}' -f $R.Area, $R.Name, $R.Status, $R.Summary)) }
+    }
+
+    $Fails = @($All | Where-Object { $_.Status -eq 'FAIL' })
+    $Warns = @($All | Where-Object { $_.Status -eq 'WARN' })
+    $Missing = New-Object System.Collections.Generic.List[string]
+    foreach ($Area in (Get-DtRequiredAreas -Level $Level -IsLaptop $IsLaptop)) {
+        $Real = @($All | Where-Object { $_.Area -eq $Area -and ($_.Status -eq 'PASS' -or $_.Status -eq 'WARN' -or $_.Status -eq 'FAIL') })
+        if ($Real.Count -eq 0) { $Missing.Add($Area) }
+    }
+
+    $Verdict = 'GOOD TO BUY'
+    if ($Fails.Count -gt 0) {
+        $Verdict = 'DO NOT BUY'
+        foreach ($F in $Fails) { $Reasons.Add(('{0}: {1}' -f $F.Area, $F.Summary)) }
+    }
+    elseif ($Missing.Count -gt 0) {
+        $Verdict = 'INCOMPLETE'
+        $Reasons.Add('Not enough was tested to decide. Missing areas: ' + ($Missing -join ', ') + '.')
+        foreach ($W in $Warns) { $Reasons.Add(('{0}: {1}' -f $W.Area, $W.Summary)) }
+    }
+    elseif ($Warns.Count -gt 0) {
+        $Verdict = 'BUY WITH CAUTION'
+        foreach ($W in $Warns) { $Reasons.Add(('{0}: {1}' -f $W.Area, $W.Summary)) }
+    }
+    else { $Reasons.Add('Every test that ran passed.') }
+
+    return [pscustomobject]@{
+        Verdict      = $Verdict
+        Reasons      = @($Reasons.ToArray())
+        NotTested    = @($NotTested.ToArray())
+        MissingAreas = @($Missing.ToArray())
+        Counts       = $Counts
+        Level        = $Level
+    }
+}
+
+# ---------- small pure calculations ----------
+
+function Get-BatteryHealth {
+    # Health % = full-charge capacity / design capacity. Returns $null when a number is missing or not plausible.
+    param($Design, $Full)
+
+    $D = 0.0; $F = 0.0
+    if (-not [double]::TryParse([string]$Design, [ref]$D)) { return $null }
+    if (-not [double]::TryParse([string]$Full, [ref]$F)) { return $null }
+    if ($D -le 0 -or $F -le 0) { return $null }
+    $P = [math]::Round(($F / $D) * 100, 0)
+    if ($P -gt 130) { return $null }
+    if ($P -gt 100) { $P = 100 }
+    return [int]$P
+}
+
+function Get-BatteryResult {
+    param($HealthPct, $Cycles, [bool]$Present = $true, [bool]$IsLaptop = $true)
+
+    if (-not $IsLaptop -and -not $Present) { return (New-TestResult 'Battery' 'Battery health' 'SKIPPED' 'This is a desktop, no battery.') }
+    if (-not $Present) { return (New-TestResult 'Battery' 'Battery health' 'WARN' 'No battery was detected in a laptop. It may be missing, dead or replaced with a part Windows cannot read.') }
+    if ($null -eq $HealthPct) { return (New-TestResult 'Battery' 'Battery health' 'UNABLE' 'The battery does not report its design and full-charge capacity.' 'Some replaced or third-party batteries hide these numbers.') }
+
+    $Cy = ''
+    if ($null -ne $Cycles -and [string]$Cycles -ne '') { $Cy = (', {0} charge cycles' -f $Cycles) }
+    if ($HealthPct -lt 50) { return (New-TestResult 'Battery' 'Battery health' 'FAIL' ('Battery health is {0}% (limit 50%){1}. Expect a replacement soon.' -f $HealthPct, $Cy)) }
+    if ($HealthPct -lt 70) { return (New-TestResult 'Battery' 'Battery health' 'WARN' ('Battery health is {0}% (50 to 70% is worn){1}.' -f $HealthPct, $Cy)) }
+    $C = 0
+    if ($null -ne $Cycles -and [int]::TryParse([string]$Cycles, [ref]$C) -and $C -gt 800) { return (New-TestResult 'Battery' 'Battery health' 'WARN' ('Battery health is {0}% but it has {1} charge cycles (heavily used).' -f $HealthPct, $C)) }
+    return (New-TestResult 'Battery' 'Battery health' 'PASS' ('Battery health is {0}%{1}.' -f $HealthPct, $Cy))
+}
+
+function Get-DiskHealthResult {
+    # P: Model, MediaType, HealthStatus, OperationalStatus, SizeGB, Wear (percent used, SSD), PowerOnHours, TemperatureC, ReadErrors, Reallocated, Pending, Uncorrectable, CriticalWarning, Source
+    param($P)
+
+    $Name = ('Drive: ' + [string]$P.Model)
+    $Src = [string]$P.Source
+    $Bad = New-Object System.Collections.Generic.List[string]
+    $Warn = New-Object System.Collections.Generic.List[string]
+    $Info = New-Object System.Collections.Generic.List[string]
+
+    function Num { param($V) $N = 0.0; if ($null -ne $V -and [double]::TryParse([string]$V, [ref]$N)) { return $N }; return $null }
+
+    $H = [string]$P.HealthStatus
+    if ($H -and $H -ne 'Healthy' -and $H -ne 'Unknown') { $Bad.Add(('Windows reports the drive as "{0}"' -f $H)) }
+    $Op = [string]$P.OperationalStatus
+    if ($Op -and $Op -notmatch 'OK' -and $Op -ne 'Unknown') { $Bad.Add(('operational status "{0}"' -f $Op)) }
+    $Re = Num $P.Reallocated; if ($null -ne $Re -and $Re -gt 0) { if ($Re -ge 50) { $Bad.Add(('{0} reallocated sectors' -f $Re)) } else { $Warn.Add(('{0} reallocated sectors' -f $Re)) } }
+    $Pe = Num $P.Pending; if ($null -ne $Pe -and $Pe -gt 0) { $Bad.Add(('{0} pending (unreadable) sectors' -f $Pe)) }
+    $Un = Num $P.Uncorrectable; if ($null -ne $Un -and $Un -gt 0) { $Bad.Add(('{0} uncorrectable errors' -f $Un)) }
+    $Rd = Num $P.ReadErrors; if ($null -ne $Rd -and $Rd -gt 0) { $Warn.Add(('{0} read errors' -f $Rd)) }
+    $Cw = Num $P.CriticalWarning; if ($null -ne $Cw -and $Cw -gt 0) { $Bad.Add('the drive raises a critical warning flag') }
+    $W = Num $P.Wear
+    if ($null -ne $W) { if ($W -ge 95) { $Bad.Add(('{0}% of the SSD life is used' -f [int]$W)) } elseif ($W -ge 80) { $Warn.Add(('{0}% of the SSD life is used' -f [int]$W)) } else { $Info.Add(('SSD wear {0}%' -f [int]$W)) } }
+    $T = Num $P.TemperatureC; if ($null -ne $T -and $T -gt 0) { if ($T -ge 70) { $Warn.Add(('drive temperature {0} C' -f [int]$T)) } else { $Info.Add(('{0} C' -f [int]$T)) } }
+    $Hr = Num $P.PowerOnHours; if ($null -ne $Hr) { $Info.Add(('{0} power-on hours' -f [int]$Hr)); if ($Hr -gt 35000) { $Warn.Add(('very long use ({0} hours)' -f [int]$Hr)) } }
+    if ($null -eq $W -and $null -eq $Re -and $null -eq $Pe -and $null -eq $Un -and $null -eq $Rd -and -not $H) {
+        return (New-TestResult 'Storage' $Name 'UNABLE' 'Windows did not give any health data for this drive.' '' $Src)
+    }
+
+    $Detail = ($Info -join ', ')
+    if ($Bad.Count -gt 0) { return (New-TestResult 'Storage' $Name 'FAIL' (($Bad + $Warn) -join '; ') $Detail $Src) }
+    if ($Warn.Count -gt 0) { return (New-TestResult 'Storage' $Name 'WARN' ($Warn -join '; ') $Detail $Src) }
+    $Msg = 'Healthy'
+    if ($Detail) { $Msg += ': ' + $Detail }
+    if ($null -eq $W -and $null -eq $Re) { return (New-TestResult 'Storage' $Name 'PASS' ($Msg + ' (Windows summary only; no detailed SMART data was available).') '' $Src) }
+    return (New-TestResult 'Storage' $Name 'PASS' $Msg '' $Src)
+}
+
+function ConvertFrom-SmartctlJson {
+    # Reads the output of "smartctl -a -j <device>" (free smartmontools). Returns the same property names Get-DiskHealthResult uses, or $null.
+    param([string]$Json)
+
+    $O = $null
+    try { $O = $Json | ConvertFrom-Json -ErrorAction Stop } catch { return $null }
+    if ($null -eq $O) { return $null }
+
+    $R = [ordered]@{ Model = ''; HealthStatus = ''; Wear = $null; PowerOnHours = $null; TemperatureC = $null; ReadErrors = $null; Reallocated = $null; Pending = $null; Uncorrectable = $null; CriticalWarning = $null; Source = 'smartctl' }
+    if ($O.PSObject.Properties['model_name']) { $R.Model = [string]$O.model_name }
+    if ($O.PSObject.Properties['smart_status'] -and $O.smart_status -and $O.smart_status.PSObject.Properties['passed']) {
+        if ($O.smart_status.passed) { $R.HealthStatus = 'Healthy' } else { $R.HealthStatus = 'SMART FAILED' }
+    }
+    if ($O.PSObject.Properties['power_on_time'] -and $O.power_on_time) { $R.PowerOnHours = $O.power_on_time.hours }
+    if ($O.PSObject.Properties['temperature'] -and $O.temperature) { $R.TemperatureC = $O.temperature.current }
+    $Nv = $null
+    if ($O.PSObject.Properties['nvme_smart_health_information_log']) { $Nv = $O.nvme_smart_health_information_log }
+    if ($Nv) {
+        if ($Nv.PSObject.Properties['percentage_used']) { $R.Wear = $Nv.percentage_used }
+        if ($Nv.PSObject.Properties['critical_warning']) { $R.CriticalWarning = $Nv.critical_warning }
+        if ($Nv.PSObject.Properties['media_errors']) { $R.Uncorrectable = $Nv.media_errors }
+        if ($Nv.PSObject.Properties['power_on_hours'] -and $null -eq $R.PowerOnHours) { $R.PowerOnHours = $Nv.power_on_hours }
+    }
+    if ($O.PSObject.Properties['ata_smart_attributes'] -and $O.ata_smart_attributes -and $O.ata_smart_attributes.PSObject.Properties['table']) {
+        foreach ($A in @($O.ata_smart_attributes.table)) {
+            $Raw = $null
+            if ($A.raw -and $A.raw.PSObject.Properties['value']) { $Raw = $A.raw.value }
+            switch ([int]$A.id) {
+                5   { $R.Reallocated = $Raw }
+                9   { if ($null -eq $R.PowerOnHours) { $R.PowerOnHours = $Raw } }
+                197 { $R.Pending = $Raw }
+                198 { $R.Uncorrectable = $Raw }
+                177 { if ($null -eq $R.Wear -and $A.PSObject.Properties['value']) { $R.Wear = (100 - [int]$A.value) } }
+                231 { if ($null -eq $R.Wear -and $A.PSObject.Properties['value']) { $R.Wear = (100 - [int]$A.value) } }
+            }
+        }
+    }
+    return [pscustomobject]$R
+}
+
+function Get-MemoryLayoutResults {
+    # Modules: objects with Capacity (bytes), Speed (MHz), Manufacturer, Slot. SlotCount = slots on the board (0 = unknown). TotalVisibleKB = what Windows can use.
+    param($Modules, [int]$SlotCount = 0, [double]$TotalVisibleKB = 0)
+
+    $Out = New-Object System.Collections.Generic.List[object]
+    $Mods = @($Modules | Where-Object { $null -ne $_ })
+    if ($Mods.Count -eq 0) { $Out.Add((New-TestResult 'Memory' 'Installed modules' 'UNABLE' 'Windows did not list any memory module.' 'Some systems with soldered memory do not report modules.')); return @($Out.ToArray()) }
+
+    $Total = 0.0
+    foreach ($M in $Mods) { $Total += [double]$M.Capacity }
+    $TotalGB = [math]::Round($Total / 1GB, 1)
+    $Line = ($Mods | ForEach-Object { '{0} GB {1} MHz {2} ({3})' -f ([math]::Round([double]$_.Capacity / 1GB, 0)), $_.Speed, [string]$_.Manufacturer, [string]$_.Slot }) -join '; '
+    $Out.Add((New-TestResult 'Memory' 'Installed modules' 'PASS' ('{0} GB in {1} module(s)' -f $TotalGB, $Mods.Count) $Line 'Win32_PhysicalMemory'))
+
+    if ($SlotCount -gt 0) {
+        $Free = $SlotCount - $Mods.Count
+        if ($Mods.Count -gt $SlotCount) { $Out.Add((New-TestResult 'Memory' 'Slots' 'WARN' ('{0} modules reported for {1} slots (soldered memory or a wrong report).' -f $Mods.Count, $SlotCount))) }
+        else { $Out.Add((New-TestResult 'Memory' 'Slots' 'PASS' ('{0} of {1} slots used, {2} free.' -f $Mods.Count, $SlotCount, $Free) '' 'Win32_PhysicalMemoryArray')) }
+    }
+    else { $Out.Add((New-TestResult 'Memory' 'Slots' 'UNABLE' 'The number of memory slots on the board is not reported.')) }
+
+    $Sizes = @($Mods | ForEach-Object { [double]$_.Capacity } | Sort-Object -Unique)
+    $Speeds = @($Mods | ForEach-Object { [string]$_.Speed } | Where-Object { $_ } | Sort-Object -Unique)
+    if ($Mods.Count -ge 2 -and ($Sizes.Count -gt 1 -or $Speeds.Count -gt 1)) {
+        $Out.Add((New-TestResult 'Memory' 'Module match' 'WARN' 'The memory modules have different sizes or speeds. Dual-channel speed may be lost.' $Line))
+    }
+    elseif ($Mods.Count -ge 2) { $Out.Add((New-TestResult 'Memory' 'Module match' 'PASS' 'The modules match (same size and speed), so dual-channel is possible.')) }
+    elseif ($Mods.Count -eq 1 -and $SlotCount -ge 2) { $Out.Add((New-TestResult 'Memory' 'Module match' 'WARN' 'Only one module is installed, so the memory runs in single-channel mode (slower).')) }
+
+    if ($TotalVisibleKB -gt 0) {
+        $VisGB = [math]::Round($TotalVisibleKB / 1MB, 1)
+        $Gap = 1 - ($TotalVisibleKB * 1KB) / $Total
+        if ($Gap -gt 0.30) { $Out.Add((New-TestResult 'Memory' 'Usable memory' 'WARN' ('Windows can use {0} GB of the {1} GB installed. A large part is reserved (shared graphics) or a module/slot is not working.' -f $VisGB, $TotalGB))) }
+        else { $Out.Add((New-TestResult 'Memory' 'Usable memory' 'PASS' ('Windows can use {0} GB of the {1} GB installed.' -f $VisGB, $TotalGB))) }
+    }
+    return @($Out.ToArray())
+}
+
+function Compare-DeviceClaims {
+    # Claims: CpuText, RamGB, DiskGB (what the seller advertised; empty = not given). Actual: CpuName, RamGB (installed), DiskGB (largest drive).
+    param($Claims, $Actual)
+
+    $Out = New-Object System.Collections.Generic.List[object]
+    $Given = 0
+
+    $C = ([string]$Claims.CpuText).Trim()
+    if ($C) {
+        $Given++
+        $Norm = { param($T) (([string]$T).ToLowerInvariant() -replace '\(r\)|\(tm\)|cpu|processor|intel|amd|core|ryzen|@.*$', ' ' -replace '[^a-z0-9\-]+', ' ').Trim() }
+        $Want = & $Norm $C
+        $Have = & $Norm $Actual.CpuName
+        $Tokens = @($Want -split ' ' | Where-Object { $_ })
+        $Miss = @($Tokens | Where-Object { $Have -notmatch [regex]::Escape($_) })
+        if ($Tokens.Count -eq 0) { $Out.Add((New-TestResult 'Identity' 'Claim: processor' 'UNABLE' 'The advertised processor text could not be compared.')) }
+        elseif ($Miss.Count -eq 0) { $Out.Add((New-TestResult 'Identity' 'Claim: processor' 'PASS' ('Matches the advertisement ({0}).' -f $Actual.CpuName))) }
+        else { $Out.Add((New-TestResult 'Identity' 'Claim: processor' 'FAIL' ('Advertised "{0}" but the processor is "{1}".' -f $C, $Actual.CpuName))) }
+    }
+
+    $Rg = 0.0
+    if ([double]::TryParse(([string]$Claims.RamGB).Trim(), [ref]$Rg) -and $Rg -gt 0) {
+        $Given++
+        $Have = [double]$Actual.RamGB
+        if ($Have -le 0) { $Out.Add((New-TestResult 'Identity' 'Claim: memory' 'UNABLE' 'The installed memory size is unknown.')) }
+        elseif ($Have -ge ($Rg * 0.97)) { $Out.Add((New-TestResult 'Identity' 'Claim: memory' 'PASS' ('{0} GB installed, advertised {1} GB.' -f $Have, $Rg))) }
+        else { $Out.Add((New-TestResult 'Identity' 'Claim: memory' 'FAIL' ('Only {0} GB installed, advertised {1} GB.' -f $Have, $Rg))) }
+    }
+
+    $Dg = 0.0
+    if ([double]::TryParse(([string]$Claims.DiskGB).Trim(), [ref]$Dg) -and $Dg -gt 0) {
+        $Given++
+        $Have = [double]$Actual.DiskGB
+        # a drive sold as 512 GB shows about 476 GB in Windows (decimal vs binary GB): allow that, not more
+        $Low = $Dg * 0.90
+        if ($Have -le 0) { $Out.Add((New-TestResult 'Identity' 'Claim: storage' 'UNABLE' 'The drive size is unknown.')) }
+        elseif ($Have -ge $Low) { $Out.Add((New-TestResult 'Identity' 'Claim: storage' 'PASS' ('Largest drive {0} GB, advertised {1} GB (Windows shows about 7% less than the sticker size).' -f $Have, $Dg))) }
+        else { $Out.Add((New-TestResult 'Identity' 'Claim: storage' 'FAIL' ('Largest drive is {0} GB, advertised {1} GB.' -f $Have, $Dg))) }
+    }
+
+    if ($Given -eq 0) { $Out.Add((New-TestResult 'Identity' 'Seller claims' 'SKIPPED' 'No advertised specifications were entered, so nothing was compared.')) }
+    return @($Out.ToArray())
+}
+
+function Get-EventsResults {
+    # Counts over the checked period: KernelPower41, WheaErrors, DiskErrors, BugChecks, LogCleared, Minidumps, OldestEventDays (age of the oldest System event; small = history is short).
+    param($C, [int]$Days = 90)
+
+    $Out = New-Object System.Collections.Generic.List[object]
+    function N { param($V) $X = 0; if ($null -ne $V -and [int]::TryParse([string]$V, [ref]$X)) { return $X }; return 0 }
+
+    $Kp = N $C.KernelPower41
+    if ($Kp -ge 8) { $Out.Add((New-TestResult 'Errors' 'Unexpected shutdowns' 'FAIL' ('{0} unexpected shutdowns or power losses in {1} days. This points to a power, board or overheating fault.' -f $Kp, $Days))) }
+    elseif ($Kp -ge 3) { $Out.Add((New-TestResult 'Errors' 'Unexpected shutdowns' 'WARN' ('{0} unexpected shutdowns in {1} days.' -f $Kp, $Days))) }
+    else { $Out.Add((New-TestResult 'Errors' 'Unexpected shutdowns' 'PASS' ('{0} unexpected shutdown(s) in {1} days.' -f $Kp, $Days))) }
+
+    $Wh = N $C.WheaErrors
+    if ($Wh -ge 3) { $Out.Add((New-TestResult 'Errors' 'Hardware errors (WHEA)' 'FAIL' ('{0} hardware error events from the processor, memory or board in {1} days.' -f $Wh, $Days))) }
+    elseif ($Wh -ge 1) { $Out.Add((New-TestResult 'Errors' 'Hardware errors (WHEA)' 'WARN' ('{0} hardware error event(s) in {1} days.' -f $Wh, $Days))) }
+    else { $Out.Add((New-TestResult 'Errors' 'Hardware errors (WHEA)' 'PASS' 'No hardware error events.')) }
+
+    $Dk = N $C.DiskErrors
+    if ($Dk -ge 5) { $Out.Add((New-TestResult 'Errors' 'Disk errors' 'FAIL' ('{0} disk or file system error events in {1} days.' -f $Dk, $Days))) }
+    elseif ($Dk -ge 1) { $Out.Add((New-TestResult 'Errors' 'Disk errors' 'WARN' ('{0} disk or file system error event(s) in {1} days.' -f $Dk, $Days))) }
+    else { $Out.Add((New-TestResult 'Errors' 'Disk errors' 'PASS' 'No disk error events.')) }
+
+    $Bc = (N $C.BugChecks) + (N $C.Minidumps)
+    if ($Bc -ge 6) { $Out.Add((New-TestResult 'Errors' 'Blue-screen crashes' 'FAIL' ('{0} crash records (blue screens) found.' -f $Bc))) }
+    elseif ($Bc -ge 2) { $Out.Add((New-TestResult 'Errors' 'Blue-screen crashes' 'WARN' ('{0} crash records (blue screens) found.' -f $Bc))) }
+    else { $Out.Add((New-TestResult 'Errors' 'Blue-screen crashes' 'PASS' ('{0} crash record(s).' -f $Bc))) }
+
+    if ((N $C.LogCleared) -gt 0) { $Out.Add((New-TestResult 'Errors' 'Event log history' 'WARN' 'The Windows event log was cleared. A seller may have erased the history of earlier faults.')) }
+    elseif ($null -ne $C.OldestEventDays -and [string]$C.OldestEventDays -ne '' -and (N $C.OldestEventDays) -lt 5) { $Out.Add((New-TestResult 'Errors' 'Event log history' 'WARN' ('The event history only goes back {0} day(s). Windows may have been reinstalled recently, so older faults are not visible.' -f (N $C.OldestEventDays)))) }
+    return @($Out.ToArray())
+}
+
+function Get-StressAnalysis {
+    # Samples: objects with Sec, TempC (or $null), PerfPct (processor performance in percent of base clock, or $null), CpuLoad. Completed = the stress ran to the end.
+    param($Samples, [bool]$Completed = $true)
+
+    $Out = New-Object System.Collections.Generic.List[object]
+    $S = @($Samples | Where-Object { $null -ne $_ })
+    if (-not $Completed) { $Out.Add((New-TestResult 'Stability' 'CPU stress' 'FAIL' 'The stress test did not finish (it stopped with an error).')); return @($Out.ToArray()) }
+    if ($S.Count -lt 3) { $Out.Add((New-TestResult 'Stability' 'CPU stress' 'UNABLE' 'Too few measurements were collected during the stress test.')); return @($Out.ToArray()) }
+
+    $Out.Add((New-TestResult 'Stability' 'CPU stress' 'PASS' ('Ran {0} seconds at full load without a crash or freeze.' -f [int]$S[-1].Sec)))
+
+    $Temps = @($S | Where-Object { $null -ne $_.TempC -and [double]$_.TempC -gt 0 })
+    if ($Temps.Count -ge 3) {
+        $Max = [math]::Round((($Temps | ForEach-Object { [double]$_.TempC } | Measure-Object -Maximum).Maximum), 0)
+        if ($Max -ge 100) { $Out.Add((New-TestResult 'Cooling' 'Temperature' 'FAIL' ('Reached {0} C under load (limit 100 C). The cooling is not working properly.' -f $Max))) }
+        elseif ($Max -ge 92) { $Out.Add((New-TestResult 'Cooling' 'Temperature' 'WARN' ('Reached {0} C under load (above 92 C).' -f $Max))) }
+        else { $Out.Add((New-TestResult 'Cooling' 'Temperature' 'PASS' ('Highest temperature under load was {0} C.' -f $Max))) }
+    }
+    else { $Out.Add((New-TestResult 'Cooling' 'Temperature' 'UNABLE' 'This PC does not expose its temperature to Windows, so the cooling could not be measured.')) }
+
+    $Perf = @($S | Where-Object { $null -ne $_.PerfPct -and [double]$_.PerfPct -gt 0 })
+    if ($Perf.Count -ge 6) {
+        $Third = [math]::Max(1, [int][math]::Floor($Perf.Count / 3))
+        $First = ($Perf[0..($Third - 1)] | ForEach-Object { [double]$_.PerfPct } | Measure-Object -Average).Average
+        $Lastp = ($Perf[($Perf.Count - $Third)..($Perf.Count - 1)] | ForEach-Object { [double]$_.PerfPct } | Measure-Object -Average).Average
+        $Drop = 0
+        if ($First -gt 0) { $Drop = [math]::Round((1 - $Lastp / $First) * 100, 0) }
+        $Hot = ($Temps.Count -ge 3 -and (($Temps | ForEach-Object { [double]$_.TempC } | Measure-Object -Maximum).Maximum -ge 85))
+        if ($Drop -ge 30) { $Out.Add((New-TestResult 'Cooling' 'Throttling' 'WARN' ('The processor slowed down by {0}% during the test (heat or power limit).' -f $Drop))) }
+        elseif ($Drop -ge 15 -and $Hot) { $Out.Add((New-TestResult 'Cooling' 'Throttling' 'WARN' ('The processor slowed down by {0}% while hot.' -f $Drop))) }
+        else { $Out.Add((New-TestResult 'Cooling' 'Throttling' 'PASS' 'The processor kept its speed during the test.')) }
+    }
+    else { $Out.Add((New-TestResult 'Cooling' 'Throttling' 'UNABLE' 'The processor speed could not be measured during the test.')) }
+    return @($Out.ToArray())
+}
+
+function Get-KeyboardResult {
+    # Expected = key names the layout has; Pressed = names detected; Optional = names that do not count as missing (Fn, media keys).
+    param($Expected, $Pressed, $Optional = @())
+
+    $P = @{}; foreach ($K in @($Pressed)) { $P[[string]$K] = $true }
+    $O = @{}; foreach ($K in @($Optional)) { $O[[string]$K] = $true }
+    $Req = @($Expected | Where-Object { -not $O.ContainsKey([string]$_) })
+    $Missing = @($Req | Where-Object { -not $P.ContainsKey([string]$_) })
+    $Ok = $Req.Count - $Missing.Count
+    if ($Req.Count -eq 0) { return (New-TestResult 'Keyboard' 'Keys' 'UNABLE' 'No key list was available.') }
+    if ($Missing.Count -eq 0) { return (New-TestResult 'Keyboard' 'Keys' 'PASS' ('All {0} keys were detected.' -f $Req.Count)) }
+    $List = ($Missing | Select-Object -First 25) -join ', '
+    if ($Missing.Count -ge 4) { return (New-TestResult 'Keyboard' 'Keys' 'FAIL' ('{0} of {1} keys not detected: {2}' -f $Missing.Count, $Req.Count, $List)) }
+    return (New-TestResult 'Keyboard' 'Keys' 'WARN' ('{0} of {1} keys not detected: {2}' -f $Missing.Count, $Req.Count, $List))
+}
+
+function Get-PhysicalCheckResults {
+    # Checked = hashtable key -> $true for each problem the user ticked.
+    param($Checked)
+
+    $Table = @(
+        @('ScreenCrack', 'FAIL', 'Cracked or badly damaged screen'),
+        @('BodyDent', 'WARN', 'Dents or cracks in the body'),
+        @('Scratches', 'WARN', 'Visible scratches or wear on the lid, palm rest or screen'),
+        @('HingeLoose', 'WARN', 'Loose or cracked hinges'),
+        @('ScrewsMissing', 'WARN', 'Missing or damaged screws'),
+        @('CoverOpened', 'WARN', 'The bottom cover shows signs of having been opened or repaired'),
+        @('Liquid', 'FAIL', 'Signs of liquid damage or corrosion'),
+        @('KeysWorn', 'WARN', 'Shiny, worn or replaced keys'),
+        @('PortDamage', 'WARN', 'Damaged or loose ports'),
+        @('NoCharger', 'WARN', 'No original charger included'),
+        @('BiosPassword', 'FAIL', 'BIOS/UEFI setup is password protected (the seller must remove it)'),
+        @('Stickers', 'WARN', 'Missing or tampered serial or warranty stickers')
+    )
+    $Out = New-Object System.Collections.Generic.List[object]
+    $Any = $false
+    foreach ($Row in $Table) {
+        if ($null -ne $Checked -and $Checked.ContainsKey($Row[0]) -and $Checked[$Row[0]]) { $Any = $true; $Out.Add((New-TestResult 'Physical' $Row[2] $Row[1] $Row[2] '' 'user inspection')) }
+    }
+    if (-not $Any) { $Out.Add((New-TestResult 'Physical' 'Physical inspection' 'PASS' 'No physical problem was ticked in the checklist.' '' 'user inspection')) }
+    return @($Out.ToArray())
+}
+
+function Get-PortTestResult {
+    # Items: objects with Name and Outcome ('OK','Bad','NA')
+    param($Items)
+
+    $I = @($Items | Where-Object { $null -ne $_ -and $_.Outcome -ne 'NA' })
+    if ($I.Count -eq 0) { return (New-TestResult 'Ports' 'Ports' 'SKIPPED' 'No port was tested.') }
+    $Bad = @($I | Where-Object { $_.Outcome -eq 'Bad' })
+    if ($Bad.Count -gt 0) { return (New-TestResult 'Ports' 'Ports' 'FAIL' ('Not working: ' + (($Bad | ForEach-Object { $_.Name }) -join ', '))) }
+    return (New-TestResult 'Ports' 'Ports' 'PASS' ('{0} port(s) tested and working.' -f $I.Count))
+}
+
+function Get-DtText {
+    # Fixed words for the Arabic report. Anything not in the table stays as it is.
+    param([string]$Text, [string]$Lang = 'en')
+
+    if ($Lang -ne 'ar') { return $Text }
+    $T = @{
+        'GOOD TO BUY' = 'صالح للشراء'; 'BUY WITH CAUTION' = 'اشترِ بحذر'; 'DO NOT BUY' = 'لا تشتر'; 'INCOMPLETE' = 'غير مكتمل: لا تقرر الآن'
+        'PASS' = 'سليم'; 'WARN' = 'تحذير'; 'FAIL' = 'فشل'; 'SKIPPED' = 'تم تخطيه'; 'UNABLE' = 'تعذّر'
+        'Identity' = 'هوية الجهاز'; 'Locks' = 'الأقفال والتفعيل'; 'Storage' = 'الهارد'; 'Memory' = 'الرام'; 'Cooling' = 'التبريد'; 'Stability' = 'الثبات تحت الضغط'
+        'Battery' = 'البطارية'; 'Errors' = 'أخطاء ويندوز'; 'Devices' = 'الأجهزة'; 'Windows' = 'ويندوز'; 'Security' = 'الأمان'; 'Keyboard' = 'الكيبورد'
+        'Screen' = 'الشاشة'; 'Graphics' = 'كرت الشاشة'; 'Camera' = 'الكاميرا'; 'Audio' = 'الصوت'; 'Ports' = 'المنافذ'; 'Touchpad' = 'التاتش باد'; 'Physical' = 'الفحص الخارجي'
+        'Area' = 'القسم'; 'Test' = 'الاختبار'; 'Result' = 'النتيجة'; 'Details' = 'التفاصيل'
+    }
+    if ($T.ContainsKey($Text)) { return $T[$Text] }
+    return $Text
+}
+
+# ==========================================================
+# PART 2: collectors, stress tests, state file (Windows reads, all read-only)
+# ==========================================================
+
+function Get-DtStressSource {
+    # Kept in a function so worker runspaces (which only get functions) can compile it.
+    return @'
+using System;
+using System.IO;
+using System.Threading;
+public static class HdpStress
+{
+    public static volatile bool Cancel;
+    static volatile bool stop;
+    static Thread[] workers;
+
+    public static void StartCpu(int threads)
+    {
+        stop = false;
+        if (threads < 1) threads = 1;
+        workers = new Thread[threads];
+        for (int i = 0; i < threads; i++)
+        {
+            workers[i] = new Thread(CpuLoop);
+            workers[i].IsBackground = true;
+            workers[i].Priority = ThreadPriority.BelowNormal;
+            workers[i].Start();
+        }
+    }
+    public static void StopCpu()
+    {
+        stop = true;
+        if (workers != null) { foreach (Thread t in workers) { if (t != null) t.Join(3000); } }
+        workers = null;
+    }
+    static void CpuLoop()
+    {
+        double x = 1.000001; long n = 0; ulong h = 1469598103934665603UL;
+        while (!stop && !Cancel)
+        {
+            for (int i = 0; i < 20000; i++)
+            {
+                x = Math.Sin(x) * Math.Cos(x) + Math.Sqrt(x + 1.5) + 1.0000001;
+                h ^= (ulong)n; h *= 1099511628211UL; n++;
+            }
+            if (double.IsNaN(x) || double.IsInfinity(x)) x = 1.000001;
+        }
+        GC.KeepAlive(h.ToString());
+    }
+
+    // Writes patterns into memory and reads them back. Returns the number of wrong values (0 = good). Cancel is checked between blocks.
+    public static long MemoryTest(int megabytes, int passes)
+    {
+        long errors = 0;
+        int block = 16 * 1024 * 1024;
+        int blocks = Math.Max(1, megabytes / 16);
+        byte[][] mem = new byte[blocks][];
+        int got = 0;
+        try { for (int i = 0; i < blocks; i++) { mem[i] = new byte[block]; got++; } }
+        catch (OutOfMemoryException) { }
+        ulong[] pats = new ulong[] { 0x5555555555555555UL, 0xAAAAAAAAAAAAAAAAUL, 0x0000000000000000UL, 0xFFFFFFFFFFFFFFFFUL };
+        for (int pass = 0; pass < passes && !Cancel; pass++)
+        {
+            for (int p = 0; p < pats.Length + 2 && !Cancel; p++)
+            {
+                for (int b = 0; b < got && !Cancel; b++)
+                {
+                    long[] v = new long[0];
+                    byte[] m = mem[b];
+                    for (int i = 0; i < m.Length; i += 8)
+                    {
+                        ulong val;
+                        if (p < pats.Length) val = pats[p];
+                        else if (p == pats.Length) val = (ulong)(((long)b * block + i) * 2654435761L);
+                        else val = ~(ulong)(((long)b * block + i) * 2654435761L);
+                        BitConverter.GetBytes(val).CopyTo(m, i);
+                    }
+                    for (int i = 0; i < m.Length; i += 8)
+                    {
+                        ulong expect;
+                        if (p < pats.Length) expect = pats[p];
+                        else if (p == pats.Length) expect = (ulong)(((long)b * block + i) * 2654435761L);
+                        else expect = ~(ulong)(((long)b * block + i) * 2654435761L);
+                        if (BitConverter.ToUInt64(m, i) != expect) errors++;
+                    }
+                }
+            }
+        }
+        return errors;
+    }
+    public static int MemoryTestedMB(int megabytes) { return Math.Max(1, megabytes / 16) * 16; }
+
+    // Writes a temporary file in blocks, reads it back and compares. out results: write MB/s, read MB/s. Returns the number of wrong blocks.
+    public static long DiskTest(string path, int megabytes, out double writeMBps, out double readMBps)
+    {
+        long errors = 0;
+        writeMBps = 0; readMBps = 0;
+        byte[] buf = new byte[4 * 1024 * 1024];
+        Random rnd = new Random(12345);
+        rnd.NextBytes(buf);
+        int count = Math.Max(1, megabytes / 4);
+        System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+        using (FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1024 * 1024, FileOptions.WriteThrough))
+        {
+            for (int i = 0; i < count && !Cancel; i++) { fs.Write(buf, 0, buf.Length); }
+            fs.Flush(true);
+        }
+        sw.Stop();
+        if (sw.Elapsed.TotalSeconds > 0) writeMBps = (count * 4.0) / sw.Elapsed.TotalSeconds;
+        byte[] back = new byte[buf.Length];
+        sw = System.Diagnostics.Stopwatch.StartNew();
+        using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None, 1024 * 1024, FileOptions.SequentialScan))
+        {
+            for (int i = 0; i < count && !Cancel; i++)
+            {
+                int read = 0;
+                while (read < back.Length) { int r = fs.Read(back, read, back.Length - read); if (r <= 0) break; read += r; }
+                if (read != back.Length) { errors++; continue; }
+                for (int k = 0; k < back.Length; k += 4096) { if (back[k] != buf[k]) { errors++; break; } }
+            }
+        }
+        sw.Stop();
+        if (sw.Elapsed.TotalSeconds > 0) readMBps = (count * 4.0) / sw.Elapsed.TotalSeconds;
+        return errors;
+    }
+}
+'@
+}
+
+function Initialize-DtStress {
+    if (-not ('HdpStress' -as [type])) { Add-Type -TypeDefinition (Get-DtStressSource) -Language CSharp -ErrorAction Stop }
+}
+
+function Get-DtCim {
+    param([string]$Class, [string]$Namespace = 'root/cimv2')
+    try { return @(Get-CimInstance -Namespace $Namespace -ClassName $Class -ErrorAction Stop) } catch { return @() }
+}
+
+function Test-DtCancel {
+    param([string]$CancelPath)
+    if ([string]::IsNullOrWhiteSpace($CancelPath)) { return $false }
+    return [bool](Test-Path -LiteralPath $CancelPath)
+}
+
+function Get-DtIsLaptop {
+    $Enc = @(Get-DtCim 'Win32_SystemEnclosure')
+    foreach ($E in $Enc) { foreach ($T in @($E.ChassisTypes)) { if (@(8, 9, 10, 11, 12, 14, 18, 21, 30, 31, 32) -contains [int]$T) { return $true } } }
+    if (@(Get-DtCim 'Win32_Battery').Count -gt 0) { return $true }
+    return $false
+}
+
+function Get-DtState {
+    param([string]$Path)
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return $null }
+    try { return (Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop) } catch { return $null }
+}
+
+function Save-DtState {
+    # Written at the start, after every test and at the end, so a freeze or restart in the middle can be recognised on the next start.
+    param([string]$Path, [bool]$Running, [string]$Level, [string]$Phase, $Results, [string]$Started)
+
+    if (-not $Path) { return }
+    try {
+        $Dir = Split-Path -Parent $Path
+        if ($Dir -and -not (Test-Path -LiteralPath $Dir)) { [void](New-Item -ItemType Directory -Path $Dir -Force) }
+        $Obj = [pscustomobject]@{ Running = $Running; Level = $Level; Phase = $Phase; Started = $Started; Updated = (Get-Date).ToString('s'); Results = @($Results) }
+        [System.IO.File]::WriteAllText($Path, ($Obj | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+    }
+    catch { }
+}
+
+function Get-InterruptedTestResult {
+    # State = the saved state of an earlier run. If it says Running, the run ended without finishing: a freeze, crash or power loss.
+    param($State, [int]$UnexpectedShutdownsSince = -1)
+
+    if ($null -eq $State -or -not $State.Running) { return $null }
+    $Note = ('The last test (level {0}, stopped during "{1}", started {2}) did not finish.' -f $State.Level, $State.Phase, $State.Started)
+    if ($UnexpectedShutdownsSince -gt 0) { return (New-TestResult 'Stability' 'Previous test interrupted' 'FAIL' ($Note + ' Windows logged an unexpected shutdown right after it. The device froze, crashed or lost power under load.')) }
+    if ($UnexpectedShutdownsSince -eq 0) { return (New-TestResult 'Stability' 'Previous test interrupted' 'WARN' ($Note + ' No unexpected shutdown was logged, so the program may have been closed by the user.')) }
+    return (New-TestResult 'Stability' 'Previous test interrupted' 'WARN' ($Note + ' Whether Windows logged a shutdown could not be checked.'))
+}
+
+function Find-Smartctl {
+    param([string]$AppRoot = '')
+
+    $Cands = New-Object System.Collections.Generic.List[string]
+    if ($AppRoot) { $Cands.Add((Join-Path $AppRoot 'Tools\smartctl.exe')); $Cands.Add((Join-Path $AppRoot 'smartctl.exe')) }
+    foreach ($P in @('C:\Program Files\smartmontools\bin\smartctl.exe', 'C:\Program Files (x86)\smartmontools\bin\smartctl.exe')) { $Cands.Add($P) }
+    foreach ($C in $Cands) { if (Test-Path -LiteralPath $C) { return $C } }
+    try { $G = Get-Command smartctl -ErrorAction Stop; return [string]$G.Source } catch { return '' }
+}
+
+function Get-DtIdentityResults {
+    # Returns @{ Results; Facts }. Facts feed the claim comparison and the report header.
+    param($Claims)
+
+    $Out = New-Object System.Collections.Generic.List[object]
+    $F = [ordered]@{ Computer = $env:COMPUTERNAME; Model = ''; Serial = ''; CpuName = ''; RamGB = 0; DiskGB = 0; IsLaptop = (Get-DtIsLaptop); Resolution = '' }
+
+    $CS = Get-DtCim 'Win32_ComputerSystem' | Select-Object -First 1
+    $Bios = Get-DtCim 'Win32_BIOS' | Select-Object -First 1
+    $Cpu = Get-DtCim 'Win32_Processor' | Select-Object -First 1
+    $OS = Get-DtCim 'Win32_OperatingSystem' | Select-Object -First 1
+
+    if ($CS) { $F.Model = ('{0} {1}' -f $CS.Manufacturer, $CS.Model).Trim(); $F.RamGB = [math]::Round([double]$CS.TotalPhysicalMemory / 1GB, 1) }
+    if ($F.Model) { $Out.Add((New-TestResult 'Identity' 'Model' 'PASS' $F.Model '' 'Win32_ComputerSystem')) } else { $Out.Add((New-TestResult 'Identity' 'Model' 'UNABLE' 'Windows did not report the manufacturer and model.')) }
+
+    $Ser = $null
+    if (Get-Command Get-DeviceSerialInfo -ErrorAction SilentlyContinue) { try { $Ser = Get-DeviceSerialInfo } catch { } }
+    if ($Ser -and $Ser.Serial) { $F.Serial = [string]$Ser.Serial; $Out.Add((New-TestResult 'Identity' 'Serial number' 'PASS' ([string]$Ser.Serial) ([string]$Ser.Note) 'serial lookup')) }
+    else { $Out.Add((New-TestResult 'Identity' 'Serial number' 'WARN' 'No usable serial number is stored in this device (common on custom builds, but a laptop from a maker should have one).')) }
+
+    if ($Bios) {
+        $Bd = $null; try { $Bd = [datetime]$Bios.ReleaseDate } catch { }
+        $Txt = ('{0} {1}' -f $Bios.Manufacturer, $Bios.SMBIOSBIOSVersion).Trim()
+        if ($Bd) { $Txt += (', dated {0}' -f $Bd.ToString('yyyy-MM-dd')) }
+        $Out.Add((New-TestResult 'Identity' 'BIOS' 'PASS' $Txt '' 'Win32_BIOS'))
+    }
+    else { $Out.Add((New-TestResult 'Identity' 'BIOS' 'UNABLE' 'The BIOS information could not be read.')) }
+
+    if ($Cpu) {
+        $F.CpuName = ([string]$Cpu.Name).Trim()
+        $Out.Add((New-TestResult 'Identity' 'Processor' 'PASS' ('{0}, {1} cores, {2} threads, up to {3} MHz' -f $F.CpuName, $Cpu.NumberOfCores, $Cpu.NumberOfLogicalProcessors, $Cpu.MaxClockSpeed) '' 'Win32_Processor'))
+    }
+    else { $Out.Add((New-TestResult 'Identity' 'Processor' 'UNABLE' 'The processor could not be read.')) }
+
+    $Gpus = @(Get-DtCim 'Win32_VideoController')
+    if ($Gpus.Count -gt 0) {
+        $G = ($Gpus | ForEach-Object { '{0} (driver {1})' -f $_.Name, $_.DriverVersion }) -join '; '
+        $F.Resolution = ($Gpus | Where-Object { $_.CurrentHorizontalResolution } | ForEach-Object { '{0}x{1}' -f $_.CurrentHorizontalResolution, $_.CurrentVerticalResolution } | Select-Object -First 1)
+        $Out.Add((New-TestResult 'Identity' 'Graphics' 'PASS' $G ('Screen resolution: ' + $F.Resolution) 'Win32_VideoController'))
+    }
+    else { $Out.Add((New-TestResult 'Identity' 'Graphics' 'UNABLE' 'No graphics adapter was reported.')) }
+
+    if ($OS) {
+        $Inst = $null; try { $Inst = [datetime]$OS.InstallDate } catch { }
+        if ($Inst -and ((Get-Date) - $Inst).TotalDays -lt 14) { $Out.Add((New-TestResult 'Windows' 'Windows install date' 'WARN' ('Windows was installed only {0} day(s) ago ({1}). A fresh install can hide the earlier history of the device.' -f [int]((Get-Date) - $Inst).TotalDays, $Inst.ToString('yyyy-MM-dd')))) }
+        elseif ($Inst) { $Out.Add((New-TestResult 'Windows' 'Windows install date' 'PASS' ('{0}, installed {1}' -f $OS.Caption, $Inst.ToString('yyyy-MM-dd')))) }
+    }
+
+    $Disks = @(Get-DtCim 'Win32_DiskDrive')
+    $Big = 0.0
+    foreach ($D in $Disks) { $S = [double]$D.Size / 1GB; if ($S -gt $Big) { $Big = $S } }
+    $F.DiskGB = [math]::Round($Big, 1)
+
+    foreach ($R in @(Compare-DeviceClaims $Claims ([pscustomobject]$F))) { $Out.Add($R) }
+    return @{ Results = @($Out.ToArray()); Facts = $F }
+}
+
+function Get-DtLockResults {
+    $Out = New-Object System.Collections.Generic.List[object]
+
+    $CS = Get-DtCim 'Win32_ComputerSystem' | Select-Object -First 1
+    if ($CS -and $CS.PartOfDomain) { $Out.Add((New-TestResult 'Locks' 'Domain membership' 'WARN' ('The device is joined to the domain "{0}". A company device may be remotely managed, locked or wiped by its owner.' -f $CS.Domain))) }
+    elseif ($CS) { $Out.Add((New-TestResult 'Locks' 'Domain membership' 'PASS' 'Not joined to a company domain.')) }
+
+    $Mdm = $false
+    try {
+        foreach ($K in @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Enrollments' -ErrorAction Stop)) {
+            $P = Get-ItemProperty -LiteralPath $K.PSPath -ErrorAction SilentlyContinue
+            if ($P -and $P.PSObject.Properties['ProviderID'] -and [string]$P.ProviderID -match 'MS DM Server|Intune|AirWatch|MobileIron|Workspace') { $Mdm = $true }
+        }
+    }
+    catch { }
+    $Ap = $false
+    try { if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Provisioning\Diagnostics\Autopilot') { $Ap = [bool](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Provisioning\Diagnostics\Autopilot' -ErrorAction Stop).PSObject.Properties['CloudAssignedTenantId'] } } catch { }
+    if ($Mdm -or $Ap) { $Out.Add((New-TestResult 'Locks' 'Company management (MDM / Autopilot)' 'WARN' 'The device is enrolled in a company management system (Intune/MDM or Autopilot). The owner can lock or wipe it. Ask the seller to remove it from the company.')) }
+    else { $Out.Add((New-TestResult 'Locks' 'Company management (MDM / Autopilot)' 'PASS' 'No company management enrolment was found.')) }
+
+    try {
+        $Lic = @(Get-DtCim 'SoftwareLicensingProduct' | Where-Object { $_.PartialProductKey -and $_.Name -like 'Windows*' } | Select-Object -First 1)
+        if ($Lic.Count -gt 0) {
+            if ([int]$Lic[0].LicenseStatus -eq 1) { $Out.Add((New-TestResult 'Locks' 'Windows activation' 'PASS' 'Windows is activated.')) }
+            else { $Out.Add((New-TestResult 'Locks' 'Windows activation' 'WARN' ('Windows is not activated (license status {0}).' -f $Lic[0].LicenseStatus))) }
+        }
+        else { $Out.Add((New-TestResult 'Locks' 'Windows activation' 'UNABLE' 'The Windows license state could not be read.')) }
+    }
+    catch { $Out.Add((New-TestResult 'Locks' 'Windows activation' 'UNABLE' 'The Windows license state could not be read.')) }
+
+    try {
+        $Sb = Confirm-SecureBootUEFI -ErrorAction Stop
+        if ($Sb) { $Out.Add((New-TestResult 'Locks' 'Secure Boot' 'PASS' 'Secure Boot is on.')) } else { $Out.Add((New-TestResult 'Locks' 'Secure Boot' 'WARN' 'Secure Boot is off (needed for Windows 11 on most devices).')) }
+    }
+    catch { $Out.Add((New-TestResult 'Locks' 'Secure Boot' 'UNABLE' 'Secure Boot could not be read (needs Administrator, or the PC uses legacy BIOS).')) }
+
+    try {
+        $Bl = @(Get-BitLockerVolume -ErrorAction Stop | Where-Object { $_.ProtectionStatus -eq 'On' })
+        if ($Bl.Count -gt 0) { $Out.Add((New-TestResult 'Locks' 'BitLocker' 'WARN' ('BitLocker encryption is ON for {0} drive(s). Make sure the seller gives you the recovery key, or the data and the drive can be locked.' -f $Bl.Count))) }
+        else { $Out.Add((New-TestResult 'Locks' 'BitLocker' 'PASS' 'BitLocker is not protecting any drive.')) }
+    }
+    catch { $Out.Add((New-TestResult 'Locks' 'BitLocker' 'UNABLE' 'BitLocker state could not be read (needs Administrator).')) }
+
+    $Out.Add((New-TestResult 'Locks' 'BIOS / UEFI password' 'UNABLE' 'Windows cannot tell if the BIOS setup has a password. Check by entering the BIOS setup (the physical checklist asks you to tick it).'))
+    return @($Out.ToArray())
+}
+
+function Get-DtDiskSpeedResult {
+    param([string]$Folder, [int]$MB, [string]$MediaType, $CancelPath = '')
+
+    try {
+        Initialize-DtStress
+        $F = Join-Path $Folder ('hdp-disktest-' + [guid]::NewGuid().ToString('N') + '.tmp')
+        $Free = (New-Object System.IO.DriveInfo ([System.IO.Path]::GetPathRoot($Folder))).AvailableFreeSpace / 1MB
+        if ($Free -lt ($MB * 3)) { return (New-TestResult 'Storage' 'Drive speed' 'UNABLE' 'Not enough free space on the drive for the speed test.') }
+        [HdpStress]::Cancel = $false
+        $W = 0.0; $R = 0.0
+        $Err = 0
+        try { $Err = [HdpStress]::DiskTest($F, $MB, [ref]$W, [ref]$R) } finally { if (Test-Path -LiteralPath $F) { Remove-Item -LiteralPath $F -Force -ErrorAction SilentlyContinue } }
+        $Txt = ('write {0} MB/s, read {1} MB/s' -f [int]$W, [int]$R)
+        if ($Err -gt 0) { return (New-TestResult 'Storage' 'Drive speed' 'FAIL' ('{0} blocks were read back wrong from the drive ({1}).' -f $Err, $Txt)) }
+        $Slow = 60
+        if ($MediaType -match 'SSD|NVMe|Solid') { $Slow = 150 }
+        if ($W -lt $Slow -or $R -lt $Slow) { return (New-TestResult 'Storage' 'Drive speed' 'WARN' ('The drive is slow for its type: ' + $Txt + '. Reads may be partly cached, so a low number is a real sign.')) }
+        return (New-TestResult 'Storage' 'Drive speed' 'PASS' ($Txt + ', all data read back correctly.'))
+    }
+    catch { return (New-TestResult 'Storage' 'Drive speed' 'UNABLE' ('The speed test could not run: ' + $_.Exception.Message)) }
+}
+
+function Get-DtStorageResults {
+    param([string]$Level = 'Standard', [string]$TempFolder = '', [string]$SmartctlPath = '', $Sink = $null, [string]$CancelPath = '')
+
+    $Out = New-Object System.Collections.Generic.List[object]
+    $Disks = @()
+    try { $Disks = @(Get-PhysicalDisk -ErrorAction Stop) } catch { }
+    if ($Disks.Count -eq 0) {
+        $Win = @(Get-DtCim 'Win32_DiskDrive')
+        if ($Win.Count -eq 0) { $Out.Add((New-TestResult 'Storage' 'Drives' 'UNABLE' 'No drive information could be read.')); return @($Out.ToArray()) }
+        foreach ($W in $Win) {
+            $St = [string]$W.Status
+            $H = 'Healthy'; if ($St -and $St -ne 'OK') { $H = $St }
+            $Out.Add((Get-DiskHealthResult ([pscustomobject]@{ Model = [string]$W.Model; HealthStatus = $H; OperationalStatus = $St; Source = 'Win32_DiskDrive (basic)' })))
+        }
+        return @($Out.ToArray())
+    }
+
+    $Index = 0
+    foreach ($D in $Disks) {
+        $P = [ordered]@{ Model = [string]$D.FriendlyName; MediaType = [string]$D.MediaType; HealthStatus = [string]$D.HealthStatus; OperationalStatus = (@($D.OperationalStatus) -join ','); SizeGB = [math]::Round([double]$D.Size / 1GB, 0)
+            Wear = $null; PowerOnHours = $null; TemperatureC = $null; ReadErrors = $null; Reallocated = $null; Pending = $null; Uncorrectable = $null; CriticalWarning = $null; Source = 'Windows storage' }
+        try {
+            $C = Get-StorageReliabilityCounter -PhysicalDisk $D -ErrorAction Stop
+            if ($C) {
+                if ($null -ne $C.Wear) { $P.Wear = $C.Wear }
+                if ($null -ne $C.PowerOnHours) { $P.PowerOnHours = $C.PowerOnHours }
+                if ($null -ne $C.Temperature) { $P.TemperatureC = $C.Temperature }
+                if ($null -ne $C.ReadErrorsTotal) { $P.ReadErrors = $C.ReadErrorsTotal }
+                if ($null -ne $C.ReadErrorsUncorrected -and [int]$C.ReadErrorsUncorrected -gt 0) { $P.Uncorrectable = $C.ReadErrorsUncorrected }
+            }
+        }
+        catch { }
+
+        if ($SmartctlPath) {
+            Write-Sink $Sink ('  > Reading SMART data with smartctl for drive ' + $Index + '...')
+            try {
+                $Dev = '/dev/sd' + [char](97 + $Index)
+                $Raw = & $SmartctlPath -a -j $Dev 2>$null | Out-String
+                $Sm = ConvertFrom-SmartctlJson $Raw
+                if ($Sm) {
+                    foreach ($K in 'Wear', 'PowerOnHours', 'TemperatureC', 'ReadErrors', 'Reallocated', 'Pending', 'Uncorrectable', 'CriticalWarning') { if ($null -ne $Sm.$K) { $P[$K] = $Sm.$K } }
+                    if ($Sm.HealthStatus -eq 'SMART FAILED') { $P.HealthStatus = 'SMART FAILED' }
+                    $P.Source = 'Windows storage + smartctl'
+                }
+            }
+            catch { }
+        }
+        $Out.Add((Get-DiskHealthResult ([pscustomobject]$P)))
+        $Index++
+    }
+
+    if ($Level -ne 'Quick' -and $TempFolder) {
+        $MB = 256; if ($Level -eq 'Full') { $MB = 1024 }
+        $Media = ''; if ($Disks.Count -gt 0) { $Media = [string]$Disks[0].MediaType }
+        Write-Sink $Sink ('  > Drive speed and read-back test (' + $MB + ' MB temporary file)...')
+        $Out.Add((Get-DtDiskSpeedResult -Folder $TempFolder -MB $MB -MediaType $Media -CancelPath $CancelPath))
+    }
+    return @($Out.ToArray())
+}
+
+function Get-DtMemoryResults {
+    param([string]$Level = 'Standard', $Sink = $null, [string]$CancelPath = '')
+
+    $Out = New-Object System.Collections.Generic.List[object]
+    $Mods = @(Get-DtCim 'Win32_PhysicalMemory' | ForEach-Object { [pscustomobject]@{ Capacity = $_.Capacity; Speed = $(if ($_.ConfiguredClockSpeed) { $_.ConfiguredClockSpeed } else { $_.Speed }); Manufacturer = $_.Manufacturer; Slot = $(if ($_.DeviceLocator) { $_.DeviceLocator } else { $_.BankLabel }) } })
+    $Arr = Get-DtCim 'Win32_PhysicalMemoryArray' | Select-Object -First 1
+    $Slots = 0; if ($Arr -and $Arr.MemoryDevices) { $Slots = [int]$Arr.MemoryDevices }
+    $Os = Get-DtCim 'Win32_OperatingSystem' | Select-Object -First 1
+    $Vis = 0.0; if ($Os) { $Vis = [double]$Os.TotalVisibleMemorySize }
+    foreach ($R in @(Get-MemoryLayoutResults -Modules $Mods -SlotCount $Slots -TotalVisibleKB $Vis)) { $Out.Add($R) }
+
+    $FreeMB = 0; if ($Os) { $FreeMB = [int]([double]$Os.FreePhysicalMemory / 1KB) }
+    $Want = 256; $Passes = 1
+    if ($Level -eq 'Standard') { $Want = 1024; $Passes = 1 }
+    if ($Level -eq 'Full') { $Want = 4096; $Passes = 2 }
+    if (-not [Environment]::Is64BitProcess) { $Want = [math]::Min($Want, 512) }
+    $Use = [math]::Min($Want, [int]($FreeMB * 0.5))
+    $Use = [int]([math]::Floor($Use / 16) * 16)
+    if ($Use -lt 64) { $Out.Add((New-TestResult 'Memory' 'Memory pattern test' 'UNABLE' ('Not enough free memory to run the test (free: {0} MB). Close other programs and run again.' -f $FreeMB))); return @($Out.ToArray()) }
+
+    try {
+        Initialize-DtStress
+        [HdpStress]::Cancel = $false
+        Write-Sink $Sink ('  > Memory pattern test on {0} MB ({1} pass(es))...' -f $Use, $Passes)
+        $Sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $Err = [HdpStress]::MemoryTest($Use, $Passes)
+        $Sw.Stop()
+        $Cov = ''
+        if ($Os) { $Cov = (' This covers about {0}% of the installed memory; the rest is used by Windows. The full test (Windows Memory Diagnostic, after a restart) covers all of it.' -f [int][math]::Min(100, ($Use / ([double]$Os.TotalVisibleMemorySize / 1KB)) * 100)) }
+        if ($Err -gt 0) { $Out.Add((New-TestResult 'Memory' 'Memory pattern test' 'FAIL' ('{0} wrong values were read back from memory. The RAM is faulty.' -f $Err))) }
+        else { $Out.Add((New-TestResult 'Memory' 'Memory pattern test' 'PASS' ('{0} MB tested in {1} s with 6 patterns, no errors.{2}' -f $Use, [int]$Sw.Elapsed.TotalSeconds, $Cov))) }
+    }
+    catch { $Out.Add((New-TestResult 'Memory' 'Memory pattern test' 'UNABLE' ('The memory test could not run: ' + $_.Exception.Message))) }
+
+    try {
+        $Ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-MemoryDiagnostics-Results' } -MaxEvents 3 -ErrorAction Stop)
+        if ($Ev.Count -gt 0) {
+            $Txt = [string]$Ev[0].Message
+            if ($Txt -match 'did not detect any errors|no errors') { $Out.Add((New-TestResult 'Memory' 'Windows Memory Diagnostic (earlier run)' 'PASS' ('Last result ({0}): no errors.' -f $Ev[0].TimeCreated.ToString('yyyy-MM-dd')))) }
+            else { $Out.Add((New-TestResult 'Memory' 'Windows Memory Diagnostic (earlier run)' 'FAIL' ('The last Windows memory test ({0}) reported a problem.' -f $Ev[0].TimeCreated.ToString('yyyy-MM-dd')) $Txt)) }
+        }
+    }
+    catch { }
+    return @($Out.ToArray())
+}
+
+function Get-DtBatteryResults {
+    param([bool]$IsLaptop = $true)
+
+    $Out = New-Object System.Collections.Generic.List[object]
+    $B = @(Get-DtCim 'Win32_Battery')
+    $Design = $null; $Full = $null; $Cycles = $null
+    $S = @(Get-DtCim 'BatteryStaticData' 'root/wmi'); if ($S.Count -gt 0) { $Design = $S[0].DesignedCapacity }
+    $Fc = @(Get-DtCim 'BatteryFullChargedCapacity' 'root/wmi'); if ($Fc.Count -gt 0) { $Full = $Fc[0].FullChargedCapacity }
+    $Cc = @(Get-DtCim 'BatteryCycleCount' 'root/wmi'); if ($Cc.Count -gt 0) { $Cycles = $Cc[0].CycleCount; if ([int]$Cycles -le 0) { $Cycles = $null } }
+    $Out.Add((Get-BatteryResult -HealthPct (Get-BatteryHealth $Design $Full) -Cycles $Cycles -Present ($B.Count -gt 0) -IsLaptop $IsLaptop))
+    if ($B.Count -gt 0) {
+        $St = [int]$B[0].BatteryStatus
+        $Chg = [int]$B[0].EstimatedChargeRemaining
+        $Out.Add((New-TestResult 'Battery' 'Charger and charge level' $(if ($St -eq 1) { 'WARN' } else { 'PASS' }) $(if ($St -eq 1) { ('Running on battery ({0}%). Plug in the original charger to test it.' -f $Chg) } else { ('Charger connected, charge {0}%.' -f $Chg) }) 'Windows cannot read the charger wattage; check that the charger label matches the laptop.'))
+    }
+    return @($Out.ToArray())
+}
+
+function Get-DtEventCounts {
+    param([int]$Days = 90)
+
+    $Since = (Get-Date).AddDays(-$Days)
+    $C = [ordered]@{ KernelPower41 = 0; WheaErrors = 0; DiskErrors = 0; BugChecks = 0; LogCleared = 0; Minidumps = 0; OldestEventDays = $null; Read = $true }
+    function Cnt { param($Filter) try { return @(Get-WinEvent -FilterHashtable $Filter -ErrorAction Stop).Count } catch { return 0 } }
+    $C.KernelPower41 = Cnt @{ LogName = 'System'; Id = 41; StartTime = $Since }
+    $C.WheaErrors = Cnt @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WHEA-Logger'; Level = 1, 2; StartTime = $Since }
+    $C.DiskErrors = (Cnt @{ LogName = 'System'; ProviderName = 'disk'; Id = 7, 11, 153; StartTime = $Since }) + (Cnt @{ LogName = 'System'; ProviderName = 'Ntfs'; Id = 55, 98; StartTime = $Since })
+    $C.BugChecks = Cnt @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WER-SystemErrorReporting'; Id = 1001; StartTime = $Since }
+    $C.LogCleared = Cnt @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Eventlog'; Id = 104 }
+    try { $C.Minidumps = @(Get-ChildItem -LiteralPath (Join-Path $env:SystemRoot 'Minidump') -Filter '*.dmp' -ErrorAction Stop | Where-Object { $_.LastWriteTime -gt $Since }).Count } catch { }
+    try { $Old = Get-WinEvent -LogName System -Oldest -MaxEvents 1 -ErrorAction Stop; $C.OldestEventDays = [int]((Get-Date) - $Old.TimeCreated).TotalDays } catch { $C.Read = $false }
+    return [pscustomobject]$C
+}
+
+function Get-DtErrorResults {
+    $Out = New-Object System.Collections.Generic.List[object]
+    try {
+        $C = Get-DtEventCounts -Days 90
+        if (-not $C.Read) { $Out.Add((New-TestResult 'Errors' 'Windows event log' 'UNABLE' 'The Windows event log could not be read (run the program as Administrator).')); return @($Out.ToArray()) }
+        foreach ($R in @(Get-EventsResults $C 90)) { $Out.Add($R) }
+    }
+    catch { $Out.Add((New-TestResult 'Errors' 'Windows event log' 'UNABLE' ('The event log could not be read: ' + $_.Exception.Message))) }
+
+    try {
+        $Bad = @(Get-PnpDevice -PresentOnly -ErrorAction Stop | Where-Object { $_.Status -eq 'Error' })
+        if ($Bad.Count -gt 0) { $Out.Add((New-TestResult 'Devices' 'Device Manager errors' 'WARN' ('{0} device(s) report an error: {1}' -f $Bad.Count, (($Bad | Select-Object -First 8 | ForEach-Object { $_.FriendlyName }) -join '; ')))) }
+        else { $Out.Add((New-TestResult 'Devices' 'Device Manager errors' 'PASS' 'No device reports an error.')) }
+    }
+    catch { $Out.Add((New-TestResult 'Devices' 'Device Manager errors' 'UNABLE' 'The device list could not be read.')) }
+    return @($Out.ToArray())
+}
+
+function Get-DtDevicePresenceResults {
+    param([bool]$IsLaptop = $true)
+
+    $Out = New-Object System.Collections.Generic.List[object]
+    function Has { param($Classes) try { return @(Get-PnpDevice -PresentOnly -Class $Classes -ErrorAction Stop).Count } catch { return -1 } }
+    $Items = @(@('Camera', 'Camera', @('Camera', 'Image'), $true), @('Bluetooth', 'Bluetooth', @('Bluetooth'), $true), @('Audio', 'Sound device', @('MEDIA', 'AudioEndpoint'), $false))
+    foreach ($I in $Items) {
+        $N = Has $I[2]
+        $Area = $I[0]; $Label = $I[1]
+        if ($N -lt 0) { $Out.Add((New-TestResult $Area ($Label + ' present') 'UNABLE' 'The device list could not be read.')) }
+        elseif ($N -gt 0) { $Out.Add((New-TestResult $Area ($Label + ' present') 'PASS' ('{0} found.' -f $Label))) }
+        elseif ($I[3] -and -not $IsLaptop) { $Out.Add((New-TestResult $Area ($Label + ' present') 'SKIPPED' ('No {0} (not required on a desktop).' -f $Label.ToLower()))) }
+        else { $Out.Add((New-TestResult $Area ($Label + ' present') 'WARN' ('No {0} was found. It may be missing, disabled or damaged.' -f $Label.ToLower()))) }
+    }
+    try {
+        $Wifi = @(Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PhysicalMediaType -match '802.11|Wireless' -or $_.InterfaceDescription -match 'Wi-?Fi|Wireless' })
+        if ($Wifi.Count -gt 0) { $Out.Add((New-TestResult 'Devices' 'Wi-Fi adapter' 'PASS' ('Found: ' + $Wifi[0].InterfaceDescription))) }
+        elseif ($IsLaptop) { $Out.Add((New-TestResult 'Devices' 'Wi-Fi adapter' 'WARN' 'No Wi-Fi adapter was found in a laptop.')) }
+        else { $Out.Add((New-TestResult 'Devices' 'Wi-Fi adapter' 'SKIPPED' 'No Wi-Fi adapter (a desktop may not have one).')) }
+    }
+    catch { $Out.Add((New-TestResult 'Devices' 'Wi-Fi adapter' 'UNABLE' 'The network adapters could not be read.')) }
+    return @($Out.ToArray())
+}
+
+function Get-DtWindowsSecurityResults {
+    $Out = New-Object System.Collections.Generic.List[object]
+
+    try {
+        $Mp = Get-MpComputerStatus -ErrorAction Stop
+        if ($Mp.AntivirusEnabled -and $Mp.RealTimeProtectionEnabled) { $Out.Add((New-TestResult 'Security' 'Windows Defender' 'PASS' 'Defender is on with real-time protection.')) }
+        else { $Out.Add((New-TestResult 'Security' 'Windows Defender' 'WARN' 'Windows Defender or its real-time protection is off (another antivirus may be installed).')) }
+    }
+    catch { $Out.Add((New-TestResult 'Security' 'Windows Defender' 'UNABLE' 'Defender status could not be read.')) }
+
+    $Tools = 'AnyDesk|TeamViewer|UltraViewer|RustDesk|ScreenConnect|ConnectWise|LogMeIn|Splashtop|VNC|Ammyy|Supremo|RemotePC|Radmin|NinjaRMM|Atera|Datto|N-able|Kaseya|ManageEngine'
+    try {
+        $Found = New-Object System.Collections.Generic.List[string]
+        foreach ($Key in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*') {
+            foreach ($P in @(Get-ItemProperty $Key -ErrorAction SilentlyContinue)) { if ($P.PSObject.Properties['DisplayName'] -and [string]$P.DisplayName -match $Tools) { $Found.Add([string]$P.DisplayName) } }
+        }
+        if ($Found.Count -gt 0) { $Out.Add((New-TestResult 'Security' 'Remote-access software' 'WARN' ('Remote-control or management software is installed: ' + (($Found | Select-Object -Unique) -join ', ') + '. The previous owner or a company may still be able to connect.'))) }
+        else { $Out.Add((New-TestResult 'Security' 'Remote-access software' 'PASS' 'No remote-control or management software was found.')) }
+    }
+    catch { $Out.Add((New-TestResult 'Security' 'Remote-access software' 'UNABLE' 'The installed programs could not be read.')) }
+
+    try {
+        $Cur = $env:USERNAME
+        $Prof = @(Get-ChildItem 'C:\Users' -Directory -ErrorAction Stop | Where-Object { $_.Name -notin @('Public', 'Default', 'Default User', 'All Users', $Cur) -and $_.Name -notlike 'defaultuser*' })
+        if ($Prof.Count -gt 0) { $Out.Add((New-TestResult 'Security' 'Leftover user data' 'WARN' ('{0} other user profile(s) are on the drive: {1}. The seller should wipe the device (Reset this PC) before you buy.' -f $Prof.Count, (($Prof | Select-Object -First 5 | ForEach-Object { $_.Name }) -join ', ')))) }
+        else { $Out.Add((New-TestResult 'Security' 'Leftover user data' 'PASS' 'No other user profile was found.')) }
+    }
+    catch { $Out.Add((New-TestResult 'Security' 'Leftover user data' 'UNABLE' 'The user profiles could not be listed.')) }
+
+    try {
+        $Px = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction Stop
+        if ($Px.ProxyEnable -eq 1) { $Out.Add((New-TestResult 'Security' 'Proxy setting' 'WARN' ('A proxy server is set ({0}). Network traffic may be redirected.' -f $Px.ProxyServer))) }
+        else { $Out.Add((New-TestResult 'Security' 'Proxy setting' 'PASS' 'No proxy is set.')) }
+    }
+    catch { }
+
+    try {
+        $Hosts = @(Get-Content -LiteralPath (Join-Path $env:SystemRoot 'System32\drivers\etc\hosts') -ErrorAction Stop | Where-Object { $_ -and $_ -notmatch '^\s*#' -and $_ -notmatch '^\s*$' })
+        if ($Hosts.Count -gt 0) { $Out.Add((New-TestResult 'Security' 'Hosts file' 'WARN' ('The hosts file has {0} custom entr(ies), which can redirect websites.' -f $Hosts.Count))) }
+        else { $Out.Add((New-TestResult 'Security' 'Hosts file' 'PASS' 'The hosts file has no custom entries.')) }
+    }
+    catch { }
+
+    try {
+        $Wl = & netsh wlan show profiles 2>$null | Where-Object { $_ -match 'All User Profile|Profile\s*:' }
+        $N = @($Wl).Count
+        if ($N -gt 0) { $Out.Add((New-TestResult 'Security' 'Saved Wi-Fi networks' 'WARN' ('{0} saved Wi-Fi network(s) from the previous owner. A clean reset removes them.' -f $N))) }
+    }
+    catch { }
+    return @($Out.ToArray())
+}
+
+function Get-DtSample {
+    # One measurement during stress: temperature in C, processor performance in % of the base clock, CPU load.
+    param([double]$Sec)
+
+    $T = $null; $Perf = $null; $Load = $null
+    try {
+        $Cs = Get-Counter -Counter '\Thermal Zone Information(*)\Temperature', '\Processor Information(_Total)\% Processor Performance', '\Processor Information(_Total)\% Processor Utility' -ErrorAction Stop
+        $Temps = New-Object System.Collections.Generic.List[double]
+        foreach ($S in $Cs.CounterSamples) {
+            if ($S.Path -match 'thermal zone') { $K = [double]$S.CookedValue; if ($K -gt 200) { $Temps.Add($K - 273.15) } }
+            elseif ($S.Path -match 'processor performance') { $Perf = [double]$S.CookedValue }
+            elseif ($S.Path -match 'processor utility') { $Load = [double]$S.CookedValue }
+        }
+        if ($Temps.Count -gt 0) { $T = ($Temps | Measure-Object -Maximum).Maximum }
+    }
+    catch { }
+    if ($null -eq $T) {
+        try {
+            $Z = @(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop)
+            $V = @($Z | ForEach-Object { [double]$_.CurrentTemperature / 10 - 273.15 } | Where-Object { $_ -gt 0 -and $_ -lt 150 })
+            if ($V.Count -gt 0) { $T = ($V | Measure-Object -Maximum).Maximum }
+        }
+        catch { }
+    }
+    return [pscustomobject]@{ Sec = $Sec; TempC = $T; PerfPct = $Perf; CpuLoad = $Load }
+}
+
+function Invoke-DtCpuStress {
+    # Runs the CPU load for $Seconds, taking a sample every ~3 seconds. Stops early if the cancel file appears or the temperature reaches 105 C.
+    param([int]$Seconds, $Sink = $null, [string]$CancelPath = '', [string]$StatePath = '', [string]$Level = '', $Results = @(), [string]$Started = '')
+
+    Initialize-DtStress
+    [HdpStress]::Cancel = $false
+    $Samples = New-Object System.Collections.Generic.List[object]
+    $Threads = [Environment]::ProcessorCount
+    $Aborted = ''
+    [HdpStress]::StartCpu($Threads)
+    $Sw = [System.Diagnostics.Stopwatch]::StartNew()
+    try {
+        while ($Sw.Elapsed.TotalSeconds -lt $Seconds) {
+            if (Test-DtCancel $CancelPath) { $Aborted = 'cancelled'; break }
+            $S = Get-DtSample $Sw.Elapsed.TotalSeconds
+            $Samples.Add($S)
+            if ($null -ne $S.TempC -and [double]$S.TempC -ge 105) { $Aborted = 'too hot'; break }
+            Write-Sink $Sink ('    {0,4} s   temp {1}   speed {2}   load {3}' -f [int]$S.Sec, $(if ($null -ne $S.TempC) { ('{0:N0} C' -f $S.TempC) } else { 'n/a' }), $(if ($null -ne $S.PerfPct) { ('{0:N0}%' -f $S.PerfPct) } else { 'n/a' }), $(if ($null -ne $S.CpuLoad) { ('{0:N0}%' -f $S.CpuLoad) } else { 'n/a' }))
+            Save-DtState -Path $StatePath -Running $true -Level $Level -Phase ('CPU stress ' + [int]$Sw.Elapsed.TotalSeconds + ' s') -Results $Results -Started $Started
+            Start-Sleep -Milliseconds 1500
+        }
+    }
+    finally { [HdpStress]::StopCpu() }
+    return [pscustomobject]@{ Samples = @($Samples.ToArray()); Aborted = $Aborted; Seconds = [int]$Sw.Elapsed.TotalSeconds }
+}
+
+function Get-DtOnBattery {
+    $B = @(Get-DtCim 'Win32_Battery')
+    if ($B.Count -eq 0) { return $false }
+    return ([int]$B[0].BatteryStatus -eq 1)
+}
+
+function Invoke-DtStabilityTests {
+    # Level: Quick = 60 s CPU. Standard = 5 min CPU. Full = 20 min CPU, then 10 min combined (CPU + memory + drive).
+    param([string]$Level = 'Standard', $Sink = $null, [string]$CancelPath = '', [string]$StatePath = '', $Results = @(), [string]$Started = '', [string]$TempFolder = '')
+
+    $Out = New-Object System.Collections.Generic.List[object]
+    if ($Level -ne 'Quick' -and (Get-DtOnBattery)) {
+        $Out.Add((New-TestResult 'Stability' 'CPU stress' 'SKIPPED' 'The laptop is running on battery. Plug in the charger and run the test again (long stress tests are blocked on battery).'))
+        return @($Out.ToArray())
+    }
+    $Secs = 60; if ($Level -eq 'Standard') { $Secs = 300 }; if ($Level -eq 'Full') { $Secs = 1200 }
+    Write-Sink $Sink ('  > CPU stress test, {0} seconds on {1} threads (the PC will get warm; the fan will speed up)...' -f $Secs, [Environment]::ProcessorCount)
+    try {
+        $R = Invoke-DtCpuStress -Seconds $Secs -Sink $Sink -CancelPath $CancelPath -StatePath $StatePath -Level $Level -Results $Results -Started $Started
+        if ($R.Aborted -eq 'cancelled') { $Out.Add((New-TestResult 'Stability' 'CPU stress' 'SKIPPED' 'The stress test was cancelled before it finished.')); return @($Out.ToArray()) }
+        if ($R.Aborted -eq 'too hot') { $Out.Add((New-TestResult 'Cooling' 'Temperature' 'FAIL' 'The test was stopped at 105 C to protect the device. The cooling is not working properly.')) }
+        foreach ($A in @(Get-StressAnalysis -Samples $R.Samples -Completed $true)) { if ($R.Aborted -eq 'too hot' -and $A.Area -eq 'Cooling' -and $A.Name -eq 'Temperature') { continue }; $Out.Add($A) }
+    }
+    catch { $Out.Add((New-TestResult 'Stability' 'CPU stress' 'FAIL' ('The stress test stopped with an error: ' + $_.Exception.Message))) }
+
+    if ($Level -eq 'Full' -and -not (Test-DtCancel $CancelPath)) {
+        Write-Sink $Sink '  > Combined stress, 10 minutes: processor, memory and drive together...'
+        try {
+            Initialize-DtStress
+            [HdpStress]::Cancel = $false
+            [HdpStress]::StartCpu([Environment]::ProcessorCount)
+            $Sw = [System.Diagnostics.Stopwatch]::StartNew()
+            $Errs = 0L; $Round = 0
+            try {
+                while ($Sw.Elapsed.TotalSeconds -lt 600 -and -not (Test-DtCancel $CancelPath)) {
+                    $Round++
+                    $Errs += [HdpStress]::MemoryTest(256, 1)
+                    if ($TempFolder) {
+                        $W = 0.0; $Rd = 0.0
+                        $F = Join-Path $TempFolder ('hdp-combined-' + [guid]::NewGuid().ToString('N') + '.tmp')
+                        try { $Errs += [HdpStress]::DiskTest($F, 128, [ref]$W, [ref]$Rd) } finally { if (Test-Path -LiteralPath $F) { Remove-Item -LiteralPath $F -Force -ErrorAction SilentlyContinue } }
+                    }
+                    $S = Get-DtSample $Sw.Elapsed.TotalSeconds
+                    Write-Sink $Sink ('    {0,4} s   round {1}   errors {2}   temp {3}' -f [int]$Sw.Elapsed.TotalSeconds, $Round, $Errs, $(if ($null -ne $S.TempC) { ('{0:N0} C' -f $S.TempC) } else { 'n/a' }))
+                    Save-DtState -Path $StatePath -Running $true -Level $Level -Phase ('Combined stress ' + [int]$Sw.Elapsed.TotalSeconds + ' s') -Results $Results -Started $Started
+                }
+            }
+            finally { [HdpStress]::StopCpu() }
+            if ($Errs -gt 0) { $Out.Add((New-TestResult 'Stability' 'Combined stress' 'FAIL' ('{0} data errors under combined load (memory or drive).' -f $Errs))) }
+            elseif (Test-DtCancel $CancelPath) { $Out.Add((New-TestResult 'Stability' 'Combined stress' 'SKIPPED' 'Cancelled before it finished.')) }
+            else { $Out.Add((New-TestResult 'Stability' 'Combined stress' 'PASS' ('{0} rounds of processor + memory + drive load for 10 minutes, no errors, no crash.' -f $Round))) }
+        }
+        catch { $Out.Add((New-TestResult 'Stability' 'Combined stress' 'FAIL' ('The combined stress stopped with an error: ' + $_.Exception.Message))) }
+    }
+    return @($Out.ToArray())
+}
+
+# ---------- report model (UI thread; reuses the inventory HTML / Excel writers) ----------
+
+function Get-DtReportModel {
+    # Data: the object returned by Invoke-WorkerDeviceTester (Results, Facts, IsLaptop, Level, Started, Cancelled).
+    param($Data, [string]$Client = '', [string]$Tech = '', [string]$LogoB64 = '', [string]$Computer = '', [string]$Lang = 'en')
+
+    $Results = @($Data.Results | Where-Object { $null -ne $_ })
+    $V = Get-TestVerdict $Results ([string]$Data.Level) ([bool]$Data.IsLaptop)
+    $Secs = New-Object System.Collections.Generic.List[object]
+
+    $Top = New-Object System.Collections.Generic.List[object]
+    $Top.Add([pscustomobject]@{ K = 'Verdict'; V = (Get-DtText $V.Verdict $Lang) })
+    $Top.Add([pscustomobject]@{ K = 'Test level'; V = [string]$Data.Level })
+    foreach ($K in @('PASS', 'WARN', 'FAIL', 'SKIPPED', 'UNABLE')) { $Top.Add([pscustomobject]@{ K = (Get-DtText $K $Lang); V = [string]$V.Counts[$K] }) }
+    $Why = 'Reasons'
+    foreach ($Rs in $V.Reasons) { $Top.Add([pscustomobject]@{ K = $Why; V = [string]$Rs }); $Why = '' }
+    $Secs.Add((New-InventorySection 'Verdict' 'kv' $Top))
+
+    $Rows = New-Object System.Collections.Generic.List[object]
+    $Order = @{ FAIL = 0; WARN = 1; UNABLE = 2; SKIPPED = 3; PASS = 4 }
+    foreach ($R in ($Results | Sort-Object @{ Expression = { $Order[[string]$_.Status] } }, Area)) {
+        $Rows.Add([ordered]@{ Result = (Get-DtText ([string]$R.Status) $Lang); Area = (Get-DtText ([string]$R.Area) $Lang); Test = [string]$R.Name; Summary = [string]$R.Summary; Detail = [string]$R.Detail; Source = [string]$R.Source })
+    }
+    $Secs.Add((New-InventorySection 'All test results (problems first)' 'table' $null @('Result', 'Area', 'Test', 'Summary', 'Detail', 'Source') $Rows))
+
+    $NT = New-Object System.Collections.Generic.List[object]
+    foreach ($N in $V.NotTested) { $NT.Add([ordered]@{ Item = [string]$N }) }
+    $Secs.Add((New-InventorySection 'Not tested (the verdict does not cover these)' 'table' $null @('Item') $NT))
+
+    $Notes = @(
+        'The verdict comes from fixed rules: any FAIL = do not buy; a missing important area = incomplete; any WARN = buy with caution; otherwise good to buy.',
+        'A test that could not run is shown as "not tested". It is never counted as a pass.',
+        'Software tests find most hidden faults but cannot prove a PC is perfect. A random fault can still appear later.',
+        'Detail text is in English; the fixed words (verdict, status, area names) follow the report language.'
+    )
+    if ($Data.Cancelled) { $Notes += 'The test was cancelled before the end, so the stress result is incomplete.' }
+    if ($Lang -eq 'ar') { $Computer = $Computer }
+    return [pscustomobject]@{
+        Title = 'Device Test Report'; Computer = $Computer; Date = (Get-Date -Format 'yyyy-MM-dd HH:mm'); Client = $Client; Tech = $Tech; LogoB64 = $LogoB64
+        Sections = $Secs.ToArray(); Notes = $Notes; Verdict = $V
+    }
+}
+
+function Save-DtResultsJson {
+    # Saved per run so two runs can be compared later.
+    param([string]$Folder, $Data, $Verdict)
+
+    if (-not (Test-Path -LiteralPath $Folder)) { [void](New-Item -ItemType Directory -Path $Folder -Force -ErrorAction Stop) }
+    $Path = Join-Path $Folder ('DeviceTest_{0}.json' -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
+    $Obj = [pscustomobject]@{ Saved = (Get-Date).ToString('s'); Level = [string]$Data.Level; Verdict = [string]$Verdict.Verdict; Results = @($Data.Results) }
+    [System.IO.File]::WriteAllText($Path, ($Obj | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($true)))
+    return $Path
+}
+
+$script:DeviceTesterHelperNames = @(
+    'New-TestResult', 'Get-DtRequiredAreas', 'Get-TestVerdict', 'Get-BatteryHealth', 'Get-BatteryResult', 'Get-DiskHealthResult', 'ConvertFrom-SmartctlJson',
+    'Get-MemoryLayoutResults', 'Compare-DeviceClaims', 'Get-EventsResults', 'Get-StressAnalysis', 'Get-KeyboardResult', 'Get-PhysicalCheckResults', 'Get-PortTestResult', 'Get-DtText',
+    'Initialize-DtStress', 'Get-DtStressSource', 'Get-DtCim', 'Test-DtCancel', 'Get-DtIsLaptop', 'Get-DtState', 'Save-DtState', 'Get-InterruptedTestResult', 'Find-Smartctl',
+    'Get-DtIdentityResults', 'Get-DtLockResults', 'Get-DtDiskSpeedResult', 'Get-DtStorageResults', 'Get-DtMemoryResults', 'Get-DtBatteryResults',
+    'Get-DtEventCounts', 'Get-DtErrorResults', 'Get-DtDevicePresenceResults', 'Get-DtWindowsSecurityResults', 'Get-DtSample', 'Invoke-DtCpuStress', 'Get-DtOnBattery', 'Invoke-DtStabilityTests'
+)
+
+function Invoke-WorkerDeviceTester {
+    # Runs every automatic test, in order. Interactive tests (keyboard, screen, ...) are done by the window afterwards.
+    # A: Level, Claims (hashtable), StatePath, CancelPath, TempFolder, AppRoot
+    param($A, $Sink)
+
+    $Level = [string]$A.Level
+    if (@('Quick', 'Standard', 'Full') -notcontains $Level) { $Level = 'Standard' }
+    $Started = (Get-Date).ToString('s')
+    $Results = New-Object System.Collections.Generic.List[object]
+    $Facts = $null
+
+    function Step {
+        param([string]$Title, [scriptblock]$Body)
+        if (Test-DtCancel ([string]$A.CancelPath)) { return }
+        Write-Sink $Sink ('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $Title)
+        Save-DtState -Path ([string]$A.StatePath) -Running $true -Level $Level -Phase $Title -Results $Results.ToArray() -Started $Started
+        try {
+            foreach ($R in @(& $Body)) { if ($null -ne $R -and $null -ne $R.PSObject.Properties['Status']) { $Results.Add($R); Write-Sink $Sink ('    {0,-7} {1}: {2}' -f $R.Status, $R.Name, $R.Summary) } }
+        }
+        catch { $Results.Add((New-TestResult 'Windows' $Title 'UNABLE' ('This step stopped with an error: ' + $_.Exception.Message))); Write-Sink $Sink ('    UNABLE  ' + $Title + ': ' + $_.Exception.Message) }
+    }
+
+    try {
+        $Prev = Get-DtState ([string]$A.StatePath)
+        if ($Prev -and $Prev.Running) {
+            $Kp = -1
+            try { $Kp = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 41; StartTime = [datetime]$Prev.Updated } -ErrorAction Stop).Count } catch { if ($_.Exception.Message -match 'No events') { $Kp = 0 } }
+            $Ir = Get-InterruptedTestResult -State $Prev -UnexpectedShutdownsSince $Kp
+            if ($Ir) { $Results.Add($Ir); Write-Sink $Sink ('  ! ' + $Ir.Summary) }
+        }
+
+        $Claims = $A.Claims
+        if ($null -eq $Claims) { $Claims = @{} }
+        $ClaimsObj = [pscustomobject]@{ CpuText = [string]$Claims.CpuText; RamGB = [string]$Claims.RamGB; DiskGB = [string]$Claims.DiskGB }
+
+        $IsLaptop = Get-DtIsLaptop
+        Step 'Identity and advertised specifications' {
+            $I = Get-DtIdentityResults $ClaimsObj
+            $script:DtFacts = $I.Facts
+            $I.Results
+        }
+        $Facts = $script:DtFacts
+        Step 'Locks, management and activation' { Get-DtLockResults }
+        $Smart = Find-Smartctl ([string]$A.AppRoot)
+        Step 'Storage health' { Get-DtStorageResults -Level $Level -TempFolder ([string]$A.TempFolder) -SmartctlPath $Smart -Sink $Sink -CancelPath ([string]$A.CancelPath) }
+        Step 'Memory' { Get-DtMemoryResults -Level $Level -Sink $Sink -CancelPath ([string]$A.CancelPath) }
+        Step 'Battery and charger' { Get-DtBatteryResults -IsLaptop $IsLaptop }
+        Step 'Windows errors, crashes and device faults (90 days)' { Get-DtErrorResults }
+        Step 'Built-in devices' { Get-DtDevicePresenceResults -IsLaptop $IsLaptop }
+        Step 'Windows and security' { Get-DtWindowsSecurityResults }
+        Step ('Stress test (' + $Level + ')') { Invoke-DtStabilityTests -Level $Level -Sink $Sink -CancelPath ([string]$A.CancelPath) -StatePath ([string]$A.StatePath) -Results $Results.ToArray() -Started $Started -TempFolder ([string]$A.TempFolder) }
+        $Cancelled = Test-DtCancel ([string]$A.CancelPath)
+        Save-DtState -Path ([string]$A.StatePath) -Running $false -Level $Level -Phase 'Automatic tests finished' -Results $Results.ToArray() -Started $Started
+        $Msg = ('Automatic tests finished: {0} results.' -f $Results.Count)
+        if ($Cancelled) { $Msg = 'The test was cancelled. ' + $Msg }
+        return (New-OpResult $true $Msg ($Results | ForEach-Object { '{0} {1}: {2}' -f $_.Status, $_.Name, $_.Summary } | Out-String) ([pscustomobject]@{ Results = $Results.ToArray(); Facts = $Facts; IsLaptop = $IsLaptop; Level = $Level; Started = $Started; Cancelled = $Cancelled }))
+    }
+    catch {
+        Save-DtState -Path ([string]$A.StatePath) -Running $false -Level $Level -Phase 'Stopped by an error' -Results $Results.ToArray() -Started $Started
+        return (New-OpResult $false ('The device test stopped: ' + $_.Exception.Message) '' ([pscustomobject]@{ Results = $Results.ToArray(); Facts = $Facts; IsLaptop = $true; Level = $Level; Started = $Started; Cancelled = $false }))
+    }
+}
+
+# ---- end DeviceTester module ----
 
 
 # ---- Embedded Theme module ----
@@ -6329,6 +7539,7 @@ function Get-WorkerPrelude {
     $Names = New-Object System.Collections.Generic.List[string]
 
     foreach ($Name in $script:SharedHelperNames) { $Names.Add($Name) }
+    foreach ($Name in $script:DeviceTesterHelperNames) { $Names.Add($Name) }
 
     foreach ($Command in @(Get-Command -CommandType Function -Name 'Invoke-Worker*' -ErrorAction SilentlyContinue)) {
         $Names.Add($Command.Name)
@@ -6768,7 +7979,7 @@ function Add-FixToLog {
 
 # ---- 8.1b Service log and device report ----
 
-$script:LogButtons = @('btnReportGenerate', 'btnInventory')
+$script:LogButtons = @('btnReportGenerate', 'btnInventory', 'btnDtQuick', 'btnDtStandard', 'btnDtFull')
 
 function Get-ServiceLogFile {
     return (Join-Path (Get-AppStoragePaths).Config 'ServiceLog.json')
@@ -7001,6 +8212,50 @@ function Start-InventoryReport {
         -After { param($Result, $Extra) if ($Result.Ok -and $Result.Data) { Open-PathExternal ([string]$Result.Data) } }
 
     if ($Started) { Show-AppPage 'Log' }
+}
+
+function Get-DtFolder {
+    $F = Join-Path (Get-AppStoragePaths).Base 'DeviceTests'
+    if (-not (Test-Path -LiteralPath $F)) { [void](New-Item -ItemType Directory -Path $F -Force -ErrorAction Stop) }
+    return $F
+}
+
+function Start-DeviceTest {
+    param([string]$Level = 'Standard')
+
+    try { $Folder = Get-DtFolder } catch { Show-AppMessage ('The device test folder could not be created: ' + $_.Exception.Message); return }
+    $Cancel = Join-Path $Folder 'cancel.flag'
+    if (Test-Path -LiteralPath $Cancel) { Remove-Item -LiteralPath $Cancel -Force -ErrorAction SilentlyContinue }
+
+    $Claims = @{ CpuText = ([string]$script:UI.txtDtCpu.Text).Trim(); RamGB = ([string]$script:UI.txtDtRam.Text).Trim(); DiskGB = ([string]$script:UI.txtDtDisk.Text).Trim() }
+    $TestArgs = @{ Level = $Level; Claims = $Claims; StatePath = (Join-Path $Folder 'state.json'); CancelPath = $Cancel; TempFolder = $Folder; AppRoot = $script:AppRoot }
+    $Tech = ([string]$script:UI.txtLogTech.Text).Trim()
+    $Lang = 'en'; try { if ([string]$script:Settings.Language -eq 'ar') { $Lang = 'ar' } } catch { }
+
+    $Started = Invoke-AppTask -Name 'DeviceTester' -Worker 'Invoke-WorkerDeviceTester' -Box 'txtLogOutput' -Title ('Device Tester (' + $Level + ')') `
+        -Arguments $TestArgs -Buttons $script:LogButtons -Group 'Log' -Extra @{ Folder = $Folder; Tech = $Tech; Lang = $Lang } `
+        -After {
+            param($Result, $Extra)
+            if (-not $Result.Data -or -not $Result.Data.Results) { return }
+            try {
+                $Model = Get-DtReportModel -Data $Result.Data -Tech ([string]$Extra.Tech) -LogoB64 (Get-LogoBase64) -Computer $env:COMPUTERNAME -Lang ([string]$Extra.Lang)
+                $Files = Get-InventoryFilePaths -Folder ([string]$Extra.Folder) -UserName ('DeviceTest_' + $env:COMPUTERNAME)
+                [System.IO.File]::WriteAllText($Files.Html, (ConvertTo-InventoryHtml $Model), (New-Object System.Text.UTF8Encoding($true)))
+                ConvertTo-InventoryXlsx -Model $Model -Path $Files.Xlsx
+                [void](Save-DtResultsJson -Folder ([string]$Extra.Folder) -Data $Result.Data -Verdict $Model.Verdict)
+                Add-Output 'txtLogOutput' ('VERDICT: ' + $Model.Verdict.Verdict)
+                foreach ($Rs in $Model.Verdict.Reasons) { Add-Output 'txtLogOutput' ('  - ' + $Rs) }
+                Open-PathExternal $Files.Html
+            }
+            catch { Add-Output 'txtLogOutput' ('The tests finished but the report could not be written: ' + $_.Exception.Message) }
+        }
+
+    if ($Started) { Show-AppPage 'Log' }
+}
+
+function Stop-DeviceTest {
+    try { [System.IO.File]::WriteAllText((Join-Path (Get-DtFolder) 'cancel.flag'), 'stop'); Add-Output 'txtLogOutput' 'Stop requested. The test ends at the next safe point.' }
+    catch { Show-AppMessage ('Could not request a stop: ' + $_.Exception.Message) }
 }
 
 # ---- 8.2 Network tools ----
@@ -9574,6 +10829,10 @@ $script:ClickActions = @{
     btnLogExport               = { Export-ServiceLog }
     btnReportGenerate          = { Start-DeviceReport }
     btnInventory               = { Start-InventoryReport }
+    btnDtQuick                 = { Start-DeviceTest 'Quick' }
+    btnDtStandard              = { Start-DeviceTest 'Standard' }
+    btnDtFull                  = { Start-DeviceTest 'Full' }
+    btnDtCancel                = { Stop-DeviceTest }
 
     # Network tools
     btnScanRun                 = { Start-NetScan }
@@ -13468,7 +14727,7 @@ $script:BuiltinCommandsJson = @'
 
 $script:BrandSealExpected = '098c310cbe7e2f90a57865463de673ca5700fa55d1740b2f2538d303b07ff945'
 
-$script:LangJsonB64 = 'WwogewogICJlIjogIkhFTFAgREVTSyIsCiAgImEiOiAi2YXZg9iq2Kgg2KfZhNmF2LPYp9i52K/YqSIKIH0sCiB7CiAgImUiOiAiUXVpY2sgRml4ZXMiLAogICJhIjogItit2YTZiNmEINiz2LHZiti52KkiCiB9LAogewogICJlIjogIlNlcnZpY2UgTG9nIiwKICAiYSI6ICLYs9is2YQg2KfZhNiu2K/ZhdipIgogfSwKIHsKICAiZSI6ICJSZW1vdGUgQ29tcHV0ZXJzIiwKICAiYSI6ICLYp9mE2KPYrNmH2LLYqSDYp9mE2KjYudmK2K/YqSIKIH0sCiB7CiAgImUiOiAiT1ZFUlZJRVciLAogICJhIjogItmG2LjYsdipINi52KfZhdipIgogfSwKIHsKICAiZSI6ICJEYXNoYm9hcmQiLAogICJhIjogItmE2YjYrdipINin2YTYqtit2YPZhSIKIH0sCiB7CiAgImUiOiAiU3lzdGVtIERpYWdub3N0aWNzIiwKICAiYSI6ICLYqti02K7Ziti1INin2YTZhti42KfZhSIKIH0sCiB7CiAgImUiOiAiVFJPVUJMRVNIT09UIiwKICAiYSI6ICLYp9iz2KrZg9i02KfZgSDYp9mE2KPYudi32KfZhCIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBUb29scyIsCiAgImEiOiAi2KPYr9mI2KfYqiDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgU2Nhbm5lciIsCiAgImEiOiAi2YXYp9iz2K0g2KfZhNi02KjZg9ipIgogfSwKIHsKICAiZSI6ICJQcmludGVyIE1hbmFnZW1lbnQiLAogICJhIjogItil2K/Yp9ix2Kkg2KfZhNi32KfYqNi52KfYqiIKIH0sCiB7CiAgImUiOiAiSGFyZHdhcmUgJiBEcml2ZXJzIiwKICAiYSI6ICLYp9mE2KPYrNmH2LLYqSDZiNin2YTYqti52LHZitmB2KfYqiIKIH0sCiB7CiAgImUiOiAiVXNlcnMgJiBEb21haW4iLAogICJhIjogItin2YTZhdiz2KrYrtiv2YXZiNmGINmI2KfZhNiv2YjZhdmK2YYgKEFjdGl2ZSBEaXJlY3RvcnkpIgogfSwKIHsKICAiZSI6ICJNQUlOVEFJTiAmIFBST1RFQ1QiLAogICJhIjogItin2YTYtdmK2KfZhtipINmI2KfZhNit2YXYp9mK2KkiCiB9LAogewogICJlIjogIkNsZWFudXAgJiBSZXBhaXIiLAogICJhIjogItin2YTYqtmG2LjZitmBINmI2KfZhNil2LXZhNin2K0iCiB9LAogewogICJlIjogIlNlY3VyaXR5ICYgRmlyZXdhbGwiLAogICJhIjogItin2YTYo9mF2KfZhiDZiNin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2YoiCiB9LAogewogICJlIjogIklOU1RBTEwiLAogICJhIjogItin2YTYqtir2KjZitiqIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIFR3ZWFrcyIsCiAgImEiOiAi2KrYudiv2YrZhNin2KogV2luZG93cyIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBPcHRpbWl6ZXIiLAogICJhIjogItmF2K3Ys9mR2YYgV2luZG93cyIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbCBQcm9ncmFtcyIsCiAgImEiOiAi2KrYq9io2YrYqiDYp9mE2KjYsdin2YXYrCIKIH0sCiB7CiAgImUiOiAiQ3VzdG9tIENvbW1hbmRzIiwKICAiYSI6ICLYp9mE2KPZiNin2YXYsSDYp9mE2YXYrti12LXYqSIKIH0sCiB7CiAgImUiOiAiU1lTVEVNIiwKICAiYSI6ICLYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIlJlcG9ydHMgJiBMb2dzIiwKICAiYSI6ICLYp9mE2KrZgtin2LHZitixINmI2KfZhNiz2KzZhNin2KoiCiB9LAogewogICJlIjogIlNldHRpbmdzIiwKICAiYSI6ICLYp9mE2KXYudiv2KfYr9in2KoiCiB9LAogewogICJlIjogIklUIFN1cHBvcnQgJiBNYWludGVuYW5jZSBDZW50ZXIiLAogICJhIjogItmF2LHZg9iyINin2YTYr9i52YUg2KfZhNmB2YbZiiDZiNin2YTYtdmK2KfZhtipIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IGFzIEFkbWluaXN0cmF0b3IiLAogICJhIjogItil2LnYp9iv2Kkg2KfZhNiq2LTYutmK2YQg2YPZhdiz2KTZiNmEIgogfSwKIHsKICAiZSI6ICJMaW1pdGVkIG1vZGU6IG1haW50ZW5hbmNlLCBmaXJld2FsbCwgcHJpbnRlci1zcG9vbGVyIGFuZCBhY2NvdW50IGFjdGlvbnMgbmVlZCBBZG1pbmlzdHJhdG9yIHJpZ2h0cy4gUmVhZC1vbmx5IHRvb2xzIHN0aWxsIHdvcmsuIiwKICAiYSI6ICLZiNi22Lkg2YXYrdiv2YjYrzog2KPZiNin2YXYsSDYp9mE2LXZitin2YbYqSDZiNin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2Yog2YjYp9mE2LfYp9io2LnYp9iqINmI2KfZhNit2LPYp9io2KfYqiDYqtit2KrYp9isINi12YTYp9it2YrYp9iqINin2YTZhdiz2KTZiNmELiDYo9iv2YjYp9iqINin2YTZgtix2KfYodipINmB2YLYtyDYqti52YXZhC4iCiB9LAogewogICJlIjogIldlbGNvbWUgdG8gSVQgSGVscCBEZXNrIFBybyIsCiAgImEiOiAi2YXYsdit2KjZi9inINio2YMg2YHZiiBJVCBIZWxwIERlc2sgUHJvIgogfSwKIHsKICAiZSI6ICJZb3VyIGNlbnRyYWxpemVkIElUIHN1cHBvcnQgYW5kIG1haW50ZW5hbmNlIHdvcmtzcGFjZS4iLAogICJhIjogItmF2LPYp9it2Kkg2LnZhdmE2YMg2KfZhNmF2LHZg9iy2YrYqSDZhNmE2K/YudmFINin2YTZgdmG2Yog2YjYp9mE2LXZitin2YbYqS4iCiB9LAogewogICJlIjogIkNPTVBVVEVSIiwKICAiYSI6ICLYp9mE2KzZh9in2LIiCiB9LAogewogICJlIjogIk5vdCBzY2FubmVkIiwKICAiYSI6ICLZhNmFINmK2KrZhSDYp9mE2YHYrdi1IgogfSwKIHsKICAiZSI6ICJXSU5ET1dTIiwKICAiYSI6ICLZiNmK2YbYr9mI2LIiCiB9LAogewogICJlIjogIklOU1RBTExFRCBSQU0iLAogICJhIjogItin2YTYsNin2YPYsdipIChSQU0pIgogfSwKIHsKICAiZSI6ICJTRVJJQUwgTlVNQkVSIiwKICAiYSI6ICLYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YoiCiB9LAogewogICJlIjogIlBST0NFU1NPUiIsCiAgImEiOiAi2KfZhNmF2LnYp9mE2KwiCiB9LAogewogICJlIjogIlVQVElNRSIsCiAgImEiOiAi2YXYr9ipINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJTWVNURU0gRFJJVkUiLAogICJhIjogItmC2LHYtSDYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIklQdjQgQUREUkVTUyIsCiAgImEiOiAi2LnZhtmI2KfZhiBJUHY0IgogfSwKIHsKICAiZSI6ICJQUklWSUxFR0VTIiwKICAiYSI6ICLYp9mE2LXZhNin2K3Zitin2KoiCiB9LAogewogICJlIjogIlN5c3RlbSBPdmVydmlldyIsCiAgImEiOiAi2YXZhNiu2LUg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSdW4gYSBkaWFnbm9zdGljIHNjYW4gdG8gY29sbGVjdCBzeXN0ZW0sIGhhcmR3YXJlLCBkaXNrLCBuZXR3b3JrIGFuZCBoZWFsdGgtZmluZGluZyBpbmZvcm1hdGlvbi4gVGhlIHNjYW4gcnVucyBpbiB0aGUgYmFja2dyb3VuZC4iLAogICJhIjogIti02LrZkdmEINmB2K3YtSDYp9mE2KrYtNiu2YrYtSDZhNis2YXYuSDZhdi52YTZiNmF2KfYqiDYp9mE2YbYuNin2YUg2YjYp9mE2LnYqtin2K8g2YjYp9mE2KPZgtix2KfYtSDZiNin2YTYtNio2YPYqSDZiNmG2KrYp9im2Kwg2KfZhNmB2K3YtSDYp9mE2LXYrdmKLiDYp9mE2YHYrdi1INmK2LnZhdmEINmB2Yog2KfZhNiu2YTZgdmK2KkuIgogfSwKIHsKICAiZSI6ICJSdW4gU3lzdGVtIERpYWdub3N0aWNzIiwKICAiYSI6ICLYqti02LrZitmEINiq2LTYrtmK2LUg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIFN1bW1hcnkiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNmF2YTYrti1IgogfSwKIHsKICAiZSI6ICJSZXBvcnRzIEZvbGRlciIsCiAgImEiOiAi2YXYrNmE2K8g2KfZhNiq2YLYp9ix2YrYsSIKIH0sCiB7CiAgImUiOiAiQ29weSIsCiAgImEiOiAi2YbYs9iuIgogfSwKIHsKICAiZSI6ICJSdW4gRGlhZ25vc3RpY3MiLAogICJhIjogItiq2LTYutmK2YQg2KfZhNiq2LTYrtmK2LUiCiB9LAogewogICJlIjogIkRpYWdub3N0aWNzIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYqti02K7Ziti1INmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiUGljayB0aGUgcHJvYmxlbSB0aGUgdXNlciByZXBvcnRzIGFuZCBwcmVzcyBSdW4gRml4LiBFYWNoIGZpeCBydW5zIHRoZSB1c3VhbCB0cm91Ymxlc2hvb3Rpbmcgc3RlcHMgZm9yIHlvdSBhbmQgc2hvd3Mgd2hhdCBpdCBmb3VuZC4iLAogICJhIjogItin2K7YqtixINin2YTZhdi02YPZhNipINin2YTYqtmKINmK2LTYqtmD2Yog2YXZhtmH2Kcg2KfZhNmF2LPYqtiu2K/ZhSDZiNin2LbYuti3INiq2LTYutmK2YQg2KfZhNit2YQuINmD2YQg2K3ZhCDZitmG2YHYsCDYrti32YjYp9iqINin2YTZgdit2LUg2KfZhNmF2LnYqtin2K/YqSDZiNmK2LnYsdi2INmF2Kcg2YjYrNiv2YcuIgogfSwKIHsKICAiZSI6ICJQcm9ibGVtIiwKICAiYSI6ICLYp9mE2YXYtNmD2YTYqSIKIH0sCiB7CiAgImUiOiAiV2hhdCB0aGUgZml4IGRvZXMiLAogICJhIjogItmF2KfYsNinINmK2YHYudmEINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJSdW4gRml4IiwKICAiYSI6ICLYqti02LrZitmEINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJBZGQgUmVzdWx0IHRvIFNlcnZpY2UgTG9nIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTZhtiq2YrYrNipINil2YTZiSDYs9is2YQg2KfZhNiu2K/ZhdipIgogfSwKIHsKICAiZSI6ICJDbGVhciBPdXRwdXQiLAogICJhIjogItmF2LPYrSDYp9mE2YbYqtin2KbYrCIKIH0sCiB7CiAgImUiOiAiRml4IHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYrdmEINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiQ2xpZW50IC8gdXNlciIsCiAgImEiOiAi2KfZhNi52YXZitmEIC8g2KfZhNmF2LPYqtiu2K/ZhSIKIH0sCiB7CiAgImUiOiAiRGV2aWNlIiwKICAiYSI6ICLYp9mE2KzZh9in2LIiCiB9LAogewogICJlIjogIlRlY2huaWNpYW4iLAogICJhIjogItin2YTZgdmG2YoiCiB9LAogewogICJlIjogIklzc3VlICh3aGF0IHRoZSB1c2VyIHJlcG9ydGVkKSIsCiAgImEiOiAi2KfZhNmF2LTZg9mE2KkgKNmD2YXYpyDYo9io2YTYuiDYp9mE2YXYs9iq2K7Yr9mFKSIKIH0sCiB7CiAgImUiOiAiQWN0aW9uIHRha2VuIiwKICAiYSI6ICLYp9mE2KXYrNix2KfYoSDYp9mE2YXYqtiu2LAiCiB9LAogewogICJlIjogIlN0YXR1czoiLAogICJhIjogItin2YTYrdin2YTYqToiCiB9LAogewogICJlIjogIkRvbmUiLAogICJhIjogItiq2YUiCiB9LAogewogICJlIjogIlBlbmRpbmciLAogICJhIjogItmF2LnZhNmR2YIiCiB9LAogewogICJlIjogIkVzY2FsYXRlZCIsCiAgImEiOiAi2KrZhSDYp9mE2KrYtdi52YrYryIKIH0sCiB7CiAgImUiOiAiQWRkIEVudHJ5IiwKICAiYSI6ICLYpdi22KfZgdipINiz2KzZhCIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIFNlbGVjdGVkIiwKICAiYSI6ICLYqtit2K/ZitirINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiQ2xlYXIgRm9ybSIsCiAgImEiOiAi2YXYs9itINin2YTZhtmF2YjYsNisIgogfSwKIHsKICAiZSI6ICJEZXZpY2UgSGVhbHRoIFJlcG9ydCIsCiAgImEiOiAi2KrZgtix2YrYsSDYtdit2Kkg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJTZWFyY2g6IiwKICAiYSI6ICLYqNit2Ks6IgogfSwKIHsKICAiZSI6ICJEYXRlIiwKICAiYSI6ICLYp9mE2KrYp9ix2YrYriIKIH0sCiB7CiAgImUiOiAiQ2xpZW50IiwKICAiYSI6ICLYp9mE2LnZhdmK2YQiCiB9LAogewogICJlIjogIklzc3VlIiwKICAiYSI6ICLYp9mE2YXYtNmD2YTYqSIKIH0sCiB7CiAgImUiOiAiQWN0aW9uIiwKICAiYSI6ICLYp9mE2KXYrNix2KfYoSIKIH0sCiB7CiAgImUiOiAiU3RhdHVzIiwKICAiYSI6ICLYp9mE2K3Yp9mE2KkiCiB9LAogewogICJlIjogIlRlY2giLAogICJhIjogItin2YTZgdmG2YoiCiB9LAogewogICJlIjogIkxvYWQgU2VsZWN0ZWQgdG8gRm9ybSIsCiAgImEiOiAi2KrYrdmF2YrZhCDYp9mE2YXYrdiv2K8g2YHZiiDYp9mE2YbZhdmI2LDYrCIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIFNlbGVjdGVkIiwKICAiYSI6ICLYrdiw2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgdG8gQ1NWIiwKICAiYSI6ICLYqti12K/ZitixIENTViIKIH0sCiB7CiAgImUiOiAiUmVwb3J0IGFuZCBleHBvcnQgcmVzdWx0cyB3aWxsIGFwcGVhciBoZXJlLi4uIiwKICAiYSI6ICLYs9iq2LjZh9ixINmG2KrYp9im2Kwg2KfZhNiq2YLYsdmK2LEg2YjYp9mE2KrYtdiv2YrYsSDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIlNjYW4gdGhlIGxvY2FsIG5ldHdvcmsiLAogICJhIjogItmB2K3YtSDYp9mE2LTYqNmD2Kkg2KfZhNmF2K3ZhNmK2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgcmFuZ2UgKHRoZSBmaXJzdCB0aHJlZSBudW1iZXJzIG9mIHRoZSBJUCBhZGRyZXNzOyB0aGUgcmFuZ2UgaXMgZmlsbGVkIGluIGF1dG9tYXRpY2FsbHkpLiIsCiAgImEiOiAi2YbYt9in2YIg2KfZhNi02KjZg9ipICjYo9mI2YQg2KvZhNin2KvYqSDYo9ix2YLYp9mFINmF2YYg2LnZhtmI2KfZhiBJUNibINmK2Y/ZhdmE2KMg2KrZhNmC2KfYptmK2YvYpykuIgogfSwKIHsKICAiZSI6ICJTY2FuIE5ldHdvcmsiLAogICJhIjogItmB2K3YtSDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIlBvcnQgY2hlY2siLAogICJhIjogItmB2K3YtSDYp9mE2YXZhtin2YHYsCIKIH0sCiB7CiAgImUiOiAiSG9zdCBuYW1lIG9yIElQLCBhbmQgdGhlIHBvcnRzIHRvIHRlc3Qgc2VwYXJhdGVkIGJ5IGNvbW1hcyAoODAgd2ViLCA0NDUgZmlsZSBzaGFyaW5nLCAzMzg5IHJlbW90ZSBkZXNrdG9wLCA5MTAwIG5ldHdvcmsgcHJpbnRlcikuIiwKICAiYSI6ICLYp9iz2YUg2KfZhNis2YfYp9iyINij2YggSVDYjCDZiNin2YTZhdmG2KfZgdiwINin2YTZhdix2KfYryDYp9iu2KrYqNin2LHZh9inINmF2YHYtdmI2YTYqSDYqNmB2YjYp9i12YQgKDgwINmI2YrYqNiMIDQ0NSDZhdi02KfYsdmD2Kkg2YXZhNmB2KfYqtiMIDMzODkg2LPYt9itINin2YTZhdmD2KrYqCDYp9mE2KjYudmK2K/YjCA5MTAwINi32KfYqNi52Kkg2LTYqNmD2KkpLiIKIH0sCiB7CiAgImUiOiAiSG9zdDoiLAogICJhIjogItin2YTYrNmH2KfYsjoiCiB9LAogewogICJlIjogIlBvcnRzOiIsCiAgImEiOiAi2KfZhNmF2YbYp9mB2LA6IgogfSwKIHsKICAiZSI6ICJDaGVjayBQb3J0cyIsCiAgImEiOiAi2YHYrdi1INin2YTZhdmG2KfZgdiwIgogfSwKIHsKICAiZSI6ICJJbnRlcm5ldCBzcGVlZCIsCiAgImEiOiAi2LPYsdi52Kkg2KfZhNil2YbYqtix2YbYqiIKIH0sCiB7CiAgImUiOiAiTWVhc3VyZXMgdGhlIGxhdGVuY3kgYW5kIHRoZSBkb3dubG9hZCBzcGVlZCAoZG93bmxvYWRzIGEgMjUgTUIgdGVzdCBmaWxlKS4iLAogICJhIjogItmK2YLZitizINiy2YXZhiDYp9mE2KfYs9iq2KzYp9io2Kkg2YjYs9ix2LnYqSDYp9mE2KrYrdmF2YrZhCAo2YrYrdmF2ZHZhCDZhdmE2YEg2KfYrtiq2KjYp9ixIDI1INmF2YrYrNinKS4iCiB9LAogewogICJlIjogIlJ1biBTcGVlZCBUZXN0IiwKICAiYSI6ICLYp9iu2KrYqNin2LEg2KfZhNiz2LHYudipIgogfSwKIHsKICAiZSI6ICJSZXN1bHRzIiwKICAiYSI6ICLYp9mE2YbYqtin2KbYrCIKIH0sCiB7CiAgImUiOiAiQ2xlYXIiLAogICJhIjogItmF2LPYrSIKIH0sCiB7CiAgImUiOiAiU2NhbiByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYp9mE2YHYrdi1INmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiRHJpdmVycyIsCiAgImEiOiAi2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJGaW5kIFByb2JsZW0gRGV2aWNlcyIsCiAgImEiOiAi2KfZhNio2K3YqyDYudmGINij2KzZh9iy2Kkg2KjZh9inINmF2LTYp9mD2YQiCiB9LAogewogICJlIjogIkJhY2sgVXAgQWxsIERyaXZlcnMiLAogICJhIjogItmG2LPYriDYp9it2KrZitin2LfZiiDZhNmD2YQg2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJPcGVuIEJhY2t1cHMgRm9sZGVyIiwKICAiYSI6ICLZgdiq2K0g2YXYrNmE2K8g2KfZhNmG2LPYriDYp9mE2KfYrdiq2YrYp9i32YrYqSIKIH0sCiB7CiAgImUiOiAiUmVwb3J0cyIsCiAgImEiOiAi2KfZhNiq2YLYp9ix2YrYsSIKIH0sCiB7CiAgImUiOiAiQmF0dGVyeSBSZXBvcnQiLAogICJhIjogItiq2YLYsdmK2LEg2KfZhNio2LfYp9ix2YrYqSIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbGVkIFByb2dyYW1zIChDU1YpIiwKICAiYSI6ICLYp9mE2KjYsdin2YXYrCDYp9mE2YXYq9io2KrYqSAoQ1NWKSIKIH0sCiB7CiAgImUiOiAiRnVsbCBEZXZpY2UgSW52ZW50b3J5IiwKICAiYSI6ICLYrNix2K8g2KfZhNis2YfYp9iyINin2YTZg9in2YXZhCIKIH0sCiB7CiAgImUiOiAiT25lIGNsaWNrIHJlYWRzIHRoaXMgUEM6IHNlcmlhbHMsIHNwZWNzLCBSQU0sIGRpc2tzLCBncmFwaGljcywgZXZlcnkgbW9uaXRvciAobW9kZWwgYW5kIHNlcmlhbCksIHBvcnRzIGFuZCBjb25uZWN0aW9ucywgYW5kIGFsbCBpbnN0YWxsZWQgc29mdHdhcmUuIEl0IG9wZW5zIGFuIEhUTUwgcmVwb3J0IChwcmludCBpdCB0byBQREYpIGFuZCBhbHNvIHNhdmVzIGFuIG9yZ2FuaXNlZCBFeGNlbCBmaWxlIGFuZCBhIG9uZS1yb3cgQ1NWIGZvciB5b3VyIGludmVudG9yeSBzaGVldC4iLAogICJhIjogItio2LbYuti32Kkg2YjYp9it2K/YqSDZitmC2LHYoyDZh9iw2Kcg2KfZhNis2YfYp9iyOiDYp9mE2KPYsdmC2KfZhSDYp9mE2KrYs9mE2LPZhNmK2Kkg2YjYp9mE2YXZiNin2LXZgdin2Kog2YjYp9mE2LDYp9mD2LHYqSDZiNin2YTYo9mC2LHYp9i1INmI2KfZhNmD2LHYqiDYp9mE2LHYs9mI2YXZiiDZiNmD2YQg2LTYp9i02KkgKNin2YTYt9ix2KfYsiDZiNin2YTYsdmC2YUg2KfZhNiq2LPZhNiz2YTZiikg2YjYp9mE2YXZhtin2YHYsCDZiNin2YTYp9iq2LXYp9mE2KfYqiDZiNmD2YQg2KfZhNio2LHYp9mF2Kwg2KfZhNmF2KvYqNiq2KkuINmK2YHYqtitINiq2YLYsdmK2LEgSFRNTCAo2KfYt9io2LnZhyBQREYpINmI2YrYrdmB2Lgg2KPZiti22Kcg2YXZhNmBIEV4Y2VsINmF2YbYuNmFINmI2LPYt9ixIENTViDZhNis2K/ZiNmEINin2YTYrNix2K8uIgogfSwKIHsKICAiZSI6ICJDcmVhdGUgRnVsbCBJbnZlbnRvcnkgUmVwb3J0IiwKICAiYSI6ICLYpdmG2LTYp9ihINiq2YLYsdmK2LEg2KfZhNis2LHYryDYp9mE2YPYp9mF2YQiCiB9LAogewogICJlIjogIlVzZXIgbmFtZSBmb3IgdGhpcyByZXBvcnQgKGZyb20gdGhlIFdpbmRvd3MgcHJvZmlsZSwgeW91IGNhbiBlZGl0IGl0KS4gVGhlIGZpbGVzIGFyZSBzYXZlZCB3aXRoIHRoaXMgbmFtZSBpbiB0aGUgSW52ZW50b3J5IGRhdGEgZm9sZGVyLiIsCiAgImEiOiAi2KfYs9mFINin2YTZhdiz2KrYrtiv2YUg2YTZh9iw2Kcg2KfZhNiq2YLYsdmK2LEgKNmK2KTYrtiwINmF2YYg2YXZhNmBINmI2YrZhtiv2YjYsiDZiNmK2YXZg9mG2YMg2KrYudiv2YrZhNmHKS4g2KrZj9it2YHYuCDYp9mE2YXZhNmB2KfYqiDYqNmH2LDYpyDYp9mE2KfYs9mFINmB2Yog2YXYrNmE2K8g2KjZitin2YbYp9iqINin2YTYrNix2K8uIgogfSwKIHsKICAiZSI6ICJNb25pdG9ycyAoTW9kZWwgYW5kIFNlcmlhbCkiLAogICJhIjogItin2YTYtNin2LTYp9iqICjYp9mE2LfYsdin2LIg2YjYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YopIgogfSwKIHsKICAiZSI6ICJNT05JVE9SIChNT0RFTCBBTkQgU0VSSUFMKSIsCiAgImEiOiAi2KfZhNi02KfYtNipICjYp9mE2LfYsdin2LIg2YjYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YopIgogfSwKIHsKICAiZSI6ICJSZWNlbnQgU3lzdGVtIEVycm9ycyIsCiAgImEiOiAi2KPYrdiv2Ksg2KPYrti32KfYoSDYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIlJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDYp9mE2YbYqtin2KbYrCDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIlRlc3QgQ29ubmVjdGlvbiIsCiAgImEiOiAi2KfYrtiq2KjYp9ixINin2YTYp9iq2LXYp9mEIgogfSwKIHsKICAiZSI6ICJTeXN0ZW0gSW5mbyIsCiAgImEiOiAi2YXYudmE2YjZhdin2Kog2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJTaWduZWQtaW4gVXNlcnMiLAogICJhIjogItin2YTZhdiz2KrYrtiv2YXZiNmGINin2YTZhdiq2LXZhNmI2YYiCiB9LAogewogICJlIjogIlVwZGF0ZSBHcm91cCBQb2xpY3kiLAogICJhIjogItiq2K3Yr9mK2Ksg2LPZitin2LPYp9iqINin2YTZhdis2YXZiNi52KkiCiB9LAogewogICJlIjogIk9wZW4iLAogICJhIjogItmB2KrYrSIKIH0sCiB7CiAgImUiOiAiUmVtb3RlIERlc2t0b3AiLAogICJhIjogItiz2LfYrSDYp9mE2YXZg9iq2Kgg2KfZhNio2LnZitivIgogfSwKIHsKICAiZSI6ICJSZW1vdGUgQXNzaXN0YW5jZSIsCiAgImEiOiAi2KfZhNmF2LPYp9i52K/YqSDYudmGINio2LnYryIKIH0sCiB7CiAgImUiOiAiT3BlbiBDJCBTaGFyZSIsCiAgImEiOiAi2YHYqtitINin2YTZhdi02KfYsdmD2KkgQyQiCiB9LAogewogICJlIjogIlBvd2VyIiwKICAiYSI6ICLYp9mE2LfYp9mC2KkiCiB9LAogewogICJlIjogIlJlc3RhcnQgYW5kIHNodXRkb3duIHN0YXJ0IGEgMzAgc2Vjb25kIGNvdW50ZG93biwgc28gdGhlIHVzZXIgc2VlcyBhIHdhcm5pbmcuIFlvdSBjYW4gY2FuY2VsIGl0LiIsCiAgImEiOiAi2KXYudin2K/YqSDYp9mE2KrYtNi62YrZhCDZiNin2YTYpdmK2YLYp9mBINmK2KjYr9ii2YYg2LnYr9mL2ZHYpyDYqtmG2KfYstmE2YrZi9inIDMwINir2KfZhtmK2Kkg2YTZitix2Ykg2KfZhNmF2LPYqtiu2K/ZhSDYqtit2LDZitix2YvYpy4g2YrZhdmD2YbZgyDYpdmE2LrYp9ik2YcuIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IiwKICAiYSI6ICLYpdi52KfYr9ipINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJTaHV0IERvd24iLAogICJhIjogItil2YrZgtin2YEg2KfZhNiq2LTYutmK2YQiCiB9LAogewogICJlIjogIkNhbmNlbCBTaHV0ZG93biIsCiAgImEiOiAi2KXZhNi62KfYoSDYp9mE2KXZitmC2KfZgSIKIH0sCiB7CiAgImUiOiAiUnVuIGEgUG93ZXJTaGVsbCBjb21tYW5kIG9uIHRoZSByZW1vdGUgUEMiLAogICJhIjogItiq2LTYutmK2YQg2KPZhdixIFBvd2VyU2hlbGwg2LnZhNmJINin2YTYrNmH2KfYsiDYp9mE2KjYudmK2K8iCiB9LAogewogICJlIjogIlJ1biBDb21tYW5kIiwKICAiYSI6ICLYqti02LrZitmEINin2YTYo9mF2LEiCiB9LAogewogICJlIjogIlJlbW90aW5nIHNldHVwIiwKICAiYSI6ICLYpdi52K/Yp9ivINin2YTYqtit2YPZhSDYudmGINio2LnYryIKIH0sCiB7CiAgImUiOiAiRW5hYmxlIFJlbW90aW5nIG9uIFRoaXMgUEMiLAogICJhIjogItiq2YHYudmK2YQg2KfZhNiq2K3Zg9mFINi52YYg2KjYudivINi52YTZiSDZh9iw2Kcg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJBZGQgQ29tcHV0ZXIgdG8gVHJ1c3RlZEhvc3RzIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTYrNmH2KfYsiDYpdmE2YkgVHJ1c3RlZEhvc3RzIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIGFkYXB0ZXIgaW5mb3JtYXRpb24gYW5kIGNvbm5lY3Rpdml0eSB0cm91Ymxlc2hvb3RpbmcuIiwKICAiYSI6ICLZhdi52YTZiNmF2KfYqiDZg9ix2YjYqiDYp9mE2LTYqNmD2Kkg2YjYp9iz2KrZg9i02KfZgSDZhdi02KfZg9mEINin2YTYp9iq2LXYp9mELiIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBBZGFwdGVycyIsCiAgImEiOiAi2YPYsdmI2Kog2KfZhNi02KjZg9ipIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIEFkYXB0ZXJzIiwKICAiYSI6ICLYqtit2K/ZitirINin2YTZg9ix2YjYqiIKIH0sCiB7CiAgImUiOiAiQ2xpY2sgUmVmcmVzaCBBZGFwdGVycyB0byBsb2FkIG5ldHdvcmsgaW5mb3JtYXRpb24uIiwKICAiYSI6ICLYp9i22LrYtyDYqtit2K/ZitirINin2YTZg9ix2YjYqiDZhNi52LHYtiDZhdi52YTZiNmF2KfYqiDYp9mE2LTYqNmD2KkuIgogfSwKIHsKICAiZSI6ICJDb25uZWN0aXZpdHkgVGVzdCIsCiAgImEiOiAi2KfYrtiq2KjYp9ixINin2YTYp9iq2LXYp9mEIgogfSwKIHsKICAiZSI6ICJSdW4gVGVzdCIsCiAgImEiOiAi2KrYtNi62YrZhCDYp9mE2KfYrtiq2KjYp9ixIgogfSwKIHsKICAiZSI6ICJDaGVja3Mgc3RlcCBieSBzdGVwOiBkZWZhdWx0IGdhdGV3YXksIEROUyByZXNvbHV0aW9uLCB0aGVuIGludGVybmV0IGFjY2Vzcy4iLAogICJhIjogItmK2YHYrdi1INiu2LfZiNipINio2K7Yt9mI2Kk6INin2YTYqNmI2KfYqNipINin2YTYp9mB2KrYsdin2LbZitip2Iwg2KvZhSBETlPYjCDYq9mFINin2YTYpdmG2KrYsdmG2KouIgogfSwKIHsKICAiZSI6ICJQaW5nIFRlc3QiLAogICJhIjogItin2K7Yqtio2KfYsSBQaW5nIgogfSwKIHsKICAiZSI6ICJFbnRlciBhIGhvc3RuYW1lIG9yIElQIGFkZHJlc3M6IiwKICAiYSI6ICLYo9iv2K7ZhCDYp9iz2YUg2KfZhNis2YfYp9iyINij2Ygg2LnZhtmI2KfZhiBJUDoiCiB9LAogewogICJlIjogIlJ1biBQaW5nIiwKICAiYSI6ICLYqti02LrZitmEIFBpbmciCiB9LAogewogICJlIjogIkROUyBMb29rdXAiLAogICJhIjogItin2LPYqti52YTYp9mFIEROUyIKIH0sCiB7CiAgImUiOiAiRW50ZXIgYSBob3N0bmFtZToiLAogICJhIjogItij2K/YrtmEINin2LPZhSDYp9mE2YXZiNmC2Lk6IgogfSwKIHsKICAiZSI6ICJMb29rdXAgRE5TIiwKICAiYSI6ICLYp9iz2KrYudmE2KfZhSIKIH0sCiB7CiAgImUiOiAiRE5TIFNldHRpbmdzIiwKICAiYSI6ICLYpdi52K/Yp9iv2KfYqiBETlMiCiB9LAogewogICJlIjogIkNoYW5nZSB0aGUgRE5TIHNlcnZlcnMgb2YgYWxsIGNvbm5lY3RlZCBwaHlzaWNhbCBhZGFwdGVycywgb3IgY2xlYXIgdGhlIGxvY2FsIHJlc29sdmVyIGNhY2hlLiBSZXF1aXJlcyBBZG1pbmlzdHJhdG9yLiIsCiAgImEiOiAi2LrZitmR2LEg2K7ZiNin2K/ZhSBETlMg2YTZg9mEINmD2LHZiNiqINin2YTYtNio2YPYqSDYp9mE2YXYqti12YTYqdiMINij2Ygg2KfZhdiz2K0g2LDYp9mD2LHYqSBETlMg2KfZhNmF2KTZgtiq2KkuINmK2KrYt9mE2Kgg2LXZhNin2K3Zitin2Kog2KfZhNmF2LPYpNmI2YQuIgogfSwKIHsKICAiZSI6ICJVc2UgQ2xvdWRmbGFyZSAoMS4xLjEuMSkiLAogICJhIjogItin2LPYqtiu2K/Yp9mFIENsb3VkZmxhcmUgKDEuMS4xLjEpIgogfSwKIHsKICAiZSI6ICJVc2UgR29vZ2xlICg4LjguOC44KSIsCiAgImEiOiAi2KfYs9iq2K7Yr9in2YUgR29vZ2xlICg4LjguOC44KSIKIH0sCiB7CiAgImUiOiAiQXV0b21hdGljIChESENQKSIsCiAgImEiOiAi2KrZhNmC2KfYptmKIChESENQKSIKIH0sCiB7CiAgImUiOiAiRmx1c2ggRE5TIENhY2hlIiwKICAiYSI6ICLZhdiz2K0g2LDYp9mD2LHYqSBETlMiCiB9LAogewogICJlIjogIkROUyBQcm92aWRlcnMiLAogICJhIjogItmF2LLZiNiv2YggRE5TIgogfSwKIHsKICAiZSI6ICJTZWxlY3QgYSBwcm92aWRlciBhbmQgcHJlc3MgQXBwbHkuIEFwcGxpZXMgdG8gYWxsIGNvbm5lY3RlZCBwaHlzaWNhbCBhZGFwdGVycy4gUmVxdWlyZXMgQWRtaW5pc3RyYXRvci4iLAogICJhIjogItin2K7YqtixINin2YTZhdiy2YjYryDZiNin2LbYuti3INiq2LfYqNmK2YIuINmK2Y/Yt9io2Y7ZkdmCINi52YTZiSDZg9mEINmD2LHZiNiqINin2YTYtNio2YPYqSDYp9mE2YXYqti12YTYqS4g2YrYqti32YTYqCDYtdmE2KfYrdmK2KfYqiDYp9mE2YXYs9ik2YjZhC4iCiB9LAogewogICJlIjogIlByb3ZpZGVyIiwKICAiYSI6ICLYp9mE2YXYstmI2K8iCiB9LAogewogICJlIjogIlByaW1hcnkiLAogICJhIjogItin2YTYo9iz2KfYs9mKIgogfSwKIHsKICAiZSI6ICJTZWNvbmRhcnkiLAogICJhIjogItin2YTYq9in2YbZiNmKIgogfSwKIHsKICAiZSI6ICJBcHBseSBTZWxlY3RlZCBQcm92aWRlciIsCiAgImEiOiAi2KrYt9io2YrZgiDYp9mE2YXYstmI2K8g2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJRdWljayBOZXR3b3JrIENvbW1hbmRzIiwKICAiYSI6ICLYo9mI2KfZhdixINi02KjZg9ipINiz2LHZiti52KkiCiB9LAogewogICJlIjogIkVhY2ggY29tbWFuZCBydW5zIG9uIGl0cyBvd24gYW5kIGl0cyByZXN1bHQgYXBwZWFycyBpbiB0aGUgcmVzdWx0cyBib3ggYmVsb3cuIiwKICAiYSI6ICLZg9mEINij2YXYsSDZiti52YXZhCDYqNmF2YHYsdiv2Ycg2YjYqti42YfYsSDZhtiq2YrYrNiq2Ycg2YHZiiDYp9mE2YXYsdio2Lkg2KjYp9mE2KPYs9mB2YQuIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIE9wZXJhdGlvbiBSZXN1bHRzIiwKICAiYSI6ICLZhtiq2KfYptisINi52YXZhNmK2KfYqiDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgdG9vbCByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYo9iv2YjYp9iqINin2YTYtNio2YPYqSDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIkNsZWFudXAiLAogICJhIjogItin2YTYqtmG2LjZitmBIgogfSwKIHsKICAiZSI6ICJQcmV2aWV3IG9ubHkgKGRvIG5vdCBkZWxldGUgYW55dGhpbmcpIiwKICAiYSI6ICLZhdi52KfZitmG2Kkg2YHZgti3ICjYqNiv2YjZhiDYrdiw2YEg2KPZiiDYtNmK2KEpIgogfSwKIHsKICAiZSI6ICJDbGVhbiBUZW1wIEZpbGVzIiwKICAiYSI6ICLYrdiw2YEg2KfZhNmF2YTZgdin2Kog2KfZhNmF2KTZgtiq2KkiCiB9LAogewogICJlIjogIkVtcHR5IFJlY3ljbGUgQmluIiwKICAiYSI6ICLYpdmB2LHYp9i6INiz2YTYqSDYp9mE2YXYrdiw2YjZgdin2KoiCiB9LAogewogICJlIjogIkNsZWFyIEJyb3dzZXIgQ2FjaGUiLAogICJhIjogItmF2LPYrSDYsNin2YPYsdipINin2YTZhdiq2LXZgdit2KfYqiIKIH0sCiB7CiAgImUiOiAiQ2xlYXIgV2luZG93cyBVcGRhdGUgQ2FjaGUiLAogICJhIjogItmF2LPYrSDYsNin2YPYsdipIFdpbmRvd3MgVXBkYXRlIgogfSwKIHsKICAiZSI6ICJSZXBhaXIiLAogICJhIjogItin2YTYpdi12YTYp9itIgogfSwKIHsKICAiZSI6ICJGdWxsIFJlcGFpciAoRElTTSArIFNGQykiLAogICJhIjogItil2LXZhNin2K0g2LTYp9mF2YQgKERJU00gKyBTRkMpIgogfSwKIHsKICAiZSI6ICJESVNNIFJlc3RvcmVIZWFsdGgiLAogICJhIjogIkRJU00gUmVzdG9yZUhlYWx0aCIKIH0sCiB7CiAgImUiOiAiU0ZDIFNjYW4iLAogICJhIjogItmB2K3YtSBTRkMiCiB9LAogewogICJlIjogIlJlc2V0IFdpbnNvY2siLAogICJhIjogItil2LnYp9iv2Kkg2LbYqNi3IFdpbnNvY2siCiB9LAogewogICJlIjogIlJlc2V0IFRDUC9JUCIsCiAgImEiOiAi2KXYudin2K/YqSDYttio2LcgVENQL0lQIgogfSwKIHsKICAiZSI6ICJSZXNldCBXaW5kb3dzIFVwZGF0ZSIsCiAgImEiOiAi2KXYudin2K/YqSDYttio2LcgV2luZG93cyBVcGRhdGUiCiB9LAogewogICJlIjogIkluZm9ybWF0aW9uIiwKICAiYSI6ICLZhdi52YTZiNmF2KfYqiIKIH0sCiB7CiAgImUiOiAiRGlzayBTcGFjZSBSZXBvcnQiLAogICJhIjogItiq2YLYsdmK2LEg2YXYs9in2K3YqSDYp9mE2KPZgtix2KfYtSIKIH0sCiB7CiAgImUiOiAiU3RhcnR1cCBQcm9ncmFtcyIsCiAgImEiOiAi2KjYsdin2YXYrCDYqNiv2KEg2KfZhNiq2LTYutmK2YQiCiB9LAogewogICJlIjogIkNyZWF0ZSBSZXN0b3JlIFBvaW50IiwKICAiYSI6ICLYpdmG2LTYp9ihINmG2YLYt9ipINin2LPYqti52KfYr9ipIgogfSwKIHsKICAiZSI6ICJNYWludGVuYW5jZSBPdXRwdXQiLAogICJhIjogItmG2KrYp9im2Kwg2KfZhNi12YrYp9mG2KkiCiB9LAogewogICJlIjogIk1haW50ZW5hbmNlIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYtdmK2KfZhtipINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiRmlyZXdhbGwgc3RhdHVzLCBEZWZlbmRlciwgc2VjdXJpdHkgaGVhbHRoIGNoZWNrIGFuZCBwZXItYXBwbGljYXRpb24gaW50ZXJuZXQgYmxvY2tpbmcuIiwKICAiYSI6ICLYrdin2YTYqSDYp9mE2KzYr9in2LEg2KfZhNmG2KfYsdmKINmIIERlZmVuZGVyINmI2YHYrdi1INin2YTYo9mF2KfZhiDZiNit2LjYsSDYp9mE2KXZhtiq2LHZhtiqINmE2YPZhCDYqNix2YbYp9mF2KwuIgogfSwKIHsKICAiZSI6ICJTZWN1cml0eSBPdmVydmlldyIsCiAgImEiOiAi2YXZhNiu2LUg2KfZhNij2YXYp9mGIgogfSwKIHsKICAiZSI6ICJSdW4gU2VjdXJpdHkgQ2hlY2siLAogICJhIjogItiq2LTYutmK2YQg2YHYrdi1INin2YTYo9mF2KfZhiIKIH0sCiB7CiAgImUiOiAiRW5hYmxlIEZpcmV3YWxsIChhbGwgcHJvZmlsZXMpIiwKICAiYSI6ICLYqtmB2LnZitmEINin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2YogKNmD2YQg2KfZhNmF2YTZgdin2KopIgogfSwKIHsKICAiZSI6ICJVcGRhdGUgRGVmZW5kZXIgU2lnbmF0dXJlcyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYqti52LHZitmB2KfYqiBEZWZlbmRlciIKIH0sCiB7CiAgImUiOiAiRGVmZW5kZXIgUXVpY2sgU2NhbiIsCiAgImEiOiAi2YHYrdi1IERlZmVuZGVyINin2YTYs9ix2YrYuSIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgSG9zdHMgRmlsZSIsCiAgImEiOiAi2YHYrdi1INmF2YTZgSBIb3N0cyIKIH0sCiB7CiAgImUiOiAiQmxvY2sgQXBwbGljYXRpb25zIGZyb20gdGhlIEludGVybmV0IiwKICAiYSI6ICLYrdi42LEg2KfZhNio2LHYp9mF2Kwg2YXZhiDYp9mE2KXZhtiq2LHZhtiqIgogfSwKIHsKICAiZSI6ICJDcmVhdGVzIGluYm91bmQgKyBvdXRib3VuZCBibG9jayBydWxlcyBmb3IgZXZlcnkgLmV4ZSBmb3VuZCB1bmRlciB0aGUgc2VsZWN0ZWQgZm9sZGVyLiBTeXN0ZW0gZm9sZGVycyBhcmUgcHJvdGVjdGVkIGFuZCByZWZ1c2VkLiIsCiAgImEiOiAi2YrZhti02KYg2YLZiNin2LnYryDYrdi42LEg2YTZhNiv2K7ZiNmEINmI2KfZhNiu2LHZiNisINmE2YPZhCDZhdmE2YEgLmV4ZSDYr9in2K7ZhCDYp9mE2YXYrNmE2K8g2KfZhNmF2K3Yr9ivLiDZhdis2YTYr9in2Kog2KfZhNmG2LjYp9mFINmF2K3ZhdmK2Kkg2YjZhdix2YHZiNi22KkuIgogfSwKIHsKICAiZSI6ICJCcm93c2UuLi4iLAogICJhIjogItin2LPYqti52LHYp9i2Li4uIgogfSwKIHsKICAiZSI6ICJTY2FuIEZvbGRlciBTdGF0dXMiLAogICJhIjogItit2KfZhNipINin2YTZhdis2YTYryIKIH0sCiB7CiAgImUiOiAiQmxvY2sgQWxsIEVYRSIsCiAgImEiOiAi2K3YuNixINmD2YQg2YXZhNmB2KfYqiBFWEUiCiB9LAogewogICJlIjogIlVuYmxvY2sgQWxsIEVYRSIsCiAgImEiOiAi2KXZhNi62KfYoSDYrdi42LEg2YPZhCDZhdmE2YHYp9iqIEVYRSIKIH0sCiB7CiAgImUiOiAiTGlzdCBBbGwgQmxvY2sgUnVsZXMiLAogICJhIjogIti52LHYtiDZg9mEINmC2YjYp9i52K8g2KfZhNit2LjYsSIKIH0sCiB7CiAgImUiOiAiU2VjdXJpdHkgT3V0cHV0IiwKICAiYSI6ICLZhtiq2KfYptisINin2YTYo9mF2KfZhiIKIH0sCiB7CiAgImUiOiAiU2VjdXJpdHkgcmVzdWx0cyB3aWxsIGFwcGVhciBoZXJlLi4uIiwKICAiYSI6ICLYs9iq2LjZh9ixINmG2KrYp9im2Kwg2KfZhNij2YXYp9mGINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiUHJpbnRlciBkaXNjb3ZlcnksIHF1ZXVlIGFuZCBzcG9vbGVyIG1hbmFnZW1lbnQuIiwKICAiYSI6ICLYp9mD2KrYtNin2YEg2KfZhNi32KfYqNi52KfYqiDZiNil2K/Yp9ix2Kkg2YLYp9im2YXYqSDYp9mE2LfYqNin2LnYqSDZiNin2YTZgCBTcG9vbGVyLiIKIH0sCiB7CiAgImUiOiAiUmVmcmVzaCBQcmludGVycyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYp9mE2LfYp9io2LnYp9iqIgogfSwKIHsKICAiZSI6ICJTZXQgYXMgRGVmYXVsdCIsCiAgImEiOiAi2KrYudmK2YrZhiDZg9in2YHYqtix2KfYttmK2KkiCiB9LAogewogICJlIjogIlByaW50IFRlc3QgUGFnZSIsCiAgImEiOiAi2LfYqNin2LnYqSDYtdmB2K3YqSDYp9iu2KrYqNin2LEiCiB9LAogewogICJlIjogIlJlc3RhcnQgU3Bvb2xlciIsCiAgImEiOiAi2KXYudin2K/YqSDYqti02LrZitmEIFNwb29sZXIiCiB9LAogewogICJlIjogIkNsZWFyIFByaW50IFF1ZXVlIiwKICAiYSI6ICLZhdiz2K0g2YLYp9im2YXYqSDYp9mE2LfYqNin2LnYqSIKIH0sCiB7CiAgImUiOiAiRml4IEVycm9yIDB4MDAwMDAxMWIiLAogICJhIjogItil2LXZhNin2K0g2KfZhNiu2LfYoyAweDAwMDAwMTFiIgogfSwKIHsKICAiZSI6ICJQcmludGVyIiwKICAiYSI6ICLYp9mE2LfYp9io2LnYqSIKIH0sCiB7CiAgImUiOiAiRHJpdmVyIiwKICAiYSI6ICLYp9mE2KrYudix2YrZgSIKIH0sCiB7CiAgImUiOiAiUG9ydCIsCiAgImEiOiAi2KfZhNmF2YbZgdiwIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0IiwKICAiYSI6ICLYp9mB2KrYsdin2LbZitipIgogfSwKIHsKICAiZSI6ICJKb2JzIiwKICAiYSI6ICLYp9mE2YXZh9in2YUiCiB9LAogewogICJlIjogIkJhY2t1cCAmIFJlc3RvcmUgUHJpbnRlcnMiLAogICJhIjogItmG2LPYriDZiNin2LPYqtix2KzYp9i5INin2YTYt9in2KjYudin2KoiCiB9LAogewogICJlIjogIkJhY2t1cCBTZWxlY3RlZCBQcmludGVycyIsCiAgImEiOiAi2YbYs9iuINin2K3YqtmK2KfYt9mKINmE2YTYt9in2KjYudin2Kog2KfZhNmF2K3Yr9iv2KkiCiB9LAogewogICJlIjogIkZ1bGwgQmFja3VwIChQcmludEJybSkiLAogICJhIjogItmG2LPYriDYp9it2KrZitin2LfZiiDZg9in2YXZhCAoUHJpbnRCcm0pIgogfSwKIHsKICAiZSI6ICJSZXN0b3JlIFNlbGVjdGVkIEJhY2t1cCIsCiAgImEiOiAi2KfYs9iq2LHYrNin2Lkg2KfZhNmG2LPYrtipINin2YTZhdit2K/Yr9ipIgogfSwKIHsKICAiZSI6ICJSZXN0b3JlIEZyb20gRmlsZS4uLiIsCiAgImEiOiAi2KfYs9iq2LHYrNin2Lkg2YXZhiDZhdmE2YEuLi4iCiB9LAogewogICJlIjogIkRlbGV0ZSBCYWNrdXAiLAogICJhIjogItit2LDZgSDYp9mE2YbYs9iu2KkiCiB9LAogewogICJlIjogIkJhY2t1cCIsCiAgImEiOiAi2KfZhNmG2LPYrtipIgogfSwKIHsKICAiZSI6ICJUeXBlIiwKICAiYSI6ICLYp9mE2YbZiNi5IgogfSwKIHsKICAiZSI6ICJEZXRhaWxzIiwKICAiYSI6ICLYp9mE2KrZgdin2LXZitmEIgogfSwKIHsKICAiZSI6ICJBZGQgYSBOZXcgUHJpbnRlciIsCiAgImEiOiAi2KXYttin2YHYqSDYt9in2KjYudipINis2K/Zitiv2KkiCiB9LAogewogICJlIjogIlByaW50ZXIgbmFtZSAob3B0aW9uYWwpIiwKICAiYSI6ICLYp9iz2YUg2KfZhNi32KfYqNi52KkgKNin2K7YqtmK2KfYsdmKKSIKIH0sCiB7CiAgImUiOiAiSVAgYWRkcmVzcyBvciBob3N0IG5hbWUiLAogICJhIjogIti52YbZiNin2YYgSVAg2KPZiCDYp9iz2YUg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJJbnN0YWxsZWQgZHJpdmVycyAoc2VsZWN0IG9uZSkiLAogICJhIjogItin2YTYqti52LHZitmB2KfYqiDYp9mE2YXYq9io2KrYqSAo2KfYrtiq2LEg2YjYp9it2K/Zi9inKSIKIH0sCiB7CiAgImUiOiAiU291cmNlIiwKICAiYSI6ICLYp9mE2YXYtdiv2LEiCiB9LAogewogICJlIjogIlJlZnJlc2ggRHJpdmVycyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYp9mE2KrYudix2YrZgdin2KoiCiB9LAogewogICJlIjogIkluc3RhbGwgRHJpdmVyIEZyb20gLmluZi4uLiIsCiAgImEiOiAi2KrYq9io2YrYqiDYqti52LHZitmBINmF2YYg2YXZhNmBIC5pbmYuLi4iCiB9LAogewogICJlIjogIkFkZCBQcmludGVyIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTYt9in2KjYudipIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIEFkZCBQcmludGVyIFdpemFyZCIsCiAgImEiOiAi2YXYudin2YTYrCDYpdi22KfZgdipINi32KfYqNi52Kkg2YHZiiBXaW5kb3dzIgogfSwKIHsKICAiZSI6ICJQcmludGVyIE91dHB1dCIsCiAgImEiOiAi2YbYqtin2KbYrCDYp9mE2LfYp9io2LnYp9iqIgogfSwKIHsKICAiZSI6ICJQcmludGVyIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYt9in2KjYudin2Kog2YfZhtinLi4uIgogfSwKIHsKICAiZSI6ICJEb21haW4gLyB3b3JrZ3JvdXAgc3RhdHVzLCBHcm91cCBQb2xpY3kgdG9vbHMsIGRpcmVjdG9yeSB1c2VyIGxvb2t1cCBhbmQgbG9jYWwgYWNjb3VudCBtYW5hZ2VtZW50LiIsCiAgImEiOiAi2K3Yp9mE2Kkg2KfZhNiv2YjZhdmK2YYgLyDZhdis2YXZiNi52Kkg2KfZhNi52YXZhCDZiNij2K/ZiNin2Kog2LPZitin2LPYp9iqINin2YTZhdis2YXZiNi52Kkg2YjYp9mE2KjYrdirINi52YYg2KfZhNmF2LPYqtiu2K/ZhdmK2YYg2YjYpdiv2KfYsdipINin2YTYrdiz2KfYqNin2Kog2KfZhNmF2K3ZhNmK2KkuIgogfSwKIHsKICAiZSI6ICJEb21haW4gLyBXb3JrZ3JvdXAiLAogICJhIjogItin2YTYr9mI2YXZitmGIC8g2YXYrNmF2YjYudipINin2YTYudmF2YQiCiB9LAogewogICJlIjogIkNsaWNrIFJlZnJlc2ggdG8gbG9hZCBkb21haW4gaW5mb3JtYXRpb24uIiwKICAiYSI6ICLYp9i22LrYtyDYqtit2K/ZitirINmE2LnYsdi2INmF2LnZhNmI2YXYp9iqINin2YTYr9mI2YXZitmGLiIKIH0sCiB7CiAgImUiOiAiUmVmcmVzaCIsCiAgImEiOiAi2KrYrdiv2YrYqyIKIH0sCiB7CiAgImUiOiAiQ3VycmVudCBVc2VyICYgR3JvdXBzIiwKICAiYSI6ICLYp9mE2YXYs9iq2K7Yr9mFINin2YTYrdin2YTZiiDZiNmF2KzZhdmI2LnYp9iq2YciCiB9LAogewogICJlIjogIkdQVXBkYXRlIC9mb3JjZSIsCiAgImEiOiAiR1BVcGRhdGUgL2ZvcmNlIgogfSwKIHsKICAiZSI6ICJHUFJlc3VsdCBTdW1tYXJ5IiwKICAiYSI6ICLZhdmE2K7YtSBHUFJlc3VsdCIKIH0sCiB7CiAgImUiOiAiVGVzdCBTZWN1cmUgQ2hhbm5lbCIsCiAgImEiOiAi2KfYrtiq2KjYp9ixINin2YTZgtmG2KfYqSDYp9mE2KLZhdmG2KkiCiB9LAogewogICJlIjogIkRpcmVjdG9yeSBVc2VyIExvb2t1cCAoZG9tYWluLWpvaW5lZCBQQ3MpIiwKICAiYSI6ICLYp9mE2KjYrdirINi52YYg2YXYs9iq2K7Yr9mFINmB2Yog2KfZhNiv2YTZitmEICjYo9is2YfYstipINin2YTYr9mI2YXZitmGKSIKIH0sCiB7CiAgImUiOiAiTG9va3VwIiwKICAiYSI6ICLYqNit2KsiCiB9LAogewogICJlIjogIkVudGVyIGEgc0FNQWNjb3VudE5hbWUuIFJlYWQtb25seTogc2hvd3MgZW5hYmxlZCAvIGxvY2tlZCBzdGF0ZSwgcGFzc3dvcmQgYWdlIGFuZCBncm91cCBjb3VudC4iLAogICJhIjogItij2K/YrtmEIHNBTUFjY291bnROYW1lLiDZhNmE2YLYsdin2KHYqSDZgdmC2Lc6INmK2LnYsdi2INit2KfZhNipINin2YTYqtmB2LnZitmEINmI2KfZhNmC2YHZhCDZiNi52YXYsSDZg9mE2YXYqSDYp9mE2YXYsdmI2LEg2YjYudiv2K8g2KfZhNmF2KzZhdmI2LnYp9iqLiIKIH0sCiB7CiAgImUiOiAiTG9jYWwgQWNjb3VudHMiLAogICJhIjogItin2YTYrdiz2KfYqNin2Kog2KfZhNmF2K3ZhNmK2KkiCiB9LAogewogICJlIjogIlJlZnJlc2ggVXNlcnMiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNmF2LPYqtiu2K/ZhdmK2YYiCiB9LAogewogICJlIjogIkVuYWJsZSAvIERpc2FibGUgU2VsZWN0ZWQiLAogICJhIjogItiq2YHYudmK2YQgLyDYqti52LfZitmEINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiUmVzZXQgUGFzc3dvcmQiLAogICJhIjogItil2LnYp9iv2Kkg2KrYudmK2YrZhiDZg9mE2YXYqSDYp9mE2YXYsdmI2LEiCiB9LAogewogICJlIjogIlVzZXIiLAogICJhIjogItin2YTZhdiz2KrYrtiv2YUiCiB9LAogewogICJlIjogIkVuYWJsZWQiLAogICJhIjogItmF2YHYudmR2YQiCiB9LAogewogICJlIjogIkxhc3QgTG9nb24iLAogICJhIjogItii2K7YsSDYr9iu2YjZhCIKIH0sCiB7CiAgImUiOiAiUGFzc3dvcmQgU2V0IiwKICAiYSI6ICLYqtin2LHZitiuINmD2YTZhdipINin2YTZhdix2YjYsSIKIH0sCiB7CiAgImUiOiAiRGVzY3JpcHRpb24iLAogICJhIjogItin2YTZiNi12YEiCiB9LAogewogICJlIjogIkFjY291bnQgT3V0cHV0IiwKICAiYSI6ICLZhtiq2KfYptisINin2YTYrdiz2KfYqNin2KoiCiB9LAogewogICJlIjogIlF1aWNrIGZpeGVzIGZvciBjb21tb24gdXNlciByZXF1ZXN0cy4gRWFjaCBjaGFuZ2UgYXNrcyBmb3IgY29uZmlybWF0aW9uIGZpcnN0LiIsCiAgImEiOiAi2K3ZhNmI2YQg2LPYsdmK2LnYqSDZhNi32YTYqNin2Kog2KfZhNmF2LPYqtiu2K/ZhdmK2YYg2KfZhNi02KfYpti52KkuINmD2YQg2KrYutmK2YrYsSDZiti32YTYqCDYqtij2YPZitiv2YvYpyDYo9mI2YTZi9inLiIKIH0sCiB7CiAgImUiOiAiS2V5Ym9hcmQgbGFuZ3VhZ2Ugc3dpdGNoIChBbHQgKyBTaGlmdCkiLAogICJhIjogItiq2KjYr9mK2YQg2YTYutipINin2YTZg9mK2KjZiNix2K8gKEFsdCArIFNoaWZ0KSIKIH0sCiB7CiAgImUiOiAiQXBwbHkgRml4IiwKICAiYSI6ICLYqti32KjZitmCINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJSZXZlcnQgdG8gRGVmYXVsdCIsCiAgImEiOiAi2KfZhNix2KzZiNi5INmE2YTZiNi22Lkg2KfZhNin2YHYqtix2KfYttmKIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIGVkaXRpb246IHN3aXRjaCB0byBQcm8iLAogICJhIjogItil2LXYr9in2LEgV2luZG93czog2KfZhNiq2K3ZiNmK2YQg2KXZhNmJIFBybyIKIH0sCiB7CiAgImUiOiAiU2hvdyBDdXJyZW50IEVkaXRpb24iLAogICJhIjogIti52LHYtiDYp9mE2KXYtdiv2KfYsSDYp9mE2K3Yp9mE2YoiCiB9LAogewogICJlIjogIlN3aXRjaCB0byBQcm8iLAogICJhIjogItin2YTYqtit2YjZitmEINil2YTZiSBQcm8iCiB9LAogewogICJlIjogIk9mZmljZTogZml4IHVwZGF0ZS1jaGFubmVsIHBvbGljeSBibG9ja2luZyBpbnN0YWxsIiwKICAiYSI6ICJPZmZpY2U6INil2LXZhNin2K0g2LPZitin2LPYqSDZgtmG2KfYqSDYp9mE2KrYrdiv2YrYqyDYp9mE2KrZiiDYqtmF2YbYuSDYp9mE2KrYq9io2YrYqiIKIH0sCiB7CiAgImUiOiAiRml4IE9mZmljZSBVcGRhdGUgQ2hhbm5lbCIsCiAgImEiOiAi2KXYtdmE2KfYrSDZgtmG2KfYqSDYqtit2K/ZitirIE9mZmljZSIKIH0sCiB7CiAgImUiOiAiT3V0bG9vazogc2V0IE9TVCAvIFBTVCBzaXplIGxpbWl0IiwKICAiYSI6ICJPdXRsb29rOiDYqtit2K/ZitivINit2KzZhSDZhdmE2YEgT1NUIC8gUFNUIgogfSwKIHsKICAiZSI6ICJTaXplIChHQik6IiwKICAiYSI6ICLYp9mE2K3YrNmFICjYrNmK2KzYpyk6IgogfSwKIHsKICAiZSI6ICJBcHBseSBTaXplIExpbWl0IiwKICAiYSI6ICLYqti32KjZitmCINin2YTYrdivIgogfSwKIHsKICAiZSI6ICJTeXN0ZW0gdG9vbHMgYW5kIGZpeGVzIiwKICAiYSI6ICLYo9iv2YjYp9iqINmI2KXYtdmE2KfYrdin2Kog2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIGFjdGl2YXRpb24gc3RhdHVzIChyZWFkIG9ubHkpLCBXTUkgcmVwYWlyLCB0aW1lIHNlcnZlciBmaXggYW5kIHBvd2VyIHBsYW5zLiIsCiAgImEiOiAi2K3Yp9mE2Kkg2KrZhti02YrYtyBXaW5kb3dzICjZhNmE2YLYsdin2KHYqSDZgdmC2Lcp2Iwg2YjYpdi12YTYp9itIFdNSdiMINmI2LPZitix2YHYsSDYp9mE2YjZgtiq2Iwg2YjYrti32Lcg2KfZhNi32KfZgtipLiIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgQWN0aXZhdGlvbiBTdGF0dXMiLAogICJhIjogItmB2K3YtSDYrdin2YTYqSDYp9mE2KrZhti02YrYtyIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgLyBSZXBhaXIgV01JIiwKICAiYSI6ICLZgdit2LUgLyDYpdi12YTYp9itIFdNSSIKIH0sCiB7CiAgImUiOiAiVGltZSBTZXJ2ZXI6IHBvb2wubnRwLm9yZyIsCiAgImEiOiAi2LPZitix2YHYsSDYp9mE2YjZgtiqOiBwb29sLm50cC5vcmciCiB9LAogewogICJlIjogIlVsdGltYXRlIFBlcmZvcm1hbmNlOiBPbiIsCiAgImEiOiAi2KfZhNij2K/Yp9ihINin2YTYo9mC2LXZiTog2KrYtNi62YrZhCIKIH0sCiB7CiAgImUiOiAiUmVzZXQgUG93ZXIgUGxhbnMiLAogICJhIjogItil2LnYp9iv2Kkg2LbYqNi3INiu2LfYtyDYp9mE2LfYp9mC2KkiCiB9LAogewogICJlIjogIk9wZW4gV2luZG93cyBwYW5lbHMiLAogICJhIjogItmB2KrYrSDZhNmI2K3Yp9iqIFdpbmRvd3MiCiB9LAogewogICJlIjogIk15IENvbW1hbmRzIiwKICAiYSI6ICLYo9mI2KfZhdix2YoiCiB9LAogewogICJlIjogIkV2ZXJ5IGNvbW1hbmQgeW91IHNhdmUgaW4gQ3VzdG9tIENvbW1hbmRzIGFwcGVhcnMgaGVyZSBhdXRvbWF0aWNhbGx5IGFzIGEgYnV0dG9uLiBDbGljayBhIGJ1dHRvbiB0byBydW4gaXQgKHlvdSBjb25maXJtIGZpcnN0KS4iLAogICJhIjogItmD2YQg2KPZhdixINiq2K3Zgdi42Ycg2YHZiiDYp9mE2KPZiNin2YXYsSDYp9mE2YXYrti12LXYqSDZiti42YfYsSDZh9mG2Kcg2YPYstixLiDYp9i22LrYtyDYp9mE2LLYsSDZhNiq2LTYutmK2YTZhyAo2YXYuSDYqtij2YPZitivINmC2KjZhCDYp9mE2KrZhtmB2YrYsCkuIgogfSwKIHsKICAiZSI6ICJDb21tYW5kIG5hbWUiLAogICJhIjogItin2LPZhSDYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJQb3dlclNoZWxsIGNvZGUiLAogICJhIjogItmD2YjYryBQb3dlclNoZWxsIgogfSwKIHsKICAiZSI6ICJTYXZlIENvbW1hbmQiLAogICJhIjogItit2YHYuCDYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJSdW4gV2l0aG91dCBTYXZpbmciLAogICJhIjogItiq2LTYutmK2YQg2KjYr9mI2YYg2K3Zgdi4IgogfSwKIHsKICAiZSI6ICJOZXcgLyBDbGVhciBGaWVsZHMiLAogICJhIjogItis2K/ZitivIC8g2YXYs9itINin2YTYrdmC2YjZhCIKIH0sCiB7CiAgImUiOiAiU2F2ZWQgY29tbWFuZHMiLAogICJhIjogItin2YTYo9mI2KfZhdixINin2YTZhdit2YHZiNi42KkiCiB9LAogewogICJlIjogIlJ1biBTZWxlY3RlZCIsCiAgImEiOiAi2KrYtNi62YrZhCDYp9mE2YXYrdiv2K8iCiB9LAogewogICJlIjogIkVkaXQgU2VsZWN0ZWQiLAogICJhIjogItiq2LnYr9mK2YQg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgQmFja3VwIiwKICAiYSI6ICLYqti12K/ZitixINmG2LPYrtipINin2K3YqtmK2KfYt9mK2KkiCiB9LAogewogICJlIjogIkltcG9ydCIsCiAgImEiOiAi2KfYs9iq2YrYsdin2K8iCiB9LAogewogICJlIjogIk9wZW4gRm9sZGVyIiwKICAiYSI6ICLZgdiq2K0g2KfZhNmF2KzZhNivIgogfSwKIHsKICAiZSI6ICJOYW1lIiwKICAiYSI6ICLYp9mE2KfYs9mFIgogfSwKIHsKICAiZSI6ICJDb21tYW5kIiwKICAiYSI6ICLYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJTYXZlZCIsCiAgImEiOiAi2KrYp9ix2YrYriDYp9mE2K3Zgdi4IgogfSwKIHsKICAiZSI6ICJFc3NlbnRpYWwiLAogICJhIjogItij2LPYp9iz2YrYqSIKIH0sCiB7CiAgImUiOiAiUHJlZmVyZW5jZXMiLAogICJhIjogItin2YTYqtmB2LbZitmE2KfYqiIKIH0sCiB7CiAgImUiOiAiQWR2YW5jZWQgKGNhdXRpb24pIiwKICAiYSI6ICLZhdiq2YLYr9mF2KkgKNio2K3YsNixKSIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBGZWF0dXJlcyIsCiAgImEiOiAi2YXZitiy2KfYqiBXaW5kb3dzIgogfSwKIHsKICAiZSI6ICJSZW1vdmUgQnVpbHQtaW4gQXBwcyIsCiAgImEiOiAi2KXYstin2YTYqSDYp9mE2KjYsdin2YXYrCDYp9mE2YXYr9mF2KzYqSIKIH0sCiB7CiAgImUiOiAiQXBwbHkgU2VsZWN0ZWQiLAogICJhIjogItiq2LfYqNmK2YIg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJVbmRvIFNlbGVjdGVkIiwKICAiYSI6ICLYp9mE2KrYsdin2KzYuSDYudmGINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgU3RhdHVzIiwKICAiYSI6ICLZgdit2LUg2KfZhNit2KfZhNipIgogfSwKIHsKICAiZSI6ICJTZWxlY3Q6IFN0YW5kYXJkIiwKICAiYSI6ICLYqtit2K/ZitivOiDZgtmK2KfYs9mKIgogfSwKIHsKICAiZSI6ICJTZWxlY3Q6IE1pbmltYWwiLAogICJhIjogItiq2K3Yr9mK2K86INij2K/ZhtmJIgogfSwKIHsKICAiZSI6ICJTZWxlY3Q6IEFkdmFuY2VkIiwKICAiYSI6ICLYqtit2K/ZitivOiDZhdiq2YLYr9mFIgogfSwKIHsKICAiZSI6ICJDbGVhciBTZWxlY3Rpb24iLAogICJhIjogItmF2LPYrSDYp9mE2KrYrdiv2YrYryIKIH0sCiB7CiAgImUiOiAiSXRlbSIsCiAgImEiOiAi2KfZhNi52YbYtdixIgogfSwKIHsKICAiZSI6ICJJbnN0YWxsIFNlbGVjdGVkIiwKICAiYSI6ICLYqtir2KjZitiqINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiVW5pbnN0YWxsIFNlbGVjdGVkIiwKICAiYSI6ICLYpdiy2KfZhNipINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIEFsbCBQcm9ncmFtcyIsCiAgImEiOiAi2KrYrdiv2YrYqyDZg9mEINin2YTYqNix2KfZhdisIgogfSwKIHsKICAiZSI6ICJQcm9ncmFtIiwKICAiYSI6ICLYp9mE2KjYsdmG2KfZhdisIgogfSwKIHsKICAiZSI6ICJDYXRlZ29yeSIsCiAgImEiOiAi2KfZhNmB2KbYqSIKIH0sCiB7CiAgImUiOiAiTG9ncyIsCiAgImEiOiAi2KfZhNiz2KzZhNin2KoiCiB9LAogewogICJlIjogIk5ldyBEZXZpY2UgUmVwb3J0IiwKICAiYSI6ICLYqtmC2LHZitixINis2YfYp9iyINis2K/ZitivIgogfSwKIHsKICAiZSI6ICJPcGVuIEV4dGVybmFsbHkiLAogICJhIjogItmB2KrYrSDYrtin2LHYrNmK2YvYpyIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIE9sZCBGaWxlcyIsCiAgImEiOiAi2K3YsNmBINin2YTZhdmE2YHYp9iqINin2YTZgtiv2YrZhdipIgogfSwKIHsKICAiZSI6ICJGaWxlIiwKICAiYSI6ICLYp9mE2YXZhNmBIgogfSwKIHsKICAiZSI6ICJNb2RpZmllZCIsCiAgImEiOiAi2KLYrtixINiq2LnYr9mK2YQiCiB9LAogewogICJlIjogIlNpemUiLAogICJhIjogItin2YTYrdis2YUiCiB9LAogewogICJlIjogIlNlbGVjdCBhIGZpbGUgdG8gcHJldmlldyBpdCBoZXJlLiIsCiAgImEiOiAi2KfYrtiq2LEg2YXZhNmB2YvYpyDZhNmF2LnYp9mK2YbYqtmHINmH2YbYpy4iCiB9LAogewogICJlIjogIkFwcGxpY2F0aW9uIHByZWZlcmVuY2VzIGFuZCBzdG9yYWdlIHNldHRpbmdzLiIsCiAgImEiOiAi2KrZgdi22YrZhNin2Kog2KfZhNio2LHZhtin2YXYrCDZiNil2LnYr9in2K/Yp9iqINin2YTYqtiu2LLZitmGLiIKIH0sCiB7CiAgImUiOiAiQmVoYXZpb3IiLAogICJhIjogItin2YTYs9mE2YjZgyIKIH0sCiB7CiAgImUiOiAiQXNrIGZvciBjb25maXJtYXRpb24gYmVmb3JlIG1ha2luZyBjaGFuZ2VzIiwKICAiYSI6ICLYp9i32YTYqCDYqtij2YPZitiv2YvYpyDZgtio2YQg2KXYrNix2KfYoSDYp9mE2KrYutmK2YrYsdin2KoiCiB9LAogewogICJlIjogIkNyZWF0ZSBhIHJlc3RvcmUgcG9pbnQgYmVmb3JlIHJpc2t5IGFjdGlvbnMgKFdpbnNvY2sgLyBUQ1AtSVAgLyBXaW5kb3dzIFVwZGF0ZSByZXNldHMsIHByaW50ZXIgUlBDIGZpeCkiLAogICJhIjogItil2YbYtNin2KEg2YbZgti32Kkg2KfYs9iq2LnYp9iv2Kkg2YLYqNmEINin2YTYpdis2LHYp9ih2KfYqiDYp9mE2K7Yt9ix2KkgKFdpbnNvY2sgLyBUQ1AtSVAgLyBXaW5kb3dzIFVwZGF0ZSAvINil2LXZhNin2K0gUlBDINmE2YTYt9in2KjYudipKSIKIH0sCiB7CiAgImUiOiAiU2NhbiB0aGUgZGFzaGJvYXJkIHN1bW1hcnkgYXV0b21hdGljYWxseSBhdCBzdGFydHVwIiwKICAiYSI6ICLZgdit2LUg2YXZhNiu2LUg2YTZiNit2Kkg2KfZhNiq2K3Zg9mFINiq2YTZgtin2KbZitmL2Kcg2LnZhtivINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0cyIsCiAgImEiOiAi2KfZhNmC2YrZhSDYp9mE2KfZgdiq2LHYp9i22YrYqSIKIH0sCiB7CiAgImUiOiAiRGVmYXVsdCBwaW5nIGhvc3QiLAogICJhIjogIti52YbZiNin2YYgUGluZyDYp9mE2KfZgdiq2LHYp9i22YoiCiB9LAogewogICJlIjogIkRlZmF1bHQgRE5TIGxvb2t1cCBob3N0IiwKICAiYSI6ICLZhdmI2YLYuSBETlMg2KfZhNin2YHYqtix2KfYttmKIgogfSwKIHsKICAiZSI6ICJSZXRlbnRpb24iLAogICJhIjogItmF2K/YqSDYp9mE2KfYrdiq2YHYp9i4IgogfSwKIHsKICAiZSI6ICJEZWxldGUgbG9nIGZpbGVzIG9sZGVyIHRoYW4gKGRheXMsIDEtMzY1MCkiLAogICJhIjogItit2LDZgSDZhdmE2YHYp9iqINin2YTYs9is2YQg2KfZhNij2YLYr9mFINmF2YYgKNij2YrYp9mF2IwgMS0zNjUwKSIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIHJlcG9ydCBmaWxlcyBvbGRlciB0aGFuIChkYXlzLCAxLTM2NTApIiwKICAiYSI6ICLYrdiw2YEg2YXZhNmB2KfYqiDYp9mE2KrZgtin2LHZitixINin2YTYo9mC2K/ZhSDZhdmGICjYo9mK2KfZhdiMIDEtMzY1MCkiCiB9LAogewogICJlIjogIkxhbmd1YWdlIiwKICAiYSI6ICLYp9mE2YTYutipIgogfSwKIHsKICAiZSI6ICJNZW51cywgdGl0bGVzIGFuZCBidXR0b25zLiBNZXNzYWdlcyBhbmQgcmVwb3J0cyBzdGF5IGluIEVuZ2xpc2guIiwKICAiYSI6ICLYp9mE2YLZiNin2KbZhSDZiNin2YTYudmG2KfZiNmK2YYg2YjYp9mE2KPYstix2KfYsS4g2KfZhNix2LPYp9im2YQg2YjYp9mE2KrZgtin2LHZitixINiq2KjZgtmJINio2KfZhNil2YbYrNmE2YrYstmK2KkuIgogfSwKIHsKICAiZSI6ICJVcGRhdGVzIiwKICAiYSI6ICLYp9mE2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIlVwZGF0ZSBmb2xkZXIgKGEgc2hhcmVkIGZvbGRlciB3aXRoIHZlcnNpb24udHh0IGFuZCB0aGUgbmV3IGV4ZSkiLAogICJhIjogItmF2KzZhNivINin2YTYqtit2K/ZitirICjZhdis2YTYryDZhdi02KrYsdmDINmB2YrZhyB2ZXJzaW9uLnR4dCDZiNin2YTZgCBleGUg2KfZhNis2K/ZitivKSIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgZm9yIHVwZGF0ZXMgd2hlbiB0aGUgcHJvZ3JhbSBzdGFydHMiLAogICJhIjogItmB2K3YtSDYp9mE2KrYrdiv2YrYq9in2Kog2LnZhtivINiq2LTYutmK2YQg2KfZhNio2LHZhtin2YXYrCIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgZm9yIFVwZGF0ZXMiLAogICJhIjogItmB2K3YtSDYp9mE2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIlNhdmUgU2V0dGluZ3MiLAogICJhIjogItit2YHYuCDYp9mE2KXYudiv2KfYr9in2KoiCiB9LAogewogICJlIjogIlJlc3RvcmUgRGVmYXVsdHMiLAogICJhIjogItin2LPYqti52KfYr9ipINin2YTYp9mB2KrYsdin2LbZiiIKIH0sCiB7CiAgImUiOiAiU3RvcmFnZSIsCiAgImEiOiAi2KfZhNiq2K7YstmK2YYiCiB9LAogewogICJlIjogIk9wZW4gRGF0YSBGb2xkZXIiLAogICJhIjogItmB2KrYrSDZhdis2YTYryDYp9mE2KjZitin2YbYp9iqIgogfSwKIHsKICAiZSI6ICJBYm91dCIsCiAgImEiOiAi2K3ZiNmEINin2YTYqNix2YbYp9mF2KwiCiB9LAogewogICJlIjogIkFkZCBMb2NhbCBQcm9ncmFtLi4uIiwKICAiYSI6ICLYpdi22KfZgdipINio2LHZhtin2YXYrCDZhdit2YTZii4uLiIKIH0sCiB7CiAgImUiOiAiUmVtb3ZlIExvY2FsIFByb2dyYW0iLAogICJhIjogItit2LDZgSDYqNix2YbYp9mF2Kwg2YXYrdmE2YoiCiB9LAogewogICJlIjogIk15IFByb2dyYW1zIiwKICAiYSI6ICLYqNix2KfZhdis2YoiCiB9LAogewogICJlIjogIlNhZmUgbW9kZTogaGlkZSBXaW5kb3dzIFR3ZWFrcywgT3B0aW1pemVyIGFuZCBDdXN0b20gQ29tbWFuZHMiLAogICJhIjogItin2YTZiNi22Lkg2KfZhNii2YXZhjog2KXYrtmB2KfYoSDYqti52K/ZitmE2KfYqiDZiNmK2YbYr9mI2LIg2YjYp9mE2YXYrdiz2ZHZhiDZiNin2YTYo9mI2KfZhdixINin2YTZhdiu2LXYtdipIgogfSwKIHsKICAiZSI6ICJBRFZBTkNFRCAoQURNSU4pIiwKICAiYSI6ICLZhdiq2YLYr9mFICjZhNmE2YXYs9ik2YjZhCkiCiB9LAogewogICJlIjogIkZhdm9yaXRlIEZpeGVzIiwKICAiYSI6ICLYp9mE2K3ZhNmI2YQg2KfZhNmF2YHYttmE2KkiCiB9LAogewogICJlIjogIk9uZS1jbGljayBzaG9ydGN1dHMgdG8geW91ciBtb3N0IHVzZWQgcXVpY2sgZml4ZXMuIFBpbiBvciB1bnBpbiBmcm9tIHRoZSBRdWljayBGaXhlcyBwYWdlLiIsCiAgImEiOiAi2KfYrtiq2LXYp9ix2KfYqiDYqNi22LrYt9ipINmI2KfYrdiv2Kkg2YTYo9mD2KvYsSDYp9mE2K3ZhNmI2YQg2KfZhNiz2LHZiti52Kkg2KfYs9iq2K7Yr9in2YXYp9mLLiDYq9io2ZHYqiDYo9mIINij2YTYutmQINin2YTYqtir2KjZitiqINmF2YYg2LXZgdit2Kkg2KfZhNit2YTZiNmEINin2YTYs9ix2YrYudipLiIKIH0sCiB7CiAgImUiOiAiUGluIC8gVW5waW4gb24gRGFzaGJvYXJkIiwKICAiYSI6ICLYqtir2KjZitiqIC8g2KXZhNi62KfYoSDYp9mE2KrYq9io2YrYqiDZgdmKINmE2YjYrdipINin2YTYqtit2YPZhSIKIH0sCiB7CiAgImUiOiAiQ29weSBUaWNrZXQgVGV4dCIsCiAgImEiOiAi2YbYs9iuINmG2LUg2KfZhNiq2LDZg9ix2KkiCiB9LAogewogICJlIjogIkNoZWNrIFVwZGF0ZSBGb2xkZXIgU2VjdXJpdHkiLAogICJhIjogItmB2K3YtSDYo9mF2KfZhiDZgdmI2YTYr9ixINin2YTYqtit2K/Zitir2KfYqiIKIH0sCiB7CiAgImUiOiAiRXhwb3J0IFNldHRpbmdzIiwKICAiYSI6ICLYqti12K/ZitixINin2YTYpdi52K/Yp9iv2KfYqiIKIH0sCiB7CiAgImUiOiAiRXhwb3J0IGFzIEJ1aWx0LWluIFNldCIsCiAgImEiOiAi2KrYtdiv2YrYsSDZg9mF2KzZhdmI2LnYqSDZhdiv2YXYrNipIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIiwKICAiYSI6ICLYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIkFjY2VzcyBwcm9maWxlcyIsCiAgImEiOiAi2YXZhNmB2KfYqiDYp9mE2LXZhNin2K3Zitin2KoiCiB9LAogewogICJlIjogIkFjdGl2ZSBwcm9maWxlIG9uIHRoaXMgcHJvZ3JhbTogUHJvZmVzc2lvbmFsIiwKICAiYSI6ICLYp9mE2YXZhNmBINin2YTZhdmB2LnZkdmEINmB2Yog2YfYsNinINin2YTYqNix2YbYp9mF2Kw6IFByb2Zlc3Npb25hbCIKIH0sCiB7CiAgImUiOiAiQWRtaW4gJiBBY2Nlc3MiLAogICJhIjogItin2YTYpdiv2KfYsdipINmI2KfZhNi12YTYp9it2YrYp9iqIgogfSwKIHsKICAiZSI6ICJDaGFuZ2UgT3duZXIgUGFzc3dvcmQiLAogICJhIjogItiq2LrZitmK2LEg2YPZhNmF2Kkg2YXYsdmI2LEg2KfZhNmF2KfZhNmDIgogfSwKIHsKICAiZSI6ICJEZWxldGUgU2VsZWN0ZWQgUHJvZmlsZSIsCiAgImEiOiAi2K3YsNmBINin2YTZhdmE2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgUG9saWN5IGZvciBCdWlsZCIsCiAgImEiOiAi2KrYtdiv2YrYsSDYp9mE2LPZitin2LPYqSDZhNmE2KjZhtin2KEiCiB9LAogewogICJlIjogIkxvY2sgTm93IiwKICAiYSI6ICLZgtmB2YQg2KfZhNii2YYiCiB9LAogewogICJlIjogIk93bmVyIG9ubHkuIENob29zZSB3aGljaCBwYWdlcyBlYWNoIGtpbmQgb2YgdXNlciBjYW4gc2VlLiBUaGUgcHJvZ3JhbSBzdGFydHMgd2l0aCB0aGUgYWN0aXZlIHByb2ZpbGUuIExlYXZpbmcgdGhpcyBwYWdlIGxvY2tzIGl0IGFnYWluLiIsCiAgImEiOiAi2YTZhNmF2KfZhNmDINmB2YLYty4g2KfYrtiq2LEg2KfZhNi12YHYrdin2Kog2KfZhNiq2Yog2YrYsdin2YfYpyDZg9mEINmG2YjYuSDZhdmGINin2YTZhdiz2KrYrtiv2YXZitmGLiDZitio2K/YoyDYp9mE2KjYsdmG2KfZhdisINio2KfZhNmF2YTZgSDYp9mE2YXZgdi52ZHZhC4g2YXYutin2K/YsdipINmH2LDZhyDYp9mE2LXZgdit2Kkg2KrZgtmB2YTZh9inINmF2YYg2KzYr9mK2K8uIgogfSwKIHsKICAiZSI6ICJPd25lciBwYXNzd29yZCBhbmQgZGlzdHJpYnV0aW9uIiwKICAiYSI6ICLZg9mE2YXYqSDZhdix2YjYsSDYp9mE2YXYp9mE2YMg2YjYp9mE2KrZiNiy2YrYuSIKIH0sCiB7CiAgImUiOiAiUGFnZXMiLAogICJhIjogItin2YTYtdmB2K3Yp9iqIgogfSwKIHsKICAiZSI6ICJQYWdlcyBpbiB0aGUgc2VsZWN0ZWQgcHJvZmlsZSIsCiAgImEiOiAi2LXZgdit2KfYqiDYp9mE2YXZhNmBINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiUHJvZmlsZSIsCiAgImEiOiAi2KfZhNmF2YTZgSIKIH0sCiB7CiAgImUiOiAiU2F2ZSBDaGFuZ2VzIHRvIFByb2ZpbGUiLAogICJhIjogItit2YHYuCDYp9mE2KrYutmK2YrYsdin2Kog2YHZiiDYp9mE2YXZhNmBIgogfSwKIHsKICAiZSI6ICJTYXZlIGFzIE5ldyBQcm9maWxlIiwKICAiYSI6ICLYrdmB2Lgg2YPZhdmE2YEg2KzYr9mK2K8iCiB9LAogewogICJlIjogIlNlbGVjdCBhIHByb2ZpbGUgYWJvdmUsIHRpY2sgdGhlIHBhZ2VzIGl0IG1heSBvcGVuLCB0aGVuIFNhdmUgQ2hhbmdlcy4gRGFzaGJvYXJkIGlzIGFsd2F5cyB2aXNpYmxlLiBTYWZlIG1vZGUgc3RpbGwgaGlkZXMgaXRzIHBhZ2VzIG9uIHRvcCBvZiB0aGUgcHJvZmlsZS4iLAogICJhIjogItin2K7YqtixINmF2YTZgdin2Ysg2YXZhiDYp9mE2KPYudmE2YnYjCDYudmE2ZHZhSDYp9mE2LXZgdit2KfYqiDYp9mE2YXYs9mF2YjYrdipINir2YUg2KfYrdmB2LguINmE2YjYrdipINin2YTZhdi52YTZiNmF2KfYqiDYqti42YfYsSDYr9in2KbZhdin2YsuINin2YTZiNi22Lkg2KfZhNii2YXZhiDZitiu2YHZiiDYtdmB2K3Yp9iq2Ycg2YHZiNmCINin2YTZhdmE2YEuIgogfSwKIHsKICAiZSI6ICJUbyBsb2NrIGEgY29weSB5b3UgZ2l2ZSB0byBvdGhlcnM6IEV4cG9ydCBQb2xpY3ksIHNhdmUgaXQgYXMgQ29yZVxcQWNjZXNzUG9saWN5Lmpzb24sIHJlYnVpbGQgdGhlIGV4ZS4gVGhlIGV4ZSB0aGVuIGNhcnJpZXMgeW91ciBwYXNzd29yZCBoYXNoIGFuZCBwcm9maWxlcyBhbmQgbm9ib2R5IGVsc2UgY2FuIHNldCBhIHBhc3N3b3JkLiBHaXZlIHBlb3BsZSBvbmx5IHRoZSBjb21waWxlZCBleGUsIG5vdCB0aGUgc291cmNlIGZvbGRlci4gVGhpcyBpcyBhIGNvbnZlbmllbmNlIGxvY2s6IGEgcGVyc29uIHdpdGggQWRtaW5pc3RyYXRvciByaWdodHMgb24gYSBQQyBjYW4gc3RpbGwgZWRpdCBvciBkZWxldGUgZmlsZXMgaW4gdGhlIERhdGEgZm9sZGVyLiIsCiAgImEiOiAi2YTZgtmB2YQg2YbYs9iu2Kkg2KrYudi32YrZh9inINmE2LrZitix2YM6INi12K/ZkdixINin2YTYs9mK2KfYs9ipINmI2KfYrdmB2LjZh9inINio2KfYs9mFIENvcmVcXEFjY2Vzc1BvbGljeS5qc29uINir2YUg2KPYudivINio2YbYp9ihINin2YTZgCBleGUuINmK2K3ZhdmEINin2YTZgCBleGUg2KjYtdmF2Kkg2YPZhNmF2Kkg2YXYsdmI2LHZgyDZiNin2YTZhdmE2YHYp9iqINmI2YTYpyDZitiz2KrYt9mK2Lkg2KPYrdivINiq2LnZitmK2YYg2YPZhNmF2Kkg2KPYrtix2YkuINij2LnYt9mQINin2YTZhtin2LMg2YXZhNmBINin2YTZgCBleGUg2YHZgti3INmI2YTZitizINmF2KzZhNivINin2YTZhdi12K/YsS4g2YfYsNinINmC2YHZhCDZhNmE2KrZhti42YrZhSDZiNmE2YrYsyDYrdmF2KfZitipINmF2LfZhNmC2Kk6INmF2YYg2YTYr9mK2Ycg2LXZhNin2K3Zitin2Kog2YXYr9mK2LEg2LnZhNmJINin2YTYrNmH2KfYsiDZitiz2KrYt9mK2Lkg2KrYudiv2YrZhCDZhdmE2YHYp9iqIERhdGEg2KPZiCDYrdiw2YHZh9inLiIKIH0sCiB7CiAgImUiOiAiVXNlIFNlbGVjdGVkIFByb2ZpbGUiLAogICJhIjogItin2LPYqtiu2K/Yp9mFINin2YTZhdmE2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJPV05FUiIsCiAgImEiOiAi2KfZhNmF2KfZhNmDIgogfSwKIHsKICAiZSI6ICJTaW1wbGUgc2V0dGluZ3MgaW4gZ3JvdXBzLiBQcmVzcyBTYXZlIFNldHRpbmdzIHRvIGtlZXAgeW91ciBjaGFuZ2VzLiIsCiAgImEiOiAi2KXYudiv2KfYr9in2Kog2KjYs9mK2LfYqSDZgdmKINmF2KzZhdmI2LnYp9iqLiDYp9i22LrYtyDYrdmB2Lgg2KfZhNil2LnYr9in2K/Yp9iqINmE2KrYq9io2YrYqiDYqti62YrZitix2KfYqtmDLiIKIH0sCiB7CiAgImUiOiAiQnJhbmRpbmciLAogICJhIjogItin2YTZh9mI2YrYqSDZiNin2YTYtNi52KfYsSIKIH0sCiB7CiAgImUiOiAiTmFtZSBzaG93biBpbiB0aGUgcHJvZ3JhbSAoY29tcGFueSwgcGVyc29uIG9yIG9yZ2FuaXphdGlvbikiLAogICJhIjogItin2YTYp9iz2YUg2KfZhNi42KfZh9ixINmB2Yog2KfZhNio2LHZhtin2YXYrCAo2LTYsdmD2Kkg2KPZiCDYtNiu2LUg2KPZiCDZhdik2LPYs9ipKSIKIH0sCiB7CiAgImUiOiAiTG9nbyBzaG93biBpbiB0aGUgcHJvZ3JhbSIsCiAgImEiOiAi2KfZhNi02LnYp9ixINin2YTYuNin2YfYsSDZgdmKINin2YTYqNix2YbYp9mF2KwiCiB9LAogewogICJlIjogIkNob29zZSBMb2dvLi4uIiwKICAiYSI6ICLYp9iu2KrZitin2LEg2LTYudin2LEuLi4iCiB9LAogewogICJlIjogIlVzZSBEZWZhdWx0IExvZ28iLAogICJhIjogItin2LPYqtiu2K/Yp9mFINin2YTYtNi52KfYsSDYp9mE2KfZgdiq2LHYp9i22YoiCiB9LAogewogICJlIjogIlBpY3R1cmUgZmlsZXMgb25seSAocG5nLCBqcGcsIGJtcCwgZ2lmLCBpY28pLCB1cCB0byA4IE1CLiBFbXB0eSBuYW1lID0gZGVmYXVsdCBuYW1lLiIsCiAgImEiOiAi2YXZhNmB2KfYqiDYtdmI2LEg2YHZgti3IChwbmcsIGpwZywgYm1wLCBnaWYsIGljbykg2K3YqtmJIDgg2YXZitis2KcuINin2YTYp9iz2YUg2KfZhNmB2KfYsdi6ID0g2KfZhNin2LPZhSDYp9mE2KfZgdiq2LHYp9i22YouIgogfSwKIHsKICAiZSI6ICJMYW5ndWFnZSBhbmQgc3RhcnQiLAogICJhIjogItin2YTZhNi62Kkg2YjYp9mE2KjYr9ihIgogfSwKIHsKICAiZSI6ICJQYWdlIHRvIG9wZW4gd2hlbiB0aGUgcHJvZ3JhbSBzdGFydHMiLAogICJhIjogItin2YTYtdmB2K3YqSDYp9mE2KrZiiDYqtmB2KrYrSDYudmG2K8g2KrYtNi62YrZhCDYp9mE2KjYsdmG2KfZhdisIgogfSwKIHsKICAiZSI6ICJDcmVhdGUgYSByZXN0b3JlIHBvaW50IGJlZm9yZSByaXNreSBhY3Rpb25zIiwKICAiYSI6ICLYpdmG2LTYp9ihINmG2YLYt9ipINin2LPYqti52KfYr9ipINmC2KjZhCDYp9mE2KXYrNix2KfYodin2Kog2KfZhNiu2LfYsdipIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0cyBhbmQgY2xlYW51cCIsCiAgImEiOiAi2KfZhNin2YHYqtix2KfYttmK2KfYqiDZiNin2YTYqtmG2LjZitmBIgogfSwKIHsKICAiZSI6ICJCYWNrdXAgYW5kIGZvbGRlcnMiLAogICJhIjogItin2YTZhtiz2K4g2KfZhNin2K3YqtmK2KfYt9mKINmI2KfZhNmF2KzZhNiv2KfYqiIKIH0sCiB7CiAgImUiOiAiT3BlbiBMb2dzIEZvbGRlciIsCiAgImEiOiAi2YHYqtitINmF2KzZhNivINin2YTYs9is2YTYp9iqIgogfSwKIHsKICAiZSI6ICJJbXBvcnQgU2V0dGluZ3MiLAogICJhIjogItin2LPYqtmK2LHYp9ivINin2YTYpdi52K/Yp9iv2KfYqiIKIH0sCiB7CiAgImUiOiAiT25saW5lIHVwZGF0ZSBhZGRyZXNzIChodHRwczovLywgYSBwdWJsaWMgbG9jYXRpb24gd2l0aCB2ZXJzaW9uLnR4dCwgdGhlIGV4ZSBhbmQgaXRzIC5zaGEyNTYpIiwKICAiYSI6ICLYudmG2YjYp9mGINin2YTYqtit2K/ZitirINi52KjYsSDYp9mE2KXZhtiq2LHZhtiqIChodHRwczovLyDZhdmD2KfZhiDYudin2YUg2YHZitmHIHZlcnNpb24udHh0INmI2YXZhNmBIGV4ZSDZiNmF2YTZgSAuc2hhMjU2KSIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIG1vZGUiLAogICJhIjogItmI2LbYuSDYp9mE2KrYrdiv2YrYqyIKIH0sCiB7CiAgImUiOiAiTm90aWZ5IG9ubHkgKGRlZmF1bHQpOiB0ZWxsIG1lIHdoZW4gYSBuZXcgdmVyc2lvbiBleGlzdHMsIEkgY2hvb3NlIiwKICAiYSI6ICLYpdi02LnYp9ixINmB2YLYtyAo2KfZhNin2YHYqtix2KfYttmKKTog2KPYrtio2LHZhtmKINi52YbYryDZiNis2YjYryDZhtiz2K7YqSDYrNiv2YrYr9ipINmI2KPZhtinINij2YLYsdixIgogfSwKIHsKICAiZSI6ICJBdXRvbWF0aWM6IGNoZWNrIHdoZW4gdGhlIHByb2dyYW0gb3BlbnMgYW5kIGluc3RhbGwgdGhlIHVwZGF0ZSIsCiAgImEiOiAi2KrZhNmC2KfYptmKOiDYp9mB2K3YtSDYudmG2K8g2YHYqtitINin2YTYqNix2YbYp9mF2Kwg2YjYq9io2ZHYqiDYp9mE2KrYrdiv2YrYqyIKIH0sCiB7CiAgImUiOiAiTWFudWFsOiBvbmx5IHdoZW4gSSBwcmVzcyBVcGRhdGUgT25saW5lIiwKICAiYSI6ICLZitiv2YjZijog2YHZgti3INi52YbYr9mF2Kcg2KPYtti62Lcg2KrYrdiv2YrYqyDYudio2LEg2KfZhNil2YbYqtix2YbYqiIKIH0sCiB7CiAgImUiOiAiRGlzYWJsZWQ6IG5vIHVwZGF0ZSBjaGVja3MiLAogICJhIjogItmF2LnYt9mEOiDYqNiv2YjZhiDZgdit2LUg2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIlVwZGF0ZSBPbmxpbmUiLAogICJhIjogItiq2K3Yr9mK2Ksg2LnYqNixINin2YTYpdmG2KrYsdmG2KoiCiB9LAogewogICJlIjogIkRhcmsgfCBMaWdodCIsCiAgImEiOiAi2K/Yp9mD2YYgfCDZgdin2KrYrSIKIH0sCiB7CiAgImUiOiAiU3dpdGNoIGJldHdlZW4gRGFyayBhbmQgTGlnaHQgbW9kZSIsCiAgImEiOiAi2KfZhNiq2KjYr9mK2YQg2KjZitmGINin2YTZiNi22Lkg2KfZhNiv2KfZg9mGINmI2KfZhNmB2KfYqtitIgogfQpd'
+$script:LangJsonB64 = 'WwogewogICJlIjogIkhFTFAgREVTSyIsCiAgImEiOiAi2YXZg9iq2Kgg2KfZhNmF2LPYp9i52K/YqSIKIH0sCiB7CiAgImUiOiAiUXVpY2sgRml4ZXMiLAogICJhIjogItit2YTZiNmEINiz2LHZiti52KkiCiB9LAogewogICJlIjogIlNlcnZpY2UgTG9nIiwKICAiYSI6ICLYs9is2YQg2KfZhNiu2K/ZhdipIgogfSwKIHsKICAiZSI6ICJSZW1vdGUgQ29tcHV0ZXJzIiwKICAiYSI6ICLYp9mE2KPYrNmH2LLYqSDYp9mE2KjYudmK2K/YqSIKIH0sCiB7CiAgImUiOiAiT1ZFUlZJRVciLAogICJhIjogItmG2LjYsdipINi52KfZhdipIgogfSwKIHsKICAiZSI6ICJEYXNoYm9hcmQiLAogICJhIjogItmE2YjYrdipINin2YTYqtit2YPZhSIKIH0sCiB7CiAgImUiOiAiU3lzdGVtIERpYWdub3N0aWNzIiwKICAiYSI6ICLYqti02K7Ziti1INin2YTZhti42KfZhSIKIH0sCiB7CiAgImUiOiAiVFJPVUJMRVNIT09UIiwKICAiYSI6ICLYp9iz2KrZg9i02KfZgSDYp9mE2KPYudi32KfZhCIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBUb29scyIsCiAgImEiOiAi2KPYr9mI2KfYqiDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgU2Nhbm5lciIsCiAgImEiOiAi2YXYp9iz2K0g2KfZhNi02KjZg9ipIgogfSwKIHsKICAiZSI6ICJQcmludGVyIE1hbmFnZW1lbnQiLAogICJhIjogItil2K/Yp9ix2Kkg2KfZhNi32KfYqNi52KfYqiIKIH0sCiB7CiAgImUiOiAiSGFyZHdhcmUgJiBEcml2ZXJzIiwKICAiYSI6ICLYp9mE2KPYrNmH2LLYqSDZiNin2YTYqti52LHZitmB2KfYqiIKIH0sCiB7CiAgImUiOiAiVXNlcnMgJiBEb21haW4iLAogICJhIjogItin2YTZhdiz2KrYrtiv2YXZiNmGINmI2KfZhNiv2YjZhdmK2YYgKEFjdGl2ZSBEaXJlY3RvcnkpIgogfSwKIHsKICAiZSI6ICJNQUlOVEFJTiAmIFBST1RFQ1QiLAogICJhIjogItin2YTYtdmK2KfZhtipINmI2KfZhNit2YXYp9mK2KkiCiB9LAogewogICJlIjogIkNsZWFudXAgJiBSZXBhaXIiLAogICJhIjogItin2YTYqtmG2LjZitmBINmI2KfZhNil2LXZhNin2K0iCiB9LAogewogICJlIjogIlNlY3VyaXR5ICYgRmlyZXdhbGwiLAogICJhIjogItin2YTYo9mF2KfZhiDZiNin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2YoiCiB9LAogewogICJlIjogIklOU1RBTEwiLAogICJhIjogItin2YTYqtir2KjZitiqIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIFR3ZWFrcyIsCiAgImEiOiAi2KrYudiv2YrZhNin2KogV2luZG93cyIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBPcHRpbWl6ZXIiLAogICJhIjogItmF2K3Ys9mR2YYgV2luZG93cyIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbCBQcm9ncmFtcyIsCiAgImEiOiAi2KrYq9io2YrYqiDYp9mE2KjYsdin2YXYrCIKIH0sCiB7CiAgImUiOiAiQ3VzdG9tIENvbW1hbmRzIiwKICAiYSI6ICLYp9mE2KPZiNin2YXYsSDYp9mE2YXYrti12LXYqSIKIH0sCiB7CiAgImUiOiAiU1lTVEVNIiwKICAiYSI6ICLYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIlJlcG9ydHMgJiBMb2dzIiwKICAiYSI6ICLYp9mE2KrZgtin2LHZitixINmI2KfZhNiz2KzZhNin2KoiCiB9LAogewogICJlIjogIlNldHRpbmdzIiwKICAiYSI6ICLYp9mE2KXYudiv2KfYr9in2KoiCiB9LAogewogICJlIjogIklUIFN1cHBvcnQgJiBNYWludGVuYW5jZSBDZW50ZXIiLAogICJhIjogItmF2LHZg9iyINin2YTYr9i52YUg2KfZhNmB2YbZiiDZiNin2YTYtdmK2KfZhtipIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IGFzIEFkbWluaXN0cmF0b3IiLAogICJhIjogItil2LnYp9iv2Kkg2KfZhNiq2LTYutmK2YQg2YPZhdiz2KTZiNmEIgogfSwKIHsKICAiZSI6ICJMaW1pdGVkIG1vZGU6IG1haW50ZW5hbmNlLCBmaXJld2FsbCwgcHJpbnRlci1zcG9vbGVyIGFuZCBhY2NvdW50IGFjdGlvbnMgbmVlZCBBZG1pbmlzdHJhdG9yIHJpZ2h0cy4gUmVhZC1vbmx5IHRvb2xzIHN0aWxsIHdvcmsuIiwKICAiYSI6ICLZiNi22Lkg2YXYrdiv2YjYrzog2KPZiNin2YXYsSDYp9mE2LXZitin2YbYqSDZiNin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2Yog2YjYp9mE2LfYp9io2LnYp9iqINmI2KfZhNit2LPYp9io2KfYqiDYqtit2KrYp9isINi12YTYp9it2YrYp9iqINin2YTZhdiz2KTZiNmELiDYo9iv2YjYp9iqINin2YTZgtix2KfYodipINmB2YLYtyDYqti52YXZhC4iCiB9LAogewogICJlIjogIldlbGNvbWUgdG8gSVQgSGVscCBEZXNrIFBybyIsCiAgImEiOiAi2YXYsdit2KjZi9inINio2YMg2YHZiiBJVCBIZWxwIERlc2sgUHJvIgogfSwKIHsKICAiZSI6ICJZb3VyIGNlbnRyYWxpemVkIElUIHN1cHBvcnQgYW5kIG1haW50ZW5hbmNlIHdvcmtzcGFjZS4iLAogICJhIjogItmF2LPYp9it2Kkg2LnZhdmE2YMg2KfZhNmF2LHZg9iy2YrYqSDZhNmE2K/YudmFINin2YTZgdmG2Yog2YjYp9mE2LXZitin2YbYqS4iCiB9LAogewogICJlIjogIkNPTVBVVEVSIiwKICAiYSI6ICLYp9mE2KzZh9in2LIiCiB9LAogewogICJlIjogIk5vdCBzY2FubmVkIiwKICAiYSI6ICLZhNmFINmK2KrZhSDYp9mE2YHYrdi1IgogfSwKIHsKICAiZSI6ICJXSU5ET1dTIiwKICAiYSI6ICLZiNmK2YbYr9mI2LIiCiB9LAogewogICJlIjogIklOU1RBTExFRCBSQU0iLAogICJhIjogItin2YTYsNin2YPYsdipIChSQU0pIgogfSwKIHsKICAiZSI6ICJTRVJJQUwgTlVNQkVSIiwKICAiYSI6ICLYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YoiCiB9LAogewogICJlIjogIlBST0NFU1NPUiIsCiAgImEiOiAi2KfZhNmF2LnYp9mE2KwiCiB9LAogewogICJlIjogIlVQVElNRSIsCiAgImEiOiAi2YXYr9ipINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJTWVNURU0gRFJJVkUiLAogICJhIjogItmC2LHYtSDYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIklQdjQgQUREUkVTUyIsCiAgImEiOiAi2LnZhtmI2KfZhiBJUHY0IgogfSwKIHsKICAiZSI6ICJQUklWSUxFR0VTIiwKICAiYSI6ICLYp9mE2LXZhNin2K3Zitin2KoiCiB9LAogewogICJlIjogIlN5c3RlbSBPdmVydmlldyIsCiAgImEiOiAi2YXZhNiu2LUg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSdW4gYSBkaWFnbm9zdGljIHNjYW4gdG8gY29sbGVjdCBzeXN0ZW0sIGhhcmR3YXJlLCBkaXNrLCBuZXR3b3JrIGFuZCBoZWFsdGgtZmluZGluZyBpbmZvcm1hdGlvbi4gVGhlIHNjYW4gcnVucyBpbiB0aGUgYmFja2dyb3VuZC4iLAogICJhIjogIti02LrZkdmEINmB2K3YtSDYp9mE2KrYtNiu2YrYtSDZhNis2YXYuSDZhdi52YTZiNmF2KfYqiDYp9mE2YbYuNin2YUg2YjYp9mE2LnYqtin2K8g2YjYp9mE2KPZgtix2KfYtSDZiNin2YTYtNio2YPYqSDZiNmG2KrYp9im2Kwg2KfZhNmB2K3YtSDYp9mE2LXYrdmKLiDYp9mE2YHYrdi1INmK2LnZhdmEINmB2Yog2KfZhNiu2YTZgdmK2KkuIgogfSwKIHsKICAiZSI6ICJSdW4gU3lzdGVtIERpYWdub3N0aWNzIiwKICAiYSI6ICLYqti02LrZitmEINiq2LTYrtmK2LUg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIFN1bW1hcnkiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNmF2YTYrti1IgogfSwKIHsKICAiZSI6ICJSZXBvcnRzIEZvbGRlciIsCiAgImEiOiAi2YXYrNmE2K8g2KfZhNiq2YLYp9ix2YrYsSIKIH0sCiB7CiAgImUiOiAiQ29weSIsCiAgImEiOiAi2YbYs9iuIgogfSwKIHsKICAiZSI6ICJSdW4gRGlhZ25vc3RpY3MiLAogICJhIjogItiq2LTYutmK2YQg2KfZhNiq2LTYrtmK2LUiCiB9LAogewogICJlIjogIkRpYWdub3N0aWNzIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYqti02K7Ziti1INmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiUGljayB0aGUgcHJvYmxlbSB0aGUgdXNlciByZXBvcnRzIGFuZCBwcmVzcyBSdW4gRml4LiBFYWNoIGZpeCBydW5zIHRoZSB1c3VhbCB0cm91Ymxlc2hvb3Rpbmcgc3RlcHMgZm9yIHlvdSBhbmQgc2hvd3Mgd2hhdCBpdCBmb3VuZC4iLAogICJhIjogItin2K7YqtixINin2YTZhdi02YPZhNipINin2YTYqtmKINmK2LTYqtmD2Yog2YXZhtmH2Kcg2KfZhNmF2LPYqtiu2K/ZhSDZiNin2LbYuti3INiq2LTYutmK2YQg2KfZhNit2YQuINmD2YQg2K3ZhCDZitmG2YHYsCDYrti32YjYp9iqINin2YTZgdit2LUg2KfZhNmF2LnYqtin2K/YqSDZiNmK2LnYsdi2INmF2Kcg2YjYrNiv2YcuIgogfSwKIHsKICAiZSI6ICJQcm9ibGVtIiwKICAiYSI6ICLYp9mE2YXYtNmD2YTYqSIKIH0sCiB7CiAgImUiOiAiV2hhdCB0aGUgZml4IGRvZXMiLAogICJhIjogItmF2KfYsNinINmK2YHYudmEINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJSdW4gRml4IiwKICAiYSI6ICLYqti02LrZitmEINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJBZGQgUmVzdWx0IHRvIFNlcnZpY2UgTG9nIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTZhtiq2YrYrNipINil2YTZiSDYs9is2YQg2KfZhNiu2K/ZhdipIgogfSwKIHsKICAiZSI6ICJDbGVhciBPdXRwdXQiLAogICJhIjogItmF2LPYrSDYp9mE2YbYqtin2KbYrCIKIH0sCiB7CiAgImUiOiAiRml4IHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYrdmEINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiQ2xpZW50IC8gdXNlciIsCiAgImEiOiAi2KfZhNi52YXZitmEIC8g2KfZhNmF2LPYqtiu2K/ZhSIKIH0sCiB7CiAgImUiOiAiRGV2aWNlIiwKICAiYSI6ICLYp9mE2KzZh9in2LIiCiB9LAogewogICJlIjogIlRlY2huaWNpYW4iLAogICJhIjogItin2YTZgdmG2YoiCiB9LAogewogICJlIjogIklzc3VlICh3aGF0IHRoZSB1c2VyIHJlcG9ydGVkKSIsCiAgImEiOiAi2KfZhNmF2LTZg9mE2KkgKNmD2YXYpyDYo9io2YTYuiDYp9mE2YXYs9iq2K7Yr9mFKSIKIH0sCiB7CiAgImUiOiAiQWN0aW9uIHRha2VuIiwKICAiYSI6ICLYp9mE2KXYrNix2KfYoSDYp9mE2YXYqtiu2LAiCiB9LAogewogICJlIjogIlN0YXR1czoiLAogICJhIjogItin2YTYrdin2YTYqToiCiB9LAogewogICJlIjogIkRvbmUiLAogICJhIjogItiq2YUiCiB9LAogewogICJlIjogIlBlbmRpbmciLAogICJhIjogItmF2LnZhNmR2YIiCiB9LAogewogICJlIjogIkVzY2FsYXRlZCIsCiAgImEiOiAi2KrZhSDYp9mE2KrYtdi52YrYryIKIH0sCiB7CiAgImUiOiAiQWRkIEVudHJ5IiwKICAiYSI6ICLYpdi22KfZgdipINiz2KzZhCIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIFNlbGVjdGVkIiwKICAiYSI6ICLYqtit2K/ZitirINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiQ2xlYXIgRm9ybSIsCiAgImEiOiAi2YXYs9itINin2YTZhtmF2YjYsNisIgogfSwKIHsKICAiZSI6ICJEZXZpY2UgSGVhbHRoIFJlcG9ydCIsCiAgImEiOiAi2KrZgtix2YrYsSDYtdit2Kkg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJTZWFyY2g6IiwKICAiYSI6ICLYqNit2Ks6IgogfSwKIHsKICAiZSI6ICJEYXRlIiwKICAiYSI6ICLYp9mE2KrYp9ix2YrYriIKIH0sCiB7CiAgImUiOiAiQ2xpZW50IiwKICAiYSI6ICLYp9mE2LnZhdmK2YQiCiB9LAogewogICJlIjogIklzc3VlIiwKICAiYSI6ICLYp9mE2YXYtNmD2YTYqSIKIH0sCiB7CiAgImUiOiAiQWN0aW9uIiwKICAiYSI6ICLYp9mE2KXYrNix2KfYoSIKIH0sCiB7CiAgImUiOiAiU3RhdHVzIiwKICAiYSI6ICLYp9mE2K3Yp9mE2KkiCiB9LAogewogICJlIjogIlRlY2giLAogICJhIjogItin2YTZgdmG2YoiCiB9LAogewogICJlIjogIkxvYWQgU2VsZWN0ZWQgdG8gRm9ybSIsCiAgImEiOiAi2KrYrdmF2YrZhCDYp9mE2YXYrdiv2K8g2YHZiiDYp9mE2YbZhdmI2LDYrCIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIFNlbGVjdGVkIiwKICAiYSI6ICLYrdiw2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgdG8gQ1NWIiwKICAiYSI6ICLYqti12K/ZitixIENTViIKIH0sCiB7CiAgImUiOiAiUmVwb3J0IGFuZCBleHBvcnQgcmVzdWx0cyB3aWxsIGFwcGVhciBoZXJlLi4uIiwKICAiYSI6ICLYs9iq2LjZh9ixINmG2KrYp9im2Kwg2KfZhNiq2YLYsdmK2LEg2YjYp9mE2KrYtdiv2YrYsSDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIlNjYW4gdGhlIGxvY2FsIG5ldHdvcmsiLAogICJhIjogItmB2K3YtSDYp9mE2LTYqNmD2Kkg2KfZhNmF2K3ZhNmK2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgcmFuZ2UgKHRoZSBmaXJzdCB0aHJlZSBudW1iZXJzIG9mIHRoZSBJUCBhZGRyZXNzOyB0aGUgcmFuZ2UgaXMgZmlsbGVkIGluIGF1dG9tYXRpY2FsbHkpLiIsCiAgImEiOiAi2YbYt9in2YIg2KfZhNi02KjZg9ipICjYo9mI2YQg2KvZhNin2KvYqSDYo9ix2YLYp9mFINmF2YYg2LnZhtmI2KfZhiBJUNibINmK2Y/ZhdmE2KMg2KrZhNmC2KfYptmK2YvYpykuIgogfSwKIHsKICAiZSI6ICJTY2FuIE5ldHdvcmsiLAogICJhIjogItmB2K3YtSDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIlBvcnQgY2hlY2siLAogICJhIjogItmB2K3YtSDYp9mE2YXZhtin2YHYsCIKIH0sCiB7CiAgImUiOiAiSG9zdCBuYW1lIG9yIElQLCBhbmQgdGhlIHBvcnRzIHRvIHRlc3Qgc2VwYXJhdGVkIGJ5IGNvbW1hcyAoODAgd2ViLCA0NDUgZmlsZSBzaGFyaW5nLCAzMzg5IHJlbW90ZSBkZXNrdG9wLCA5MTAwIG5ldHdvcmsgcHJpbnRlcikuIiwKICAiYSI6ICLYp9iz2YUg2KfZhNis2YfYp9iyINij2YggSVDYjCDZiNin2YTZhdmG2KfZgdiwINin2YTZhdix2KfYryDYp9iu2KrYqNin2LHZh9inINmF2YHYtdmI2YTYqSDYqNmB2YjYp9i12YQgKDgwINmI2YrYqNiMIDQ0NSDZhdi02KfYsdmD2Kkg2YXZhNmB2KfYqtiMIDMzODkg2LPYt9itINin2YTZhdmD2KrYqCDYp9mE2KjYudmK2K/YjCA5MTAwINi32KfYqNi52Kkg2LTYqNmD2KkpLiIKIH0sCiB7CiAgImUiOiAiSG9zdDoiLAogICJhIjogItin2YTYrNmH2KfYsjoiCiB9LAogewogICJlIjogIlBvcnRzOiIsCiAgImEiOiAi2KfZhNmF2YbYp9mB2LA6IgogfSwKIHsKICAiZSI6ICJDaGVjayBQb3J0cyIsCiAgImEiOiAi2YHYrdi1INin2YTZhdmG2KfZgdiwIgogfSwKIHsKICAiZSI6ICJJbnRlcm5ldCBzcGVlZCIsCiAgImEiOiAi2LPYsdi52Kkg2KfZhNil2YbYqtix2YbYqiIKIH0sCiB7CiAgImUiOiAiTWVhc3VyZXMgdGhlIGxhdGVuY3kgYW5kIHRoZSBkb3dubG9hZCBzcGVlZCAoZG93bmxvYWRzIGEgMjUgTUIgdGVzdCBmaWxlKS4iLAogICJhIjogItmK2YLZitizINiy2YXZhiDYp9mE2KfYs9iq2KzYp9io2Kkg2YjYs9ix2LnYqSDYp9mE2KrYrdmF2YrZhCAo2YrYrdmF2ZHZhCDZhdmE2YEg2KfYrtiq2KjYp9ixIDI1INmF2YrYrNinKS4iCiB9LAogewogICJlIjogIlJ1biBTcGVlZCBUZXN0IiwKICAiYSI6ICLYp9iu2KrYqNin2LEg2KfZhNiz2LHYudipIgogfSwKIHsKICAiZSI6ICJSZXN1bHRzIiwKICAiYSI6ICLYp9mE2YbYqtin2KbYrCIKIH0sCiB7CiAgImUiOiAiQ2xlYXIiLAogICJhIjogItmF2LPYrSIKIH0sCiB7CiAgImUiOiAiU2NhbiByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYp9mE2YHYrdi1INmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiRHJpdmVycyIsCiAgImEiOiAi2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJGaW5kIFByb2JsZW0gRGV2aWNlcyIsCiAgImEiOiAi2KfZhNio2K3YqyDYudmGINij2KzZh9iy2Kkg2KjZh9inINmF2LTYp9mD2YQiCiB9LAogewogICJlIjogIkJhY2sgVXAgQWxsIERyaXZlcnMiLAogICJhIjogItmG2LPYriDYp9it2KrZitin2LfZiiDZhNmD2YQg2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJPcGVuIEJhY2t1cHMgRm9sZGVyIiwKICAiYSI6ICLZgdiq2K0g2YXYrNmE2K8g2KfZhNmG2LPYriDYp9mE2KfYrdiq2YrYp9i32YrYqSIKIH0sCiB7CiAgImUiOiAiUmVwb3J0cyIsCiAgImEiOiAi2KfZhNiq2YLYp9ix2YrYsSIKIH0sCiB7CiAgImUiOiAiQmF0dGVyeSBSZXBvcnQiLAogICJhIjogItiq2YLYsdmK2LEg2KfZhNio2LfYp9ix2YrYqSIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbGVkIFByb2dyYW1zIChDU1YpIiwKICAiYSI6ICLYp9mE2KjYsdin2YXYrCDYp9mE2YXYq9io2KrYqSAoQ1NWKSIKIH0sCiB7CiAgImUiOiAiRnVsbCBEZXZpY2UgSW52ZW50b3J5IiwKICAiYSI6ICLYrNix2K8g2KfZhNis2YfYp9iyINin2YTZg9in2YXZhCIKIH0sCiB7CiAgImUiOiAiT25lIGNsaWNrIHJlYWRzIHRoaXMgUEM6IHNlcmlhbHMsIHNwZWNzLCBSQU0sIGRpc2tzLCBncmFwaGljcywgZXZlcnkgbW9uaXRvciAobW9kZWwgYW5kIHNlcmlhbCksIHBvcnRzIGFuZCBjb25uZWN0aW9ucywgYW5kIGFsbCBpbnN0YWxsZWQgc29mdHdhcmUuIEl0IG9wZW5zIGFuIEhUTUwgcmVwb3J0IChwcmludCBpdCB0byBQREYpIGFuZCBhbHNvIHNhdmVzIGFuIG9yZ2FuaXNlZCBFeGNlbCBmaWxlIGFuZCBhIG9uZS1yb3cgQ1NWIGZvciB5b3VyIGludmVudG9yeSBzaGVldC4iLAogICJhIjogItio2LbYuti32Kkg2YjYp9it2K/YqSDZitmC2LHYoyDZh9iw2Kcg2KfZhNis2YfYp9iyOiDYp9mE2KPYsdmC2KfZhSDYp9mE2KrYs9mE2LPZhNmK2Kkg2YjYp9mE2YXZiNin2LXZgdin2Kog2YjYp9mE2LDYp9mD2LHYqSDZiNin2YTYo9mC2LHYp9i1INmI2KfZhNmD2LHYqiDYp9mE2LHYs9mI2YXZiiDZiNmD2YQg2LTYp9i02KkgKNin2YTYt9ix2KfYsiDZiNin2YTYsdmC2YUg2KfZhNiq2LPZhNiz2YTZiikg2YjYp9mE2YXZhtin2YHYsCDZiNin2YTYp9iq2LXYp9mE2KfYqiDZiNmD2YQg2KfZhNio2LHYp9mF2Kwg2KfZhNmF2KvYqNiq2KkuINmK2YHYqtitINiq2YLYsdmK2LEgSFRNTCAo2KfYt9io2LnZhyBQREYpINmI2YrYrdmB2Lgg2KPZiti22Kcg2YXZhNmBIEV4Y2VsINmF2YbYuNmFINmI2LPYt9ixIENTViDZhNis2K/ZiNmEINin2YTYrNix2K8uIgogfSwKIHsKICAiZSI6ICJDcmVhdGUgRnVsbCBJbnZlbnRvcnkgUmVwb3J0IiwKICAiYSI6ICLYpdmG2LTYp9ihINiq2YLYsdmK2LEg2KfZhNis2LHYryDYp9mE2YPYp9mF2YQiCiB9LAogewogICJlIjogIlVzZXIgbmFtZSBmb3IgdGhpcyByZXBvcnQgKGZyb20gdGhlIFdpbmRvd3MgcHJvZmlsZSwgeW91IGNhbiBlZGl0IGl0KS4gVGhlIGZpbGVzIGFyZSBzYXZlZCB3aXRoIHRoaXMgbmFtZSBpbiB0aGUgSW52ZW50b3J5IGRhdGEgZm9sZGVyLiIsCiAgImEiOiAi2KfYs9mFINin2YTZhdiz2KrYrtiv2YUg2YTZh9iw2Kcg2KfZhNiq2YLYsdmK2LEgKNmK2KTYrtiwINmF2YYg2YXZhNmBINmI2YrZhtiv2YjYsiDZiNmK2YXZg9mG2YMg2KrYudiv2YrZhNmHKS4g2KrZj9it2YHYuCDYp9mE2YXZhNmB2KfYqiDYqNmH2LDYpyDYp9mE2KfYs9mFINmB2Yog2YXYrNmE2K8g2KjZitin2YbYp9iqINin2YTYrNix2K8uIgogfSwKIHsKICAiZSI6ICJNb25pdG9ycyAoTW9kZWwgYW5kIFNlcmlhbCkiLAogICJhIjogItin2YTYtNin2LTYp9iqICjYp9mE2LfYsdin2LIg2YjYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YopIgogfSwKIHsKICAiZSI6ICJNT05JVE9SIChNT0RFTCBBTkQgU0VSSUFMKSIsCiAgImEiOiAi2KfZhNi02KfYtNipICjYp9mE2LfYsdin2LIg2YjYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YopIgogfSwKIHsKICAiZSI6ICJSZWNlbnQgU3lzdGVtIEVycm9ycyIsCiAgImEiOiAi2KPYrdiv2Ksg2KPYrti32KfYoSDYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIlJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDYp9mE2YbYqtin2KbYrCDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIlRlc3QgQ29ubmVjdGlvbiIsCiAgImEiOiAi2KfYrtiq2KjYp9ixINin2YTYp9iq2LXYp9mEIgogfSwKIHsKICAiZSI6ICJTeXN0ZW0gSW5mbyIsCiAgImEiOiAi2YXYudmE2YjZhdin2Kog2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJTaWduZWQtaW4gVXNlcnMiLAogICJhIjogItin2YTZhdiz2KrYrtiv2YXZiNmGINin2YTZhdiq2LXZhNmI2YYiCiB9LAogewogICJlIjogIlVwZGF0ZSBHcm91cCBQb2xpY3kiLAogICJhIjogItiq2K3Yr9mK2Ksg2LPZitin2LPYp9iqINin2YTZhdis2YXZiNi52KkiCiB9LAogewogICJlIjogIk9wZW4iLAogICJhIjogItmB2KrYrSIKIH0sCiB7CiAgImUiOiAiUmVtb3RlIERlc2t0b3AiLAogICJhIjogItiz2LfYrSDYp9mE2YXZg9iq2Kgg2KfZhNio2LnZitivIgogfSwKIHsKICAiZSI6ICJSZW1vdGUgQXNzaXN0YW5jZSIsCiAgImEiOiAi2KfZhNmF2LPYp9i52K/YqSDYudmGINio2LnYryIKIH0sCiB7CiAgImUiOiAiT3BlbiBDJCBTaGFyZSIsCiAgImEiOiAi2YHYqtitINin2YTZhdi02KfYsdmD2KkgQyQiCiB9LAogewogICJlIjogIlBvd2VyIiwKICAiYSI6ICLYp9mE2LfYp9mC2KkiCiB9LAogewogICJlIjogIlJlc3RhcnQgYW5kIHNodXRkb3duIHN0YXJ0IGEgMzAgc2Vjb25kIGNvdW50ZG93biwgc28gdGhlIHVzZXIgc2VlcyBhIHdhcm5pbmcuIFlvdSBjYW4gY2FuY2VsIGl0LiIsCiAgImEiOiAi2KXYudin2K/YqSDYp9mE2KrYtNi62YrZhCDZiNin2YTYpdmK2YLYp9mBINmK2KjYr9ii2YYg2LnYr9mL2ZHYpyDYqtmG2KfYstmE2YrZi9inIDMwINir2KfZhtmK2Kkg2YTZitix2Ykg2KfZhNmF2LPYqtiu2K/ZhSDYqtit2LDZitix2YvYpy4g2YrZhdmD2YbZgyDYpdmE2LrYp9ik2YcuIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IiwKICAiYSI6ICLYpdi52KfYr9ipINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJTaHV0IERvd24iLAogICJhIjogItil2YrZgtin2YEg2KfZhNiq2LTYutmK2YQiCiB9LAogewogICJlIjogIkNhbmNlbCBTaHV0ZG93biIsCiAgImEiOiAi2KXZhNi62KfYoSDYp9mE2KXZitmC2KfZgSIKIH0sCiB7CiAgImUiOiAiUnVuIGEgUG93ZXJTaGVsbCBjb21tYW5kIG9uIHRoZSByZW1vdGUgUEMiLAogICJhIjogItiq2LTYutmK2YQg2KPZhdixIFBvd2VyU2hlbGwg2LnZhNmJINin2YTYrNmH2KfYsiDYp9mE2KjYudmK2K8iCiB9LAogewogICJlIjogIlJ1biBDb21tYW5kIiwKICAiYSI6ICLYqti02LrZitmEINin2YTYo9mF2LEiCiB9LAogewogICJlIjogIlJlbW90aW5nIHNldHVwIiwKICAiYSI6ICLYpdi52K/Yp9ivINin2YTYqtit2YPZhSDYudmGINio2LnYryIKIH0sCiB7CiAgImUiOiAiRW5hYmxlIFJlbW90aW5nIG9uIFRoaXMgUEMiLAogICJhIjogItiq2YHYudmK2YQg2KfZhNiq2K3Zg9mFINi52YYg2KjYudivINi52YTZiSDZh9iw2Kcg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJBZGQgQ29tcHV0ZXIgdG8gVHJ1c3RlZEhvc3RzIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTYrNmH2KfYsiDYpdmE2YkgVHJ1c3RlZEhvc3RzIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIGFkYXB0ZXIgaW5mb3JtYXRpb24gYW5kIGNvbm5lY3Rpdml0eSB0cm91Ymxlc2hvb3RpbmcuIiwKICAiYSI6ICLZhdi52YTZiNmF2KfYqiDZg9ix2YjYqiDYp9mE2LTYqNmD2Kkg2YjYp9iz2KrZg9i02KfZgSDZhdi02KfZg9mEINin2YTYp9iq2LXYp9mELiIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBBZGFwdGVycyIsCiAgImEiOiAi2YPYsdmI2Kog2KfZhNi02KjZg9ipIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIEFkYXB0ZXJzIiwKICAiYSI6ICLYqtit2K/ZitirINin2YTZg9ix2YjYqiIKIH0sCiB7CiAgImUiOiAiQ2xpY2sgUmVmcmVzaCBBZGFwdGVycyB0byBsb2FkIG5ldHdvcmsgaW5mb3JtYXRpb24uIiwKICAiYSI6ICLYp9i22LrYtyDYqtit2K/ZitirINin2YTZg9ix2YjYqiDZhNi52LHYtiDZhdi52YTZiNmF2KfYqiDYp9mE2LTYqNmD2KkuIgogfSwKIHsKICAiZSI6ICJDb25uZWN0aXZpdHkgVGVzdCIsCiAgImEiOiAi2KfYrtiq2KjYp9ixINin2YTYp9iq2LXYp9mEIgogfSwKIHsKICAiZSI6ICJSdW4gVGVzdCIsCiAgImEiOiAi2KrYtNi62YrZhCDYp9mE2KfYrtiq2KjYp9ixIgogfSwKIHsKICAiZSI6ICJDaGVja3Mgc3RlcCBieSBzdGVwOiBkZWZhdWx0IGdhdGV3YXksIEROUyByZXNvbHV0aW9uLCB0aGVuIGludGVybmV0IGFjY2Vzcy4iLAogICJhIjogItmK2YHYrdi1INiu2LfZiNipINio2K7Yt9mI2Kk6INin2YTYqNmI2KfYqNipINin2YTYp9mB2KrYsdin2LbZitip2Iwg2KvZhSBETlPYjCDYq9mFINin2YTYpdmG2KrYsdmG2KouIgogfSwKIHsKICAiZSI6ICJQaW5nIFRlc3QiLAogICJhIjogItin2K7Yqtio2KfYsSBQaW5nIgogfSwKIHsKICAiZSI6ICJFbnRlciBhIGhvc3RuYW1lIG9yIElQIGFkZHJlc3M6IiwKICAiYSI6ICLYo9iv2K7ZhCDYp9iz2YUg2KfZhNis2YfYp9iyINij2Ygg2LnZhtmI2KfZhiBJUDoiCiB9LAogewogICJlIjogIlJ1biBQaW5nIiwKICAiYSI6ICLYqti02LrZitmEIFBpbmciCiB9LAogewogICJlIjogIkROUyBMb29rdXAiLAogICJhIjogItin2LPYqti52YTYp9mFIEROUyIKIH0sCiB7CiAgImUiOiAiRW50ZXIgYSBob3N0bmFtZToiLAogICJhIjogItij2K/YrtmEINin2LPZhSDYp9mE2YXZiNmC2Lk6IgogfSwKIHsKICAiZSI6ICJMb29rdXAgRE5TIiwKICAiYSI6ICLYp9iz2KrYudmE2KfZhSIKIH0sCiB7CiAgImUiOiAiRE5TIFNldHRpbmdzIiwKICAiYSI6ICLYpdi52K/Yp9iv2KfYqiBETlMiCiB9LAogewogICJlIjogIkNoYW5nZSB0aGUgRE5TIHNlcnZlcnMgb2YgYWxsIGNvbm5lY3RlZCBwaHlzaWNhbCBhZGFwdGVycywgb3IgY2xlYXIgdGhlIGxvY2FsIHJlc29sdmVyIGNhY2hlLiBSZXF1aXJlcyBBZG1pbmlzdHJhdG9yLiIsCiAgImEiOiAi2LrZitmR2LEg2K7ZiNin2K/ZhSBETlMg2YTZg9mEINmD2LHZiNiqINin2YTYtNio2YPYqSDYp9mE2YXYqti12YTYqdiMINij2Ygg2KfZhdiz2K0g2LDYp9mD2LHYqSBETlMg2KfZhNmF2KTZgtiq2KkuINmK2KrYt9mE2Kgg2LXZhNin2K3Zitin2Kog2KfZhNmF2LPYpNmI2YQuIgogfSwKIHsKICAiZSI6ICJVc2UgQ2xvdWRmbGFyZSAoMS4xLjEuMSkiLAogICJhIjogItin2LPYqtiu2K/Yp9mFIENsb3VkZmxhcmUgKDEuMS4xLjEpIgogfSwKIHsKICAiZSI6ICJVc2UgR29vZ2xlICg4LjguOC44KSIsCiAgImEiOiAi2KfYs9iq2K7Yr9in2YUgR29vZ2xlICg4LjguOC44KSIKIH0sCiB7CiAgImUiOiAiQXV0b21hdGljIChESENQKSIsCiAgImEiOiAi2KrZhNmC2KfYptmKIChESENQKSIKIH0sCiB7CiAgImUiOiAiRmx1c2ggRE5TIENhY2hlIiwKICAiYSI6ICLZhdiz2K0g2LDYp9mD2LHYqSBETlMiCiB9LAogewogICJlIjogIkROUyBQcm92aWRlcnMiLAogICJhIjogItmF2LLZiNiv2YggRE5TIgogfSwKIHsKICAiZSI6ICJTZWxlY3QgYSBwcm92aWRlciBhbmQgcHJlc3MgQXBwbHkuIEFwcGxpZXMgdG8gYWxsIGNvbm5lY3RlZCBwaHlzaWNhbCBhZGFwdGVycy4gUmVxdWlyZXMgQWRtaW5pc3RyYXRvci4iLAogICJhIjogItin2K7YqtixINin2YTZhdiy2YjYryDZiNin2LbYuti3INiq2LfYqNmK2YIuINmK2Y/Yt9io2Y7ZkdmCINi52YTZiSDZg9mEINmD2LHZiNiqINin2YTYtNio2YPYqSDYp9mE2YXYqti12YTYqS4g2YrYqti32YTYqCDYtdmE2KfYrdmK2KfYqiDYp9mE2YXYs9ik2YjZhC4iCiB9LAogewogICJlIjogIlByb3ZpZGVyIiwKICAiYSI6ICLYp9mE2YXYstmI2K8iCiB9LAogewogICJlIjogIlByaW1hcnkiLAogICJhIjogItin2YTYo9iz2KfYs9mKIgogfSwKIHsKICAiZSI6ICJTZWNvbmRhcnkiLAogICJhIjogItin2YTYq9in2YbZiNmKIgogfSwKIHsKICAiZSI6ICJBcHBseSBTZWxlY3RlZCBQcm92aWRlciIsCiAgImEiOiAi2KrYt9io2YrZgiDYp9mE2YXYstmI2K8g2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJRdWljayBOZXR3b3JrIENvbW1hbmRzIiwKICAiYSI6ICLYo9mI2KfZhdixINi02KjZg9ipINiz2LHZiti52KkiCiB9LAogewogICJlIjogIkVhY2ggY29tbWFuZCBydW5zIG9uIGl0cyBvd24gYW5kIGl0cyByZXN1bHQgYXBwZWFycyBpbiB0aGUgcmVzdWx0cyBib3ggYmVsb3cuIiwKICAiYSI6ICLZg9mEINij2YXYsSDZiti52YXZhCDYqNmF2YHYsdiv2Ycg2YjYqti42YfYsSDZhtiq2YrYrNiq2Ycg2YHZiiDYp9mE2YXYsdio2Lkg2KjYp9mE2KPYs9mB2YQuIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIE9wZXJhdGlvbiBSZXN1bHRzIiwKICAiYSI6ICLZhtiq2KfYptisINi52YXZhNmK2KfYqiDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgdG9vbCByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYo9iv2YjYp9iqINin2YTYtNio2YPYqSDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIkNsZWFudXAiLAogICJhIjogItin2YTYqtmG2LjZitmBIgogfSwKIHsKICAiZSI6ICJQcmV2aWV3IG9ubHkgKGRvIG5vdCBkZWxldGUgYW55dGhpbmcpIiwKICAiYSI6ICLZhdi52KfZitmG2Kkg2YHZgti3ICjYqNiv2YjZhiDYrdiw2YEg2KPZiiDYtNmK2KEpIgogfSwKIHsKICAiZSI6ICJDbGVhbiBUZW1wIEZpbGVzIiwKICAiYSI6ICLYrdiw2YEg2KfZhNmF2YTZgdin2Kog2KfZhNmF2KTZgtiq2KkiCiB9LAogewogICJlIjogIkVtcHR5IFJlY3ljbGUgQmluIiwKICAiYSI6ICLYpdmB2LHYp9i6INiz2YTYqSDYp9mE2YXYrdiw2YjZgdin2KoiCiB9LAogewogICJlIjogIkNsZWFyIEJyb3dzZXIgQ2FjaGUiLAogICJhIjogItmF2LPYrSDYsNin2YPYsdipINin2YTZhdiq2LXZgdit2KfYqiIKIH0sCiB7CiAgImUiOiAiQ2xlYXIgV2luZG93cyBVcGRhdGUgQ2FjaGUiLAogICJhIjogItmF2LPYrSDYsNin2YPYsdipIFdpbmRvd3MgVXBkYXRlIgogfSwKIHsKICAiZSI6ICJSZXBhaXIiLAogICJhIjogItin2YTYpdi12YTYp9itIgogfSwKIHsKICAiZSI6ICJGdWxsIFJlcGFpciAoRElTTSArIFNGQykiLAogICJhIjogItil2LXZhNin2K0g2LTYp9mF2YQgKERJU00gKyBTRkMpIgogfSwKIHsKICAiZSI6ICJESVNNIFJlc3RvcmVIZWFsdGgiLAogICJhIjogIkRJU00gUmVzdG9yZUhlYWx0aCIKIH0sCiB7CiAgImUiOiAiU0ZDIFNjYW4iLAogICJhIjogItmB2K3YtSBTRkMiCiB9LAogewogICJlIjogIlJlc2V0IFdpbnNvY2siLAogICJhIjogItil2LnYp9iv2Kkg2LbYqNi3IFdpbnNvY2siCiB9LAogewogICJlIjogIlJlc2V0IFRDUC9JUCIsCiAgImEiOiAi2KXYudin2K/YqSDYttio2LcgVENQL0lQIgogfSwKIHsKICAiZSI6ICJSZXNldCBXaW5kb3dzIFVwZGF0ZSIsCiAgImEiOiAi2KXYudin2K/YqSDYttio2LcgV2luZG93cyBVcGRhdGUiCiB9LAogewogICJlIjogIkluZm9ybWF0aW9uIiwKICAiYSI6ICLZhdi52YTZiNmF2KfYqiIKIH0sCiB7CiAgImUiOiAiRGlzayBTcGFjZSBSZXBvcnQiLAogICJhIjogItiq2YLYsdmK2LEg2YXYs9in2K3YqSDYp9mE2KPZgtix2KfYtSIKIH0sCiB7CiAgImUiOiAiU3RhcnR1cCBQcm9ncmFtcyIsCiAgImEiOiAi2KjYsdin2YXYrCDYqNiv2KEg2KfZhNiq2LTYutmK2YQiCiB9LAogewogICJlIjogIkNyZWF0ZSBSZXN0b3JlIFBvaW50IiwKICAiYSI6ICLYpdmG2LTYp9ihINmG2YLYt9ipINin2LPYqti52KfYr9ipIgogfSwKIHsKICAiZSI6ICJNYWludGVuYW5jZSBPdXRwdXQiLAogICJhIjogItmG2KrYp9im2Kwg2KfZhNi12YrYp9mG2KkiCiB9LAogewogICJlIjogIk1haW50ZW5hbmNlIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYtdmK2KfZhtipINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiRmlyZXdhbGwgc3RhdHVzLCBEZWZlbmRlciwgc2VjdXJpdHkgaGVhbHRoIGNoZWNrIGFuZCBwZXItYXBwbGljYXRpb24gaW50ZXJuZXQgYmxvY2tpbmcuIiwKICAiYSI6ICLYrdin2YTYqSDYp9mE2KzYr9in2LEg2KfZhNmG2KfYsdmKINmIIERlZmVuZGVyINmI2YHYrdi1INin2YTYo9mF2KfZhiDZiNit2LjYsSDYp9mE2KXZhtiq2LHZhtiqINmE2YPZhCDYqNix2YbYp9mF2KwuIgogfSwKIHsKICAiZSI6ICJTZWN1cml0eSBPdmVydmlldyIsCiAgImEiOiAi2YXZhNiu2LUg2KfZhNij2YXYp9mGIgogfSwKIHsKICAiZSI6ICJSdW4gU2VjdXJpdHkgQ2hlY2siLAogICJhIjogItiq2LTYutmK2YQg2YHYrdi1INin2YTYo9mF2KfZhiIKIH0sCiB7CiAgImUiOiAiRW5hYmxlIEZpcmV3YWxsIChhbGwgcHJvZmlsZXMpIiwKICAiYSI6ICLYqtmB2LnZitmEINin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2YogKNmD2YQg2KfZhNmF2YTZgdin2KopIgogfSwKIHsKICAiZSI6ICJVcGRhdGUgRGVmZW5kZXIgU2lnbmF0dXJlcyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYqti52LHZitmB2KfYqiBEZWZlbmRlciIKIH0sCiB7CiAgImUiOiAiRGVmZW5kZXIgUXVpY2sgU2NhbiIsCiAgImEiOiAi2YHYrdi1IERlZmVuZGVyINin2YTYs9ix2YrYuSIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgSG9zdHMgRmlsZSIsCiAgImEiOiAi2YHYrdi1INmF2YTZgSBIb3N0cyIKIH0sCiB7CiAgImUiOiAiQmxvY2sgQXBwbGljYXRpb25zIGZyb20gdGhlIEludGVybmV0IiwKICAiYSI6ICLYrdi42LEg2KfZhNio2LHYp9mF2Kwg2YXZhiDYp9mE2KXZhtiq2LHZhtiqIgogfSwKIHsKICAiZSI6ICJDcmVhdGVzIGluYm91bmQgKyBvdXRib3VuZCBibG9jayBydWxlcyBmb3IgZXZlcnkgLmV4ZSBmb3VuZCB1bmRlciB0aGUgc2VsZWN0ZWQgZm9sZGVyLiBTeXN0ZW0gZm9sZGVycyBhcmUgcHJvdGVjdGVkIGFuZCByZWZ1c2VkLiIsCiAgImEiOiAi2YrZhti02KYg2YLZiNin2LnYryDYrdi42LEg2YTZhNiv2K7ZiNmEINmI2KfZhNiu2LHZiNisINmE2YPZhCDZhdmE2YEgLmV4ZSDYr9in2K7ZhCDYp9mE2YXYrNmE2K8g2KfZhNmF2K3Yr9ivLiDZhdis2YTYr9in2Kog2KfZhNmG2LjYp9mFINmF2K3ZhdmK2Kkg2YjZhdix2YHZiNi22KkuIgogfSwKIHsKICAiZSI6ICJCcm93c2UuLi4iLAogICJhIjogItin2LPYqti52LHYp9i2Li4uIgogfSwKIHsKICAiZSI6ICJTY2FuIEZvbGRlciBTdGF0dXMiLAogICJhIjogItit2KfZhNipINin2YTZhdis2YTYryIKIH0sCiB7CiAgImUiOiAiQmxvY2sgQWxsIEVYRSIsCiAgImEiOiAi2K3YuNixINmD2YQg2YXZhNmB2KfYqiBFWEUiCiB9LAogewogICJlIjogIlVuYmxvY2sgQWxsIEVYRSIsCiAgImEiOiAi2KXZhNi62KfYoSDYrdi42LEg2YPZhCDZhdmE2YHYp9iqIEVYRSIKIH0sCiB7CiAgImUiOiAiTGlzdCBBbGwgQmxvY2sgUnVsZXMiLAogICJhIjogIti52LHYtiDZg9mEINmC2YjYp9i52K8g2KfZhNit2LjYsSIKIH0sCiB7CiAgImUiOiAiU2VjdXJpdHkgT3V0cHV0IiwKICAiYSI6ICLZhtiq2KfYptisINin2YTYo9mF2KfZhiIKIH0sCiB7CiAgImUiOiAiU2VjdXJpdHkgcmVzdWx0cyB3aWxsIGFwcGVhciBoZXJlLi4uIiwKICAiYSI6ICLYs9iq2LjZh9ixINmG2KrYp9im2Kwg2KfZhNij2YXYp9mGINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiUHJpbnRlciBkaXNjb3ZlcnksIHF1ZXVlIGFuZCBzcG9vbGVyIG1hbmFnZW1lbnQuIiwKICAiYSI6ICLYp9mD2KrYtNin2YEg2KfZhNi32KfYqNi52KfYqiDZiNil2K/Yp9ix2Kkg2YLYp9im2YXYqSDYp9mE2LfYqNin2LnYqSDZiNin2YTZgCBTcG9vbGVyLiIKIH0sCiB7CiAgImUiOiAiUmVmcmVzaCBQcmludGVycyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYp9mE2LfYp9io2LnYp9iqIgogfSwKIHsKICAiZSI6ICJTZXQgYXMgRGVmYXVsdCIsCiAgImEiOiAi2KrYudmK2YrZhiDZg9in2YHYqtix2KfYttmK2KkiCiB9LAogewogICJlIjogIlByaW50IFRlc3QgUGFnZSIsCiAgImEiOiAi2LfYqNin2LnYqSDYtdmB2K3YqSDYp9iu2KrYqNin2LEiCiB9LAogewogICJlIjogIlJlc3RhcnQgU3Bvb2xlciIsCiAgImEiOiAi2KXYudin2K/YqSDYqti02LrZitmEIFNwb29sZXIiCiB9LAogewogICJlIjogIkNsZWFyIFByaW50IFF1ZXVlIiwKICAiYSI6ICLZhdiz2K0g2YLYp9im2YXYqSDYp9mE2LfYqNin2LnYqSIKIH0sCiB7CiAgImUiOiAiRml4IEVycm9yIDB4MDAwMDAxMWIiLAogICJhIjogItil2LXZhNin2K0g2KfZhNiu2LfYoyAweDAwMDAwMTFiIgogfSwKIHsKICAiZSI6ICJQcmludGVyIiwKICAiYSI6ICLYp9mE2LfYp9io2LnYqSIKIH0sCiB7CiAgImUiOiAiRHJpdmVyIiwKICAiYSI6ICLYp9mE2KrYudix2YrZgSIKIH0sCiB7CiAgImUiOiAiUG9ydCIsCiAgImEiOiAi2KfZhNmF2YbZgdiwIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0IiwKICAiYSI6ICLYp9mB2KrYsdin2LbZitipIgogfSwKIHsKICAiZSI6ICJKb2JzIiwKICAiYSI6ICLYp9mE2YXZh9in2YUiCiB9LAogewogICJlIjogIkJhY2t1cCAmIFJlc3RvcmUgUHJpbnRlcnMiLAogICJhIjogItmG2LPYriDZiNin2LPYqtix2KzYp9i5INin2YTYt9in2KjYudin2KoiCiB9LAogewogICJlIjogIkJhY2t1cCBTZWxlY3RlZCBQcmludGVycyIsCiAgImEiOiAi2YbYs9iuINin2K3YqtmK2KfYt9mKINmE2YTYt9in2KjYudin2Kog2KfZhNmF2K3Yr9iv2KkiCiB9LAogewogICJlIjogIkZ1bGwgQmFja3VwIChQcmludEJybSkiLAogICJhIjogItmG2LPYriDYp9it2KrZitin2LfZiiDZg9in2YXZhCAoUHJpbnRCcm0pIgogfSwKIHsKICAiZSI6ICJSZXN0b3JlIFNlbGVjdGVkIEJhY2t1cCIsCiAgImEiOiAi2KfYs9iq2LHYrNin2Lkg2KfZhNmG2LPYrtipINin2YTZhdit2K/Yr9ipIgogfSwKIHsKICAiZSI6ICJSZXN0b3JlIEZyb20gRmlsZS4uLiIsCiAgImEiOiAi2KfYs9iq2LHYrNin2Lkg2YXZhiDZhdmE2YEuLi4iCiB9LAogewogICJlIjogIkRlbGV0ZSBCYWNrdXAiLAogICJhIjogItit2LDZgSDYp9mE2YbYs9iu2KkiCiB9LAogewogICJlIjogIkJhY2t1cCIsCiAgImEiOiAi2KfZhNmG2LPYrtipIgogfSwKIHsKICAiZSI6ICJUeXBlIiwKICAiYSI6ICLYp9mE2YbZiNi5IgogfSwKIHsKICAiZSI6ICJEZXRhaWxzIiwKICAiYSI6ICLYp9mE2KrZgdin2LXZitmEIgogfSwKIHsKICAiZSI6ICJBZGQgYSBOZXcgUHJpbnRlciIsCiAgImEiOiAi2KXYttin2YHYqSDYt9in2KjYudipINis2K/Zitiv2KkiCiB9LAogewogICJlIjogIlByaW50ZXIgbmFtZSAob3B0aW9uYWwpIiwKICAiYSI6ICLYp9iz2YUg2KfZhNi32KfYqNi52KkgKNin2K7YqtmK2KfYsdmKKSIKIH0sCiB7CiAgImUiOiAiSVAgYWRkcmVzcyBvciBob3N0IG5hbWUiLAogICJhIjogIti52YbZiNin2YYgSVAg2KPZiCDYp9iz2YUg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJJbnN0YWxsZWQgZHJpdmVycyAoc2VsZWN0IG9uZSkiLAogICJhIjogItin2YTYqti52LHZitmB2KfYqiDYp9mE2YXYq9io2KrYqSAo2KfYrtiq2LEg2YjYp9it2K/Zi9inKSIKIH0sCiB7CiAgImUiOiAiU291cmNlIiwKICAiYSI6ICLYp9mE2YXYtdiv2LEiCiB9LAogewogICJlIjogIlJlZnJlc2ggRHJpdmVycyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYp9mE2KrYudix2YrZgdin2KoiCiB9LAogewogICJlIjogIkluc3RhbGwgRHJpdmVyIEZyb20gLmluZi4uLiIsCiAgImEiOiAi2KrYq9io2YrYqiDYqti52LHZitmBINmF2YYg2YXZhNmBIC5pbmYuLi4iCiB9LAogewogICJlIjogIkFkZCBQcmludGVyIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTYt9in2KjYudipIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIEFkZCBQcmludGVyIFdpemFyZCIsCiAgImEiOiAi2YXYudin2YTYrCDYpdi22KfZgdipINi32KfYqNi52Kkg2YHZiiBXaW5kb3dzIgogfSwKIHsKICAiZSI6ICJQcmludGVyIE91dHB1dCIsCiAgImEiOiAi2YbYqtin2KbYrCDYp9mE2LfYp9io2LnYp9iqIgogfSwKIHsKICAiZSI6ICJQcmludGVyIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYt9in2KjYudin2Kog2YfZhtinLi4uIgogfSwKIHsKICAiZSI6ICJEb21haW4gLyB3b3JrZ3JvdXAgc3RhdHVzLCBHcm91cCBQb2xpY3kgdG9vbHMsIGRpcmVjdG9yeSB1c2VyIGxvb2t1cCBhbmQgbG9jYWwgYWNjb3VudCBtYW5hZ2VtZW50LiIsCiAgImEiOiAi2K3Yp9mE2Kkg2KfZhNiv2YjZhdmK2YYgLyDZhdis2YXZiNi52Kkg2KfZhNi52YXZhCDZiNij2K/ZiNin2Kog2LPZitin2LPYp9iqINin2YTZhdis2YXZiNi52Kkg2YjYp9mE2KjYrdirINi52YYg2KfZhNmF2LPYqtiu2K/ZhdmK2YYg2YjYpdiv2KfYsdipINin2YTYrdiz2KfYqNin2Kog2KfZhNmF2K3ZhNmK2KkuIgogfSwKIHsKICAiZSI6ICJEb21haW4gLyBXb3JrZ3JvdXAiLAogICJhIjogItin2YTYr9mI2YXZitmGIC8g2YXYrNmF2YjYudipINin2YTYudmF2YQiCiB9LAogewogICJlIjogIkNsaWNrIFJlZnJlc2ggdG8gbG9hZCBkb21haW4gaW5mb3JtYXRpb24uIiwKICAiYSI6ICLYp9i22LrYtyDYqtit2K/ZitirINmE2LnYsdi2INmF2LnZhNmI2YXYp9iqINin2YTYr9mI2YXZitmGLiIKIH0sCiB7CiAgImUiOiAiUmVmcmVzaCIsCiAgImEiOiAi2KrYrdiv2YrYqyIKIH0sCiB7CiAgImUiOiAiQ3VycmVudCBVc2VyICYgR3JvdXBzIiwKICAiYSI6ICLYp9mE2YXYs9iq2K7Yr9mFINin2YTYrdin2YTZiiDZiNmF2KzZhdmI2LnYp9iq2YciCiB9LAogewogICJlIjogIkdQVXBkYXRlIC9mb3JjZSIsCiAgImEiOiAiR1BVcGRhdGUgL2ZvcmNlIgogfSwKIHsKICAiZSI6ICJHUFJlc3VsdCBTdW1tYXJ5IiwKICAiYSI6ICLZhdmE2K7YtSBHUFJlc3VsdCIKIH0sCiB7CiAgImUiOiAiVGVzdCBTZWN1cmUgQ2hhbm5lbCIsCiAgImEiOiAi2KfYrtiq2KjYp9ixINin2YTZgtmG2KfYqSDYp9mE2KLZhdmG2KkiCiB9LAogewogICJlIjogIkRpcmVjdG9yeSBVc2VyIExvb2t1cCAoZG9tYWluLWpvaW5lZCBQQ3MpIiwKICAiYSI6ICLYp9mE2KjYrdirINi52YYg2YXYs9iq2K7Yr9mFINmB2Yog2KfZhNiv2YTZitmEICjYo9is2YfYstipINin2YTYr9mI2YXZitmGKSIKIH0sCiB7CiAgImUiOiAiTG9va3VwIiwKICAiYSI6ICLYqNit2KsiCiB9LAogewogICJlIjogIkVudGVyIGEgc0FNQWNjb3VudE5hbWUuIFJlYWQtb25seTogc2hvd3MgZW5hYmxlZCAvIGxvY2tlZCBzdGF0ZSwgcGFzc3dvcmQgYWdlIGFuZCBncm91cCBjb3VudC4iLAogICJhIjogItij2K/YrtmEIHNBTUFjY291bnROYW1lLiDZhNmE2YLYsdin2KHYqSDZgdmC2Lc6INmK2LnYsdi2INit2KfZhNipINin2YTYqtmB2LnZitmEINmI2KfZhNmC2YHZhCDZiNi52YXYsSDZg9mE2YXYqSDYp9mE2YXYsdmI2LEg2YjYudiv2K8g2KfZhNmF2KzZhdmI2LnYp9iqLiIKIH0sCiB7CiAgImUiOiAiTG9jYWwgQWNjb3VudHMiLAogICJhIjogItin2YTYrdiz2KfYqNin2Kog2KfZhNmF2K3ZhNmK2KkiCiB9LAogewogICJlIjogIlJlZnJlc2ggVXNlcnMiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNmF2LPYqtiu2K/ZhdmK2YYiCiB9LAogewogICJlIjogIkVuYWJsZSAvIERpc2FibGUgU2VsZWN0ZWQiLAogICJhIjogItiq2YHYudmK2YQgLyDYqti52LfZitmEINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiUmVzZXQgUGFzc3dvcmQiLAogICJhIjogItil2LnYp9iv2Kkg2KrYudmK2YrZhiDZg9mE2YXYqSDYp9mE2YXYsdmI2LEiCiB9LAogewogICJlIjogIlVzZXIiLAogICJhIjogItin2YTZhdiz2KrYrtiv2YUiCiB9LAogewogICJlIjogIkVuYWJsZWQiLAogICJhIjogItmF2YHYudmR2YQiCiB9LAogewogICJlIjogIkxhc3QgTG9nb24iLAogICJhIjogItii2K7YsSDYr9iu2YjZhCIKIH0sCiB7CiAgImUiOiAiUGFzc3dvcmQgU2V0IiwKICAiYSI6ICLYqtin2LHZitiuINmD2YTZhdipINin2YTZhdix2YjYsSIKIH0sCiB7CiAgImUiOiAiRGVzY3JpcHRpb24iLAogICJhIjogItin2YTZiNi12YEiCiB9LAogewogICJlIjogIkFjY291bnQgT3V0cHV0IiwKICAiYSI6ICLZhtiq2KfYptisINin2YTYrdiz2KfYqNin2KoiCiB9LAogewogICJlIjogIlF1aWNrIGZpeGVzIGZvciBjb21tb24gdXNlciByZXF1ZXN0cy4gRWFjaCBjaGFuZ2UgYXNrcyBmb3IgY29uZmlybWF0aW9uIGZpcnN0LiIsCiAgImEiOiAi2K3ZhNmI2YQg2LPYsdmK2LnYqSDZhNi32YTYqNin2Kog2KfZhNmF2LPYqtiu2K/ZhdmK2YYg2KfZhNi02KfYpti52KkuINmD2YQg2KrYutmK2YrYsSDZiti32YTYqCDYqtij2YPZitiv2YvYpyDYo9mI2YTZi9inLiIKIH0sCiB7CiAgImUiOiAiS2V5Ym9hcmQgbGFuZ3VhZ2Ugc3dpdGNoIChBbHQgKyBTaGlmdCkiLAogICJhIjogItiq2KjYr9mK2YQg2YTYutipINin2YTZg9mK2KjZiNix2K8gKEFsdCArIFNoaWZ0KSIKIH0sCiB7CiAgImUiOiAiQXBwbHkgRml4IiwKICAiYSI6ICLYqti32KjZitmCINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJSZXZlcnQgdG8gRGVmYXVsdCIsCiAgImEiOiAi2KfZhNix2KzZiNi5INmE2YTZiNi22Lkg2KfZhNin2YHYqtix2KfYttmKIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIGVkaXRpb246IHN3aXRjaCB0byBQcm8iLAogICJhIjogItil2LXYr9in2LEgV2luZG93czog2KfZhNiq2K3ZiNmK2YQg2KXZhNmJIFBybyIKIH0sCiB7CiAgImUiOiAiU2hvdyBDdXJyZW50IEVkaXRpb24iLAogICJhIjogIti52LHYtiDYp9mE2KXYtdiv2KfYsSDYp9mE2K3Yp9mE2YoiCiB9LAogewogICJlIjogIlN3aXRjaCB0byBQcm8iLAogICJhIjogItin2YTYqtit2YjZitmEINil2YTZiSBQcm8iCiB9LAogewogICJlIjogIk9mZmljZTogZml4IHVwZGF0ZS1jaGFubmVsIHBvbGljeSBibG9ja2luZyBpbnN0YWxsIiwKICAiYSI6ICJPZmZpY2U6INil2LXZhNin2K0g2LPZitin2LPYqSDZgtmG2KfYqSDYp9mE2KrYrdiv2YrYqyDYp9mE2KrZiiDYqtmF2YbYuSDYp9mE2KrYq9io2YrYqiIKIH0sCiB7CiAgImUiOiAiRml4IE9mZmljZSBVcGRhdGUgQ2hhbm5lbCIsCiAgImEiOiAi2KXYtdmE2KfYrSDZgtmG2KfYqSDYqtit2K/ZitirIE9mZmljZSIKIH0sCiB7CiAgImUiOiAiT3V0bG9vazogc2V0IE9TVCAvIFBTVCBzaXplIGxpbWl0IiwKICAiYSI6ICJPdXRsb29rOiDYqtit2K/ZitivINit2KzZhSDZhdmE2YEgT1NUIC8gUFNUIgogfSwKIHsKICAiZSI6ICJTaXplIChHQik6IiwKICAiYSI6ICLYp9mE2K3YrNmFICjYrNmK2KzYpyk6IgogfSwKIHsKICAiZSI6ICJBcHBseSBTaXplIExpbWl0IiwKICAiYSI6ICLYqti32KjZitmCINin2YTYrdivIgogfSwKIHsKICAiZSI6ICJTeXN0ZW0gdG9vbHMgYW5kIGZpeGVzIiwKICAiYSI6ICLYo9iv2YjYp9iqINmI2KXYtdmE2KfYrdin2Kog2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIGFjdGl2YXRpb24gc3RhdHVzIChyZWFkIG9ubHkpLCBXTUkgcmVwYWlyLCB0aW1lIHNlcnZlciBmaXggYW5kIHBvd2VyIHBsYW5zLiIsCiAgImEiOiAi2K3Yp9mE2Kkg2KrZhti02YrYtyBXaW5kb3dzICjZhNmE2YLYsdin2KHYqSDZgdmC2Lcp2Iwg2YjYpdi12YTYp9itIFdNSdiMINmI2LPZitix2YHYsSDYp9mE2YjZgtiq2Iwg2YjYrti32Lcg2KfZhNi32KfZgtipLiIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgQWN0aXZhdGlvbiBTdGF0dXMiLAogICJhIjogItmB2K3YtSDYrdin2YTYqSDYp9mE2KrZhti02YrYtyIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgLyBSZXBhaXIgV01JIiwKICAiYSI6ICLZgdit2LUgLyDYpdi12YTYp9itIFdNSSIKIH0sCiB7CiAgImUiOiAiVGltZSBTZXJ2ZXI6IHBvb2wubnRwLm9yZyIsCiAgImEiOiAi2LPZitix2YHYsSDYp9mE2YjZgtiqOiBwb29sLm50cC5vcmciCiB9LAogewogICJlIjogIlVsdGltYXRlIFBlcmZvcm1hbmNlOiBPbiIsCiAgImEiOiAi2KfZhNij2K/Yp9ihINin2YTYo9mC2LXZiTog2KrYtNi62YrZhCIKIH0sCiB7CiAgImUiOiAiUmVzZXQgUG93ZXIgUGxhbnMiLAogICJhIjogItil2LnYp9iv2Kkg2LbYqNi3INiu2LfYtyDYp9mE2LfYp9mC2KkiCiB9LAogewogICJlIjogIk9wZW4gV2luZG93cyBwYW5lbHMiLAogICJhIjogItmB2KrYrSDZhNmI2K3Yp9iqIFdpbmRvd3MiCiB9LAogewogICJlIjogIk15IENvbW1hbmRzIiwKICAiYSI6ICLYo9mI2KfZhdix2YoiCiB9LAogewogICJlIjogIkV2ZXJ5IGNvbW1hbmQgeW91IHNhdmUgaW4gQ3VzdG9tIENvbW1hbmRzIGFwcGVhcnMgaGVyZSBhdXRvbWF0aWNhbGx5IGFzIGEgYnV0dG9uLiBDbGljayBhIGJ1dHRvbiB0byBydW4gaXQgKHlvdSBjb25maXJtIGZpcnN0KS4iLAogICJhIjogItmD2YQg2KPZhdixINiq2K3Zgdi42Ycg2YHZiiDYp9mE2KPZiNin2YXYsSDYp9mE2YXYrti12LXYqSDZiti42YfYsSDZh9mG2Kcg2YPYstixLiDYp9i22LrYtyDYp9mE2LLYsSDZhNiq2LTYutmK2YTZhyAo2YXYuSDYqtij2YPZitivINmC2KjZhCDYp9mE2KrZhtmB2YrYsCkuIgogfSwKIHsKICAiZSI6ICJDb21tYW5kIG5hbWUiLAogICJhIjogItin2LPZhSDYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJQb3dlclNoZWxsIGNvZGUiLAogICJhIjogItmD2YjYryBQb3dlclNoZWxsIgogfSwKIHsKICAiZSI6ICJTYXZlIENvbW1hbmQiLAogICJhIjogItit2YHYuCDYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJSdW4gV2l0aG91dCBTYXZpbmciLAogICJhIjogItiq2LTYutmK2YQg2KjYr9mI2YYg2K3Zgdi4IgogfSwKIHsKICAiZSI6ICJOZXcgLyBDbGVhciBGaWVsZHMiLAogICJhIjogItis2K/ZitivIC8g2YXYs9itINin2YTYrdmC2YjZhCIKIH0sCiB7CiAgImUiOiAiU2F2ZWQgY29tbWFuZHMiLAogICJhIjogItin2YTYo9mI2KfZhdixINin2YTZhdit2YHZiNi42KkiCiB9LAogewogICJlIjogIlJ1biBTZWxlY3RlZCIsCiAgImEiOiAi2KrYtNi62YrZhCDYp9mE2YXYrdiv2K8iCiB9LAogewogICJlIjogIkVkaXQgU2VsZWN0ZWQiLAogICJhIjogItiq2LnYr9mK2YQg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgQmFja3VwIiwKICAiYSI6ICLYqti12K/ZitixINmG2LPYrtipINin2K3YqtmK2KfYt9mK2KkiCiB9LAogewogICJlIjogIkltcG9ydCIsCiAgImEiOiAi2KfYs9iq2YrYsdin2K8iCiB9LAogewogICJlIjogIk9wZW4gRm9sZGVyIiwKICAiYSI6ICLZgdiq2K0g2KfZhNmF2KzZhNivIgogfSwKIHsKICAiZSI6ICJOYW1lIiwKICAiYSI6ICLYp9mE2KfYs9mFIgogfSwKIHsKICAiZSI6ICJDb21tYW5kIiwKICAiYSI6ICLYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJTYXZlZCIsCiAgImEiOiAi2KrYp9ix2YrYriDYp9mE2K3Zgdi4IgogfSwKIHsKICAiZSI6ICJFc3NlbnRpYWwiLAogICJhIjogItij2LPYp9iz2YrYqSIKIH0sCiB7CiAgImUiOiAiUHJlZmVyZW5jZXMiLAogICJhIjogItin2YTYqtmB2LbZitmE2KfYqiIKIH0sCiB7CiAgImUiOiAiQWR2YW5jZWQgKGNhdXRpb24pIiwKICAiYSI6ICLZhdiq2YLYr9mF2KkgKNio2K3YsNixKSIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBGZWF0dXJlcyIsCiAgImEiOiAi2YXZitiy2KfYqiBXaW5kb3dzIgogfSwKIHsKICAiZSI6ICJSZW1vdmUgQnVpbHQtaW4gQXBwcyIsCiAgImEiOiAi2KXYstin2YTYqSDYp9mE2KjYsdin2YXYrCDYp9mE2YXYr9mF2KzYqSIKIH0sCiB7CiAgImUiOiAiQXBwbHkgU2VsZWN0ZWQiLAogICJhIjogItiq2LfYqNmK2YIg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJVbmRvIFNlbGVjdGVkIiwKICAiYSI6ICLYp9mE2KrYsdin2KzYuSDYudmGINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgU3RhdHVzIiwKICAiYSI6ICLZgdit2LUg2KfZhNit2KfZhNipIgogfSwKIHsKICAiZSI6ICJTZWxlY3Q6IFN0YW5kYXJkIiwKICAiYSI6ICLYqtit2K/ZitivOiDZgtmK2KfYs9mKIgogfSwKIHsKICAiZSI6ICJTZWxlY3Q6IE1pbmltYWwiLAogICJhIjogItiq2K3Yr9mK2K86INij2K/ZhtmJIgogfSwKIHsKICAiZSI6ICJTZWxlY3Q6IEFkdmFuY2VkIiwKICAiYSI6ICLYqtit2K/ZitivOiDZhdiq2YLYr9mFIgogfSwKIHsKICAiZSI6ICJDbGVhciBTZWxlY3Rpb24iLAogICJhIjogItmF2LPYrSDYp9mE2KrYrdiv2YrYryIKIH0sCiB7CiAgImUiOiAiSXRlbSIsCiAgImEiOiAi2KfZhNi52YbYtdixIgogfSwKIHsKICAiZSI6ICJJbnN0YWxsIFNlbGVjdGVkIiwKICAiYSI6ICLYqtir2KjZitiqINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiVW5pbnN0YWxsIFNlbGVjdGVkIiwKICAiYSI6ICLYpdiy2KfZhNipINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIEFsbCBQcm9ncmFtcyIsCiAgImEiOiAi2KrYrdiv2YrYqyDZg9mEINin2YTYqNix2KfZhdisIgogfSwKIHsKICAiZSI6ICJQcm9ncmFtIiwKICAiYSI6ICLYp9mE2KjYsdmG2KfZhdisIgogfSwKIHsKICAiZSI6ICJDYXRlZ29yeSIsCiAgImEiOiAi2KfZhNmB2KbYqSIKIH0sCiB7CiAgImUiOiAiTG9ncyIsCiAgImEiOiAi2KfZhNiz2KzZhNin2KoiCiB9LAogewogICJlIjogIk5ldyBEZXZpY2UgUmVwb3J0IiwKICAiYSI6ICLYqtmC2LHZitixINis2YfYp9iyINis2K/ZitivIgogfSwKIHsKICAiZSI6ICJPcGVuIEV4dGVybmFsbHkiLAogICJhIjogItmB2KrYrSDYrtin2LHYrNmK2YvYpyIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIE9sZCBGaWxlcyIsCiAgImEiOiAi2K3YsNmBINin2YTZhdmE2YHYp9iqINin2YTZgtiv2YrZhdipIgogfSwKIHsKICAiZSI6ICJGaWxlIiwKICAiYSI6ICLYp9mE2YXZhNmBIgogfSwKIHsKICAiZSI6ICJNb2RpZmllZCIsCiAgImEiOiAi2KLYrtixINiq2LnYr9mK2YQiCiB9LAogewogICJlIjogIlNpemUiLAogICJhIjogItin2YTYrdis2YUiCiB9LAogewogICJlIjogIlNlbGVjdCBhIGZpbGUgdG8gcHJldmlldyBpdCBoZXJlLiIsCiAgImEiOiAi2KfYrtiq2LEg2YXZhNmB2YvYpyDZhNmF2LnYp9mK2YbYqtmHINmH2YbYpy4iCiB9LAogewogICJlIjogIkFwcGxpY2F0aW9uIHByZWZlcmVuY2VzIGFuZCBzdG9yYWdlIHNldHRpbmdzLiIsCiAgImEiOiAi2KrZgdi22YrZhNin2Kog2KfZhNio2LHZhtin2YXYrCDZiNil2LnYr9in2K/Yp9iqINin2YTYqtiu2LLZitmGLiIKIH0sCiB7CiAgImUiOiAiQmVoYXZpb3IiLAogICJhIjogItin2YTYs9mE2YjZgyIKIH0sCiB7CiAgImUiOiAiQXNrIGZvciBjb25maXJtYXRpb24gYmVmb3JlIG1ha2luZyBjaGFuZ2VzIiwKICAiYSI6ICLYp9i32YTYqCDYqtij2YPZitiv2YvYpyDZgtio2YQg2KXYrNix2KfYoSDYp9mE2KrYutmK2YrYsdin2KoiCiB9LAogewogICJlIjogIkNyZWF0ZSBhIHJlc3RvcmUgcG9pbnQgYmVmb3JlIHJpc2t5IGFjdGlvbnMgKFdpbnNvY2sgLyBUQ1AtSVAgLyBXaW5kb3dzIFVwZGF0ZSByZXNldHMsIHByaW50ZXIgUlBDIGZpeCkiLAogICJhIjogItil2YbYtNin2KEg2YbZgti32Kkg2KfYs9iq2LnYp9iv2Kkg2YLYqNmEINin2YTYpdis2LHYp9ih2KfYqiDYp9mE2K7Yt9ix2KkgKFdpbnNvY2sgLyBUQ1AtSVAgLyBXaW5kb3dzIFVwZGF0ZSAvINil2LXZhNin2K0gUlBDINmE2YTYt9in2KjYudipKSIKIH0sCiB7CiAgImUiOiAiU2NhbiB0aGUgZGFzaGJvYXJkIHN1bW1hcnkgYXV0b21hdGljYWxseSBhdCBzdGFydHVwIiwKICAiYSI6ICLZgdit2LUg2YXZhNiu2LUg2YTZiNit2Kkg2KfZhNiq2K3Zg9mFINiq2YTZgtin2KbZitmL2Kcg2LnZhtivINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0cyIsCiAgImEiOiAi2KfZhNmC2YrZhSDYp9mE2KfZgdiq2LHYp9i22YrYqSIKIH0sCiB7CiAgImUiOiAiRGVmYXVsdCBwaW5nIGhvc3QiLAogICJhIjogIti52YbZiNin2YYgUGluZyDYp9mE2KfZgdiq2LHYp9i22YoiCiB9LAogewogICJlIjogIkRlZmF1bHQgRE5TIGxvb2t1cCBob3N0IiwKICAiYSI6ICLZhdmI2YLYuSBETlMg2KfZhNin2YHYqtix2KfYttmKIgogfSwKIHsKICAiZSI6ICJSZXRlbnRpb24iLAogICJhIjogItmF2K/YqSDYp9mE2KfYrdiq2YHYp9i4IgogfSwKIHsKICAiZSI6ICJEZWxldGUgbG9nIGZpbGVzIG9sZGVyIHRoYW4gKGRheXMsIDEtMzY1MCkiLAogICJhIjogItit2LDZgSDZhdmE2YHYp9iqINin2YTYs9is2YQg2KfZhNij2YLYr9mFINmF2YYgKNij2YrYp9mF2IwgMS0zNjUwKSIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIHJlcG9ydCBmaWxlcyBvbGRlciB0aGFuIChkYXlzLCAxLTM2NTApIiwKICAiYSI6ICLYrdiw2YEg2YXZhNmB2KfYqiDYp9mE2KrZgtin2LHZitixINin2YTYo9mC2K/ZhSDZhdmGICjYo9mK2KfZhdiMIDEtMzY1MCkiCiB9LAogewogICJlIjogIkxhbmd1YWdlIiwKICAiYSI6ICLYp9mE2YTYutipIgogfSwKIHsKICAiZSI6ICJNZW51cywgdGl0bGVzIGFuZCBidXR0b25zLiBNZXNzYWdlcyBhbmQgcmVwb3J0cyBzdGF5IGluIEVuZ2xpc2guIiwKICAiYSI6ICLYp9mE2YLZiNin2KbZhSDZiNin2YTYudmG2KfZiNmK2YYg2YjYp9mE2KPYstix2KfYsS4g2KfZhNix2LPYp9im2YQg2YjYp9mE2KrZgtin2LHZitixINiq2KjZgtmJINio2KfZhNil2YbYrNmE2YrYstmK2KkuIgogfSwKIHsKICAiZSI6ICJVcGRhdGVzIiwKICAiYSI6ICLYp9mE2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIlVwZGF0ZSBmb2xkZXIgKGEgc2hhcmVkIGZvbGRlciB3aXRoIHZlcnNpb24udHh0IGFuZCB0aGUgbmV3IGV4ZSkiLAogICJhIjogItmF2KzZhNivINin2YTYqtit2K/ZitirICjZhdis2YTYryDZhdi02KrYsdmDINmB2YrZhyB2ZXJzaW9uLnR4dCDZiNin2YTZgCBleGUg2KfZhNis2K/ZitivKSIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgZm9yIHVwZGF0ZXMgd2hlbiB0aGUgcHJvZ3JhbSBzdGFydHMiLAogICJhIjogItmB2K3YtSDYp9mE2KrYrdiv2YrYq9in2Kog2LnZhtivINiq2LTYutmK2YQg2KfZhNio2LHZhtin2YXYrCIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgZm9yIFVwZGF0ZXMiLAogICJhIjogItmB2K3YtSDYp9mE2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIlNhdmUgU2V0dGluZ3MiLAogICJhIjogItit2YHYuCDYp9mE2KXYudiv2KfYr9in2KoiCiB9LAogewogICJlIjogIlJlc3RvcmUgRGVmYXVsdHMiLAogICJhIjogItin2LPYqti52KfYr9ipINin2YTYp9mB2KrYsdin2LbZiiIKIH0sCiB7CiAgImUiOiAiU3RvcmFnZSIsCiAgImEiOiAi2KfZhNiq2K7YstmK2YYiCiB9LAogewogICJlIjogIk9wZW4gRGF0YSBGb2xkZXIiLAogICJhIjogItmB2KrYrSDZhdis2YTYryDYp9mE2KjZitin2YbYp9iqIgogfSwKIHsKICAiZSI6ICJBYm91dCIsCiAgImEiOiAi2K3ZiNmEINin2YTYqNix2YbYp9mF2KwiCiB9LAogewogICJlIjogIkFkZCBMb2NhbCBQcm9ncmFtLi4uIiwKICAiYSI6ICLYpdi22KfZgdipINio2LHZhtin2YXYrCDZhdit2YTZii4uLiIKIH0sCiB7CiAgImUiOiAiUmVtb3ZlIExvY2FsIFByb2dyYW0iLAogICJhIjogItit2LDZgSDYqNix2YbYp9mF2Kwg2YXYrdmE2YoiCiB9LAogewogICJlIjogIk15IFByb2dyYW1zIiwKICAiYSI6ICLYqNix2KfZhdis2YoiCiB9LAogewogICJlIjogIlNhZmUgbW9kZTogaGlkZSBXaW5kb3dzIFR3ZWFrcywgT3B0aW1pemVyIGFuZCBDdXN0b20gQ29tbWFuZHMiLAogICJhIjogItin2YTZiNi22Lkg2KfZhNii2YXZhjog2KXYrtmB2KfYoSDYqti52K/ZitmE2KfYqiDZiNmK2YbYr9mI2LIg2YjYp9mE2YXYrdiz2ZHZhiDZiNin2YTYo9mI2KfZhdixINin2YTZhdiu2LXYtdipIgogfSwKIHsKICAiZSI6ICJBRFZBTkNFRCAoQURNSU4pIiwKICAiYSI6ICLZhdiq2YLYr9mFICjZhNmE2YXYs9ik2YjZhCkiCiB9LAogewogICJlIjogIkZhdm9yaXRlIEZpeGVzIiwKICAiYSI6ICLYp9mE2K3ZhNmI2YQg2KfZhNmF2YHYttmE2KkiCiB9LAogewogICJlIjogIk9uZS1jbGljayBzaG9ydGN1dHMgdG8geW91ciBtb3N0IHVzZWQgcXVpY2sgZml4ZXMuIFBpbiBvciB1bnBpbiBmcm9tIHRoZSBRdWljayBGaXhlcyBwYWdlLiIsCiAgImEiOiAi2KfYrtiq2LXYp9ix2KfYqiDYqNi22LrYt9ipINmI2KfYrdiv2Kkg2YTYo9mD2KvYsSDYp9mE2K3ZhNmI2YQg2KfZhNiz2LHZiti52Kkg2KfYs9iq2K7Yr9in2YXYp9mLLiDYq9io2ZHYqiDYo9mIINij2YTYutmQINin2YTYqtir2KjZitiqINmF2YYg2LXZgdit2Kkg2KfZhNit2YTZiNmEINin2YTYs9ix2YrYudipLiIKIH0sCiB7CiAgImUiOiAiUGluIC8gVW5waW4gb24gRGFzaGJvYXJkIiwKICAiYSI6ICLYqtir2KjZitiqIC8g2KXZhNi62KfYoSDYp9mE2KrYq9io2YrYqiDZgdmKINmE2YjYrdipINin2YTYqtit2YPZhSIKIH0sCiB7CiAgImUiOiAiQ29weSBUaWNrZXQgVGV4dCIsCiAgImEiOiAi2YbYs9iuINmG2LUg2KfZhNiq2LDZg9ix2KkiCiB9LAogewogICJlIjogIkNoZWNrIFVwZGF0ZSBGb2xkZXIgU2VjdXJpdHkiLAogICJhIjogItmB2K3YtSDYo9mF2KfZhiDZgdmI2YTYr9ixINin2YTYqtit2K/Zitir2KfYqiIKIH0sCiB7CiAgImUiOiAiRXhwb3J0IFNldHRpbmdzIiwKICAiYSI6ICLYqti12K/ZitixINin2YTYpdi52K/Yp9iv2KfYqiIKIH0sCiB7CiAgImUiOiAiRXhwb3J0IGFzIEJ1aWx0LWluIFNldCIsCiAgImEiOiAi2KrYtdiv2YrYsSDZg9mF2KzZhdmI2LnYqSDZhdiv2YXYrNipIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIiwKICAiYSI6ICLYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIkFjY2VzcyBwcm9maWxlcyIsCiAgImEiOiAi2YXZhNmB2KfYqiDYp9mE2LXZhNin2K3Zitin2KoiCiB9LAogewogICJlIjogIkFjdGl2ZSBwcm9maWxlIG9uIHRoaXMgcHJvZ3JhbTogUHJvZmVzc2lvbmFsIiwKICAiYSI6ICLYp9mE2YXZhNmBINin2YTZhdmB2LnZkdmEINmB2Yog2YfYsNinINin2YTYqNix2YbYp9mF2Kw6IFByb2Zlc3Npb25hbCIKIH0sCiB7CiAgImUiOiAiQWRtaW4gJiBBY2Nlc3MiLAogICJhIjogItin2YTYpdiv2KfYsdipINmI2KfZhNi12YTYp9it2YrYp9iqIgogfSwKIHsKICAiZSI6ICJDaGFuZ2UgT3duZXIgUGFzc3dvcmQiLAogICJhIjogItiq2LrZitmK2LEg2YPZhNmF2Kkg2YXYsdmI2LEg2KfZhNmF2KfZhNmDIgogfSwKIHsKICAiZSI6ICJEZWxldGUgU2VsZWN0ZWQgUHJvZmlsZSIsCiAgImEiOiAi2K3YsNmBINin2YTZhdmE2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgUG9saWN5IGZvciBCdWlsZCIsCiAgImEiOiAi2KrYtdiv2YrYsSDYp9mE2LPZitin2LPYqSDZhNmE2KjZhtin2KEiCiB9LAogewogICJlIjogIkxvY2sgTm93IiwKICAiYSI6ICLZgtmB2YQg2KfZhNii2YYiCiB9LAogewogICJlIjogIk93bmVyIG9ubHkuIENob29zZSB3aGljaCBwYWdlcyBlYWNoIGtpbmQgb2YgdXNlciBjYW4gc2VlLiBUaGUgcHJvZ3JhbSBzdGFydHMgd2l0aCB0aGUgYWN0aXZlIHByb2ZpbGUuIExlYXZpbmcgdGhpcyBwYWdlIGxvY2tzIGl0IGFnYWluLiIsCiAgImEiOiAi2YTZhNmF2KfZhNmDINmB2YLYty4g2KfYrtiq2LEg2KfZhNi12YHYrdin2Kog2KfZhNiq2Yog2YrYsdin2YfYpyDZg9mEINmG2YjYuSDZhdmGINin2YTZhdiz2KrYrtiv2YXZitmGLiDZitio2K/YoyDYp9mE2KjYsdmG2KfZhdisINio2KfZhNmF2YTZgSDYp9mE2YXZgdi52ZHZhC4g2YXYutin2K/YsdipINmH2LDZhyDYp9mE2LXZgdit2Kkg2KrZgtmB2YTZh9inINmF2YYg2KzYr9mK2K8uIgogfSwKIHsKICAiZSI6ICJPd25lciBwYXNzd29yZCBhbmQgZGlzdHJpYnV0aW9uIiwKICAiYSI6ICLZg9mE2YXYqSDZhdix2YjYsSDYp9mE2YXYp9mE2YMg2YjYp9mE2KrZiNiy2YrYuSIKIH0sCiB7CiAgImUiOiAiUGFnZXMiLAogICJhIjogItin2YTYtdmB2K3Yp9iqIgogfSwKIHsKICAiZSI6ICJQYWdlcyBpbiB0aGUgc2VsZWN0ZWQgcHJvZmlsZSIsCiAgImEiOiAi2LXZgdit2KfYqiDYp9mE2YXZhNmBINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiUHJvZmlsZSIsCiAgImEiOiAi2KfZhNmF2YTZgSIKIH0sCiB7CiAgImUiOiAiU2F2ZSBDaGFuZ2VzIHRvIFByb2ZpbGUiLAogICJhIjogItit2YHYuCDYp9mE2KrYutmK2YrYsdin2Kog2YHZiiDYp9mE2YXZhNmBIgogfSwKIHsKICAiZSI6ICJTYXZlIGFzIE5ldyBQcm9maWxlIiwKICAiYSI6ICLYrdmB2Lgg2YPZhdmE2YEg2KzYr9mK2K8iCiB9LAogewogICJlIjogIlNlbGVjdCBhIHByb2ZpbGUgYWJvdmUsIHRpY2sgdGhlIHBhZ2VzIGl0IG1heSBvcGVuLCB0aGVuIFNhdmUgQ2hhbmdlcy4gRGFzaGJvYXJkIGlzIGFsd2F5cyB2aXNpYmxlLiBTYWZlIG1vZGUgc3RpbGwgaGlkZXMgaXRzIHBhZ2VzIG9uIHRvcCBvZiB0aGUgcHJvZmlsZS4iLAogICJhIjogItin2K7YqtixINmF2YTZgdin2Ysg2YXZhiDYp9mE2KPYudmE2YnYjCDYudmE2ZHZhSDYp9mE2LXZgdit2KfYqiDYp9mE2YXYs9mF2YjYrdipINir2YUg2KfYrdmB2LguINmE2YjYrdipINin2YTZhdi52YTZiNmF2KfYqiDYqti42YfYsSDYr9in2KbZhdin2YsuINin2YTZiNi22Lkg2KfZhNii2YXZhiDZitiu2YHZiiDYtdmB2K3Yp9iq2Ycg2YHZiNmCINin2YTZhdmE2YEuIgogfSwKIHsKICAiZSI6ICJUbyBsb2NrIGEgY29weSB5b3UgZ2l2ZSB0byBvdGhlcnM6IEV4cG9ydCBQb2xpY3ksIHNhdmUgaXQgYXMgQ29yZVxcQWNjZXNzUG9saWN5Lmpzb24sIHJlYnVpbGQgdGhlIGV4ZS4gVGhlIGV4ZSB0aGVuIGNhcnJpZXMgeW91ciBwYXNzd29yZCBoYXNoIGFuZCBwcm9maWxlcyBhbmQgbm9ib2R5IGVsc2UgY2FuIHNldCBhIHBhc3N3b3JkLiBHaXZlIHBlb3BsZSBvbmx5IHRoZSBjb21waWxlZCBleGUsIG5vdCB0aGUgc291cmNlIGZvbGRlci4gVGhpcyBpcyBhIGNvbnZlbmllbmNlIGxvY2s6IGEgcGVyc29uIHdpdGggQWRtaW5pc3RyYXRvciByaWdodHMgb24gYSBQQyBjYW4gc3RpbGwgZWRpdCBvciBkZWxldGUgZmlsZXMgaW4gdGhlIERhdGEgZm9sZGVyLiIsCiAgImEiOiAi2YTZgtmB2YQg2YbYs9iu2Kkg2KrYudi32YrZh9inINmE2LrZitix2YM6INi12K/ZkdixINin2YTYs9mK2KfYs9ipINmI2KfYrdmB2LjZh9inINio2KfYs9mFIENvcmVcXEFjY2Vzc1BvbGljeS5qc29uINir2YUg2KPYudivINio2YbYp9ihINin2YTZgCBleGUuINmK2K3ZhdmEINin2YTZgCBleGUg2KjYtdmF2Kkg2YPZhNmF2Kkg2YXYsdmI2LHZgyDZiNin2YTZhdmE2YHYp9iqINmI2YTYpyDZitiz2KrYt9mK2Lkg2KPYrdivINiq2LnZitmK2YYg2YPZhNmF2Kkg2KPYrtix2YkuINij2LnYt9mQINin2YTZhtin2LMg2YXZhNmBINin2YTZgCBleGUg2YHZgti3INmI2YTZitizINmF2KzZhNivINin2YTZhdi12K/YsS4g2YfYsNinINmC2YHZhCDZhNmE2KrZhti42YrZhSDZiNmE2YrYsyDYrdmF2KfZitipINmF2LfZhNmC2Kk6INmF2YYg2YTYr9mK2Ycg2LXZhNin2K3Zitin2Kog2YXYr9mK2LEg2LnZhNmJINin2YTYrNmH2KfYsiDZitiz2KrYt9mK2Lkg2KrYudiv2YrZhCDZhdmE2YHYp9iqIERhdGEg2KPZiCDYrdiw2YHZh9inLiIKIH0sCiB7CiAgImUiOiAiVXNlIFNlbGVjdGVkIFByb2ZpbGUiLAogICJhIjogItin2LPYqtiu2K/Yp9mFINin2YTZhdmE2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJPV05FUiIsCiAgImEiOiAi2KfZhNmF2KfZhNmDIgogfSwKIHsKICAiZSI6ICJTaW1wbGUgc2V0dGluZ3MgaW4gZ3JvdXBzLiBQcmVzcyBTYXZlIFNldHRpbmdzIHRvIGtlZXAgeW91ciBjaGFuZ2VzLiIsCiAgImEiOiAi2KXYudiv2KfYr9in2Kog2KjYs9mK2LfYqSDZgdmKINmF2KzZhdmI2LnYp9iqLiDYp9i22LrYtyDYrdmB2Lgg2KfZhNil2LnYr9in2K/Yp9iqINmE2KrYq9io2YrYqiDYqti62YrZitix2KfYqtmDLiIKIH0sCiB7CiAgImUiOiAiQnJhbmRpbmciLAogICJhIjogItin2YTZh9mI2YrYqSDZiNin2YTYtNi52KfYsSIKIH0sCiB7CiAgImUiOiAiTmFtZSBzaG93biBpbiB0aGUgcHJvZ3JhbSAoY29tcGFueSwgcGVyc29uIG9yIG9yZ2FuaXphdGlvbikiLAogICJhIjogItin2YTYp9iz2YUg2KfZhNi42KfZh9ixINmB2Yog2KfZhNio2LHZhtin2YXYrCAo2LTYsdmD2Kkg2KPZiCDYtNiu2LUg2KPZiCDZhdik2LPYs9ipKSIKIH0sCiB7CiAgImUiOiAiTG9nbyBzaG93biBpbiB0aGUgcHJvZ3JhbSIsCiAgImEiOiAi2KfZhNi02LnYp9ixINin2YTYuNin2YfYsSDZgdmKINin2YTYqNix2YbYp9mF2KwiCiB9LAogewogICJlIjogIkNob29zZSBMb2dvLi4uIiwKICAiYSI6ICLYp9iu2KrZitin2LEg2LTYudin2LEuLi4iCiB9LAogewogICJlIjogIlVzZSBEZWZhdWx0IExvZ28iLAogICJhIjogItin2LPYqtiu2K/Yp9mFINin2YTYtNi52KfYsSDYp9mE2KfZgdiq2LHYp9i22YoiCiB9LAogewogICJlIjogIlBpY3R1cmUgZmlsZXMgb25seSAocG5nLCBqcGcsIGJtcCwgZ2lmLCBpY28pLCB1cCB0byA4IE1CLiBFbXB0eSBuYW1lID0gZGVmYXVsdCBuYW1lLiIsCiAgImEiOiAi2YXZhNmB2KfYqiDYtdmI2LEg2YHZgti3IChwbmcsIGpwZywgYm1wLCBnaWYsIGljbykg2K3YqtmJIDgg2YXZitis2KcuINin2YTYp9iz2YUg2KfZhNmB2KfYsdi6ID0g2KfZhNin2LPZhSDYp9mE2KfZgdiq2LHYp9i22YouIgogfSwKIHsKICAiZSI6ICJMYW5ndWFnZSBhbmQgc3RhcnQiLAogICJhIjogItin2YTZhNi62Kkg2YjYp9mE2KjYr9ihIgogfSwKIHsKICAiZSI6ICJQYWdlIHRvIG9wZW4gd2hlbiB0aGUgcHJvZ3JhbSBzdGFydHMiLAogICJhIjogItin2YTYtdmB2K3YqSDYp9mE2KrZiiDYqtmB2KrYrSDYudmG2K8g2KrYtNi62YrZhCDYp9mE2KjYsdmG2KfZhdisIgogfSwKIHsKICAiZSI6ICJDcmVhdGUgYSByZXN0b3JlIHBvaW50IGJlZm9yZSByaXNreSBhY3Rpb25zIiwKICAiYSI6ICLYpdmG2LTYp9ihINmG2YLYt9ipINin2LPYqti52KfYr9ipINmC2KjZhCDYp9mE2KXYrNix2KfYodin2Kog2KfZhNiu2LfYsdipIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0cyBhbmQgY2xlYW51cCIsCiAgImEiOiAi2KfZhNin2YHYqtix2KfYttmK2KfYqiDZiNin2YTYqtmG2LjZitmBIgogfSwKIHsKICAiZSI6ICJCYWNrdXAgYW5kIGZvbGRlcnMiLAogICJhIjogItin2YTZhtiz2K4g2KfZhNin2K3YqtmK2KfYt9mKINmI2KfZhNmF2KzZhNiv2KfYqiIKIH0sCiB7CiAgImUiOiAiT3BlbiBMb2dzIEZvbGRlciIsCiAgImEiOiAi2YHYqtitINmF2KzZhNivINin2YTYs9is2YTYp9iqIgogfSwKIHsKICAiZSI6ICJJbXBvcnQgU2V0dGluZ3MiLAogICJhIjogItin2LPYqtmK2LHYp9ivINin2YTYpdi52K/Yp9iv2KfYqiIKIH0sCiB7CiAgImUiOiAiT25saW5lIHVwZGF0ZSBhZGRyZXNzIChodHRwczovLywgYSBwdWJsaWMgbG9jYXRpb24gd2l0aCB2ZXJzaW9uLnR4dCwgdGhlIGV4ZSBhbmQgaXRzIC5zaGEyNTYpIiwKICAiYSI6ICLYudmG2YjYp9mGINin2YTYqtit2K/ZitirINi52KjYsSDYp9mE2KXZhtiq2LHZhtiqIChodHRwczovLyDZhdmD2KfZhiDYudin2YUg2YHZitmHIHZlcnNpb24udHh0INmI2YXZhNmBIGV4ZSDZiNmF2YTZgSAuc2hhMjU2KSIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIG1vZGUiLAogICJhIjogItmI2LbYuSDYp9mE2KrYrdiv2YrYqyIKIH0sCiB7CiAgImUiOiAiTm90aWZ5IG9ubHkgKGRlZmF1bHQpOiB0ZWxsIG1lIHdoZW4gYSBuZXcgdmVyc2lvbiBleGlzdHMsIEkgY2hvb3NlIiwKICAiYSI6ICLYpdi02LnYp9ixINmB2YLYtyAo2KfZhNin2YHYqtix2KfYttmKKTog2KPYrtio2LHZhtmKINi52YbYryDZiNis2YjYryDZhtiz2K7YqSDYrNiv2YrYr9ipINmI2KPZhtinINij2YLYsdixIgogfSwKIHsKICAiZSI6ICJBdXRvbWF0aWM6IGNoZWNrIHdoZW4gdGhlIHByb2dyYW0gb3BlbnMgYW5kIGluc3RhbGwgdGhlIHVwZGF0ZSIsCiAgImEiOiAi2KrZhNmC2KfYptmKOiDYp9mB2K3YtSDYudmG2K8g2YHYqtitINin2YTYqNix2YbYp9mF2Kwg2YjYq9io2ZHYqiDYp9mE2KrYrdiv2YrYqyIKIH0sCiB7CiAgImUiOiAiTWFudWFsOiBvbmx5IHdoZW4gSSBwcmVzcyBVcGRhdGUgT25saW5lIiwKICAiYSI6ICLZitiv2YjZijog2YHZgti3INi52YbYr9mF2Kcg2KPYtti62Lcg2KrYrdiv2YrYqyDYudio2LEg2KfZhNil2YbYqtix2YbYqiIKIH0sCiB7CiAgImUiOiAiRGlzYWJsZWQ6IG5vIHVwZGF0ZSBjaGVja3MiLAogICJhIjogItmF2LnYt9mEOiDYqNiv2YjZhiDZgdit2LUg2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIlVwZGF0ZSBPbmxpbmUiLAogICJhIjogItiq2K3Yr9mK2Ksg2LnYqNixINin2YTYpdmG2KrYsdmG2KoiCiB9LAogewogICJlIjogIkRhcmsgfCBMaWdodCIsCiAgImEiOiAi2K/Yp9mD2YYgfCDZgdin2KrYrSIKIH0sCiB7CiAgImUiOiAiU3dpdGNoIGJldHdlZW4gRGFyayBhbmQgTGlnaHQgbW9kZSIsCiAgImEiOiAi2KfZhNiq2KjYr9mK2YQg2KjZitmGINin2YTZiNi22Lkg2KfZhNiv2KfZg9mGINmI2KfZhNmB2KfYqtitIgogfSwKIHsKICAiZSI6ICJEZXZpY2UgVGVzdGVyIChidXkgb3IgcmVwYWlyIGNoZWNrKSIsCiAgImEiOiAi2YHYp9it2LUg2KfZhNis2YfYp9iyICjZgdit2LUg2KfZhNi02LHYp9ihINij2Ygg2KfZhNi12YrYp9mG2KkpIgogfSwKIHsKICAiZSI6ICJPbmUgY2xpY2sgY2hlY2tzIHRoaXMgUEM6IGlkZW50aXR5IGFuZCBzZWxsZXIgY2xhaW1zLCBzdG9yYWdlIGhlYWx0aCwgUkFNLCBiYXR0ZXJ5LCBXaW5kb3dzIGVycm9ycyBmcm9tIHRoZSBsYXN0IDkwIGRheXMsIGJ1aWx0LWluIGRldmljZXMsIHNlY3VyaXR5LCB0aGVuIGEgc3RyZXNzIHRlc3QuIEl0IGVuZHMgd2l0aCBhIGNsZWFyIHZlcmRpY3QgYW5kIGFuIEhUTUwgYW5kIEV4Y2VsIHJlcG9ydC4gUXVpY2sgdGFrZXMgYWJvdXQgMyBtaW51dGVzLCBTdGFuZGFyZCBhYm91dCAxMiwgRnVsbCBhYm91dCA0MC4gU3RhbmRhcmQgYW5kIEZ1bGwgbmVlZCB0aGUgY2hhcmdlci4gVGVzdHMgdGhhdCBjYW5ub3QgcnVuIGFyZSBzaG93biBhcyBub3QgdGVzdGVkIGFuZCBuZXZlciBjb3VudCBhcyBhIHBhc3MuIiwKICAiYSI6ICLYqNi22LrYt9ipINmI2KfYrdiv2Kkg2YrZgdit2LUg2YfYsNinINin2YTYrNmH2KfYsjog2KfZhNmH2YjZitipINmI2YXYt9in2KjZgtipINmD2YTYp9mFINin2YTYqNin2KbYudiMINi12K3YqSDYp9mE2YfYp9ix2K/YjCDYp9mE2LHYp9mF2Iwg2KfZhNio2LfYp9ix2YrYqdiMINij2K7Yt9in2KEg2YjZitmG2K/ZiNiyINmB2Yog2KLYrtixIDkwINmK2YjZhdin2Iwg2KfZhNij2KzZh9iy2Kkg2KfZhNiv2KfYrtmE2YrYqdiMINin2YTYo9mF2KfZhtiMINir2YUg2KfYrtiq2KjYp9ixINil2KzZh9in2K8uINmI2YrZhtiq2YfZiiDYqNit2YPZhSDZiNin2LbYrSDZiNiq2YLYsdmK2LEgSFRNTCDZiEV4Y2VsLiDYp9mE2LPYsdmK2Lkg2YbYrdmIIDMg2K/Zgtin2KbZgiDZiNin2YTYudin2K/ZiiDZhtit2YggMTIg2YjYp9mE2YPYp9mF2YQg2YbYrdmIIDQwLiDYp9mE2LnYp9iv2Yog2YjYp9mE2YPYp9mF2YQg2YrYrdiq2KfYrNin2YYg2KfZhNi02KfYrdmGLiDYp9mE2KfYrtiq2KjYp9ixINin2YTYsNmKINmE2Kcg2YrYudmF2YQg2YrYuNmH2LEg2YPYutmK2LEg2YXZgdit2YjYtSDZiNmE2Kcg2YrZj9it2LPYqCDYo9io2K/YpyDZg9mG2KzYp9itLiIKIH0sCiB7CiAgImUiOiAiV2hhdCB0aGUgc2VsbGVyIGNsYWltcyAob3B0aW9uYWwsIGxlYXZlIGVtcHR5IGlmIHVua25vd24pOiBwcm9jZXNzb3IsIFJBTSBpbiBHQiwgZGlzayBzaXplIGluIEdCIiwKICAiYSI6ICLZhdinINmK2K/YudmK2Ycg2KfZhNio2KfYpti5ICjYp9iu2KrZitin2LHZitiMINin2KrYsdmD2Ycg2YHYp9ix2LrYpyDYpdmGINmE2YUg2KrYudix2YEpOiDYp9mE2YXYudin2YTYrNiMINin2YTYsdin2YUg2KjYp9mE2KzZitis2KfYjCDYrdis2YUg2KfZhNmH2KfYsdivINio2KfZhNis2YrYrNinIgogfSwKIHsKICAiZSI6ICJRdWljayB0ZXN0IiwKICAiYSI6ICLYp9iu2KrYqNin2LEg2LPYsdmK2LkiCiB9LAogewogICJlIjogIlN0YW5kYXJkIHRlc3QiLAogICJhIjogItin2K7Yqtio2KfYsSDYudin2K/ZiiIKIH0sCiB7CiAgImUiOiAiRnVsbCB0ZXN0IiwKICAiYSI6ICLYp9iu2KrYqNin2LEg2YPYp9mF2YQiCiB9LAogewogICJlIjogIlN0b3AgdGhlIHRlc3QiLAogICJhIjogItil2YrZgtin2YEg2KfZhNin2K7Yqtio2KfYsSIKIH0KXQ=='
 
 function Start-ITHelpDeskApp {
 
@@ -13958,6 +15217,27 @@ function Start-ITHelpDeskApp {
                                            Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                                 <TextBox x:Name="txtInvUser" Style="{StaticResource InputBox}" Width="320" HorizontalAlignment="Left" Margin="0,0,0,10"/>
                                 <Button x:Name="btnInventory" Content="Create Full Inventory Report" Height="38" Padding="18,0" HorizontalAlignment="Left" Background="#1A7A42"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="5,5,5,10" Padding="22">
+                            <StackPanel>
+                                <TextBlock Text="Device Tester (buy or repair check)" FontSize="19" FontWeight="Bold"/>
+                                <TextBlock Text="One click checks this PC: identity and seller claims, storage health, RAM, battery, Windows errors from the last 90 days, built-in devices, security, then a stress test. It ends with a clear verdict and an HTML and Excel report. Quick takes about 3 minutes, Standard about 12, Full about 40. Standard and Full need the charger. Tests that cannot run are shown as not tested and never count as a pass."
+                                           Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,12"/>
+                                <TextBlock Text="What the seller claims (optional, leave empty if unknown): processor, RAM in GB, disk size in GB"
+                                           Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <TextBox x:Name="txtDtCpu" Style="{StaticResource InputBox}" Width="220" Margin="0,0,8,0"/>
+                                    <TextBox x:Name="txtDtRam" Style="{StaticResource InputBox}" Width="90" Margin="0,0,8,0"/>
+                                    <TextBox x:Name="txtDtDisk" Style="{StaticResource InputBox}" Width="90"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="btnDtQuick" Content="Quick test" Height="38" Padding="18,0" Margin="0,0,8,0" Background="#1A7A42"/>
+                                    <Button x:Name="btnDtStandard" Content="Standard test" Height="38" Padding="18,0" Margin="0,0,8,0" Background="#1A7A42"/>
+                                    <Button x:Name="btnDtFull" Content="Full test" Height="38" Padding="18,0" Margin="0,0,8,0" Background="#1A7A42"/>
+                                    <Button x:Name="btnDtCancel" Content="Stop the test" Height="38" Padding="18,0"/>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 

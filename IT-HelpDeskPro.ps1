@@ -155,6 +155,15 @@ if (-not (Test-Path -LiteralPath $DeviceSerialModule)) {
 
 . $DeviceSerialModule
 
+$DeviceTesterModule = Join-Path $script:AppRoot 'Core\DeviceTester.ps1'
+
+if (-not (Test-Path -LiteralPath $DeviceTesterModule)) {
+    Show-FatalError "Device tester module not found:`n$DeviceTesterModule"
+    return
+}
+
+. $DeviceTesterModule
+
 $ThemeModule = Join-Path $script:AppRoot 'Core\Theme.ps1'
 
 if (-not (Test-Path -LiteralPath $ThemeModule)) {
@@ -4062,6 +4071,7 @@ function Get-WorkerPrelude {
     $Names = New-Object System.Collections.Generic.List[string]
 
     foreach ($Name in $script:SharedHelperNames) { $Names.Add($Name) }
+    foreach ($Name in $script:DeviceTesterHelperNames) { $Names.Add($Name) }
 
     foreach ($Command in @(Get-Command -CommandType Function -Name 'Invoke-Worker*' -ErrorAction SilentlyContinue)) {
         $Names.Add($Command.Name)
@@ -4491,7 +4501,7 @@ function Add-FixToLog {
 
 # ---- 8.1b Service log and device report ----
 
-$script:LogButtons = @('btnReportGenerate', 'btnInventory')
+$script:LogButtons = @('btnReportGenerate', 'btnInventory', 'btnDtQuick', 'btnDtStandard', 'btnDtFull')
 
 function Get-ServiceLogFile {
     return (Join-Path (Get-AppStoragePaths).Config 'ServiceLog.json')
@@ -4724,6 +4734,50 @@ function Start-InventoryReport {
         -After { param($Result, $Extra) if ($Result.Ok -and $Result.Data) { Open-PathExternal ([string]$Result.Data) } }
 
     if ($Started) { Show-AppPage 'Log' }
+}
+
+function Get-DtFolder {
+    $F = Join-Path (Get-AppStoragePaths).Base 'DeviceTests'
+    if (-not (Test-Path -LiteralPath $F)) { [void](New-Item -ItemType Directory -Path $F -Force -ErrorAction Stop) }
+    return $F
+}
+
+function Start-DeviceTest {
+    param([string]$Level = 'Standard')
+
+    try { $Folder = Get-DtFolder } catch { Show-AppMessage ('The device test folder could not be created: ' + $_.Exception.Message); return }
+    $Cancel = Join-Path $Folder 'cancel.flag'
+    if (Test-Path -LiteralPath $Cancel) { Remove-Item -LiteralPath $Cancel -Force -ErrorAction SilentlyContinue }
+
+    $Claims = @{ CpuText = ([string]$script:UI.txtDtCpu.Text).Trim(); RamGB = ([string]$script:UI.txtDtRam.Text).Trim(); DiskGB = ([string]$script:UI.txtDtDisk.Text).Trim() }
+    $TestArgs = @{ Level = $Level; Claims = $Claims; StatePath = (Join-Path $Folder 'state.json'); CancelPath = $Cancel; TempFolder = $Folder; AppRoot = $script:AppRoot }
+    $Tech = ([string]$script:UI.txtLogTech.Text).Trim()
+    $Lang = 'en'; try { if ([string]$script:Settings.Language -eq 'ar') { $Lang = 'ar' } } catch { }
+
+    $Started = Invoke-AppTask -Name 'DeviceTester' -Worker 'Invoke-WorkerDeviceTester' -Box 'txtLogOutput' -Title ('Device Tester (' + $Level + ')') `
+        -Arguments $TestArgs -Buttons $script:LogButtons -Group 'Log' -Extra @{ Folder = $Folder; Tech = $Tech; Lang = $Lang } `
+        -After {
+            param($Result, $Extra)
+            if (-not $Result.Data -or -not $Result.Data.Results) { return }
+            try {
+                $Model = Get-DtReportModel -Data $Result.Data -Tech ([string]$Extra.Tech) -LogoB64 (Get-LogoBase64) -Computer $env:COMPUTERNAME -Lang ([string]$Extra.Lang)
+                $Files = Get-InventoryFilePaths -Folder ([string]$Extra.Folder) -UserName ('DeviceTest_' + $env:COMPUTERNAME)
+                [System.IO.File]::WriteAllText($Files.Html, (ConvertTo-InventoryHtml $Model), (New-Object System.Text.UTF8Encoding($true)))
+                ConvertTo-InventoryXlsx -Model $Model -Path $Files.Xlsx
+                [void](Save-DtResultsJson -Folder ([string]$Extra.Folder) -Data $Result.Data -Verdict $Model.Verdict)
+                Add-Output 'txtLogOutput' ('VERDICT: ' + $Model.Verdict.Verdict)
+                foreach ($Rs in $Model.Verdict.Reasons) { Add-Output 'txtLogOutput' ('  - ' + $Rs) }
+                Open-PathExternal $Files.Html
+            }
+            catch { Add-Output 'txtLogOutput' ('The tests finished but the report could not be written: ' + $_.Exception.Message) }
+        }
+
+    if ($Started) { Show-AppPage 'Log' }
+}
+
+function Stop-DeviceTest {
+    try { [System.IO.File]::WriteAllText((Join-Path (Get-DtFolder) 'cancel.flag'), 'stop'); Add-Output 'txtLogOutput' 'Stop requested. The test ends at the next safe point.' }
+    catch { Show-AppMessage ('Could not request a stop: ' + $_.Exception.Message) }
 }
 
 # ---- 8.2 Network tools ----
@@ -7297,6 +7351,10 @@ $script:ClickActions = @{
     btnLogExport               = { Export-ServiceLog }
     btnReportGenerate          = { Start-DeviceReport }
     btnInventory               = { Start-InventoryReport }
+    btnDtQuick                 = { Start-DeviceTest 'Quick' }
+    btnDtStandard              = { Start-DeviceTest 'Standard' }
+    btnDtFull                  = { Start-DeviceTest 'Full' }
+    btnDtCancel                = { Stop-DeviceTest }
 
     # Network tools
     btnScanRun                 = { Start-NetScan }

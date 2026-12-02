@@ -388,6 +388,26 @@ Check 'tester: every helper listed for the worker is defined' ($WNames.Count -eq
 Check 'tester: the worker function exists' ($null -ne (Get-Command Invoke-WorkerDeviceTester -ErrorAction SilentlyContinue))
 Check 'tester: reports can carry their own title' (((Get-Content (Join-Path $Root 'Core/DeviceSerial.ps1') -Raw) -match '\$Model\.Title'))
 
+# ---- device tester wiring (phase 4) ----
+. (Join-Path $Root 'Core/DeviceSerial.ps1')
+Check 'tester: the three level buttons, stop button and claim boxes exist once in the window' ((@('btnDtQuick','btnDtStandard','btnDtFull','btnDtCancel','txtDtCpu','txtDtRam','txtDtDisk') | Where-Object { @($XamlNames | Where-Object { $_ -eq $_ }).Count -ge 1 -and ($XamlNames -contains $_) }).Count -eq 7)
+Check 'tester: every button runs its own action' (($MainText -match "btnDtQuick\s*=\s*\{ Start-DeviceTest 'Quick' \}") -and ($MainText -match "btnDtStandard\s*=\s*\{ Start-DeviceTest 'Standard' \}") -and ($MainText -match "btnDtFull\s*=\s*\{ Start-DeviceTest 'Full' \}") -and ($MainText -match 'btnDtCancel\s*=\s*\{ Stop-DeviceTest \}'))
+Check 'tester: the app loads the module and gives workers its helper list' (($MainText -match 'Core\\DeviceTester\.ps1') -and ($MainText -match 'foreach \(\$Name in \$script:DeviceTesterHelperNames\)'))
+Check 'tester: the bundle contains the module and the worker' (($SingleText -match 'function Get-TestVerdict') -and ($SingleText -match 'function Invoke-WorkerDeviceTester') -and ($SingleText -match 'function Start-DeviceTest'))
+$DtLang = Get-Content -LiteralPath (Join-Path $Root 'Core/Lang.ar.json') -Raw -Encoding UTF8
+Check 'tester: every card text has an Arabic entry' ((@('Quick test','Standard test','Full test','Stop the test','Device Tester (buy or repair check)') | Where-Object { $DtLang -notmatch [regex]::Escape('"e": "' + $_ + '"') }).Count -eq 0)
+$DtData = [pscustomobject]@{ Results = @($AllPass + (MkR 'Storage' 'FAIL')); Facts = $null; IsLaptop = $true; Level = 'Standard'; Cancelled = $false }
+$DtModel = Get-DtReportModel -Data $DtData -Lang 'ar'
+$DtHtml = ConvertTo-InventoryHtml $DtModel
+Check 'tester: the report has its own title, the verdict, and Arabic fixed words' (($DtHtml -match 'Device Test Report') -and ($DtHtml -notmatch '<h1>Device Inventory Report') -and ($DtHtml -match 'لا تشتر'))
+$DtX = Join-Path ([IO.Path]::GetTempPath()) 'hdp-dt.xlsx'
+ConvertTo-InventoryXlsx -Model $DtModel -Path $DtX
+Check 'tester: the Excel report is written' ((Test-Path $DtX) -and ((Get-Item $DtX).Length -gt 1000))
+Remove-Item $DtX -Force -ErrorAction SilentlyContinue
+$DtJ = Save-DtResultsJson -Folder (Join-Path ([IO.Path]::GetTempPath()) 'hdp-dtj') -Data $DtData -Verdict $DtModel.Verdict
+Check 'tester: results are saved as JSON for comparing later' ((Test-Path $DtJ) -and ((Get-Content $DtJ -Raw -Encoding UTF8 | ConvertFrom-Json).Verdict -eq 'DO NOT BUY'))
+Remove-Item (Split-Path $DtJ) -Recurse -Force -ErrorAction SilentlyContinue
+
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green
 
@@ -534,7 +554,7 @@ ConvertTo-InventoryXlsx ([pscustomobject]@{ Computer = 'PC-01'; Date = 'd'; Clie
 $XZ = [System.IO.Compression.ZipFile]::OpenRead($XPath2); $XNames2 = @($XZ.Entries | ForEach-Object { $_.FullName }); $XZ.Dispose()
 Check 'inventory: a PNG logo is embedded in the Excel file; a bad logo is skipped without failing' (($XNames2 -contains 'xl/media/image1.png') -and ($XNames2 -contains 'xl/drawings/drawing1.xml') -and ($XNames -notcontains 'xl/media/image1.png'))
 Remove-Item $InvPath, $InvCsvPath, $InvXlsxPath, $XPath2 -ErrorAction SilentlyContinue
-Check 'inventory: window has the button and the app wires it (click action, shared helpers, log buttons)' (($XamlNames -contains 'btnInventory') -and ($MainText -match 'btnInventory\s*=\s*\{ Start-InventoryReport \}') -and ($MainText -match "'ConvertTo-InventoryHtml'") -and ($MainText -match "LogButtons = @\('btnReportGenerate', 'btnInventory'\)"))
+Check 'inventory: window has the button and the app wires it (click action, shared helpers, log buttons)' (($XamlNames -contains 'btnInventory') -and ($MainText -match 'btnInventory\s*=\s*\{ Start-InventoryReport \}') -and ($MainText -match "'ConvertTo-InventoryHtml'") -and ($MainText -match "LogButtons = @\('btnReportGenerate', 'btnInventory'"))
 Check 'inventory: the single-file bundle contains the inventory worker' ((Get-Content -LiteralPath (Join-Path $Root 'build/IT-HelpDeskPro-Single.ps1') -Raw) -match 'function Invoke-WorkerInventory')
 Check 'inventory: the report shows the edited user name and the Windows profile' (($InvOut -match 'User name for this report</th><td>Ali Hassan') -and ($InvCsvOut -match '"Report user name"') -and ($InvCsvOut -match '"Ali Hassan"'))
 Check 'inventory: file names from user names are safe' (((ConvertTo-SafeFileName 'Ali/Hassan: <HQ>') -eq 'Ali_Hassan_ _HQ_') -and ((ConvertTo-SafeFileName 'CON') -eq '_CON') -and ((ConvertTo-SafeFileName '  ...  ') -eq 'Unknown-user') -and ((ConvertTo-SafeFileName '???') -eq 'Unknown-user') -and ((ConvertTo-SafeFileName 'Sara Ahmed.') -eq 'Sara Ahmed') -and ((ConvertTo-SafeFileName ('x' * 200)).Length -eq 80))

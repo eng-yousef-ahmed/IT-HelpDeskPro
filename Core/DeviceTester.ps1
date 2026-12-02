@@ -9,13 +9,12 @@
 #   Dot-sourced by IT-HelpDeskPro.ps1 and inlined by build/bundle.py. Worker runspaces get the names in $script:DeviceTesterHelperNames.
 # ==========================================================
 
-$script:DtStatuses = @('PASS', 'WARN', 'FAIL', 'SKIPPED', 'UNABLE')
 
 function New-TestResult {
     # Area: Identity, Locks, Storage, Memory, Cooling, Stability, Battery, Errors, Devices, Windows, Security, Keyboard, Screen, Graphics, Camera, Audio, Ports, Touchpad, Physical
     param([string]$Area, [string]$Name, [string]$Status, [string]$Summary = '', [string]$Detail = '', [string]$Source = '')
 
-    if ($script:DtStatuses -notcontains $Status) { $Status = 'UNABLE'; if (-not $Summary) { $Summary = 'Invalid status given to the test result.' } }
+    if (@('PASS', 'WARN', 'FAIL', 'SKIPPED', 'UNABLE') -notcontains $Status) { $Status = 'UNABLE'; if (-not $Summary) { $Summary = 'Invalid status given to the test result.' } }
     return [pscustomobject]@{ Area = $Area; Name = $Name; Status = $Status; Summary = $Summary; Detail = $Detail; Source = $Source }
 }
 
@@ -422,7 +421,9 @@ function Get-DtText {
 # PART 2: collectors, stress tests, state file (Windows reads, all read-only)
 # ==========================================================
 
-$script:DtStressSource = @'
+function Get-DtStressSource {
+    # Kept in a function so worker runspaces (which only get functions) can compile it.
+    return @'
 using System;
 using System.IO;
 using System.Threading;
@@ -543,9 +544,10 @@ public static class HdpStress
     }
 }
 '@
+}
 
 function Initialize-DtStress {
-    if (-not ('HdpStress' -as [type])) { Add-Type -TypeDefinition $script:DtStressSource -Language CSharp -ErrorAction Stop }
+    if (-not ('HdpStress' -as [type])) { Add-Type -TypeDefinition (Get-DtStressSource) -Language CSharp -ErrorAction Stop }
 }
 
 function Get-DtCim {
@@ -1077,10 +1079,64 @@ function Invoke-DtStabilityTests {
     return @($Out.ToArray())
 }
 
+# ---------- report model (UI thread; reuses the inventory HTML / Excel writers) ----------
+
+function Get-DtReportModel {
+    # Data: the object returned by Invoke-WorkerDeviceTester (Results, Facts, IsLaptop, Level, Started, Cancelled).
+    param($Data, [string]$Client = '', [string]$Tech = '', [string]$LogoB64 = '', [string]$Computer = '', [string]$Lang = 'en')
+
+    $Results = @($Data.Results | Where-Object { $null -ne $_ })
+    $V = Get-TestVerdict $Results ([string]$Data.Level) ([bool]$Data.IsLaptop)
+    $Secs = New-Object System.Collections.Generic.List[object]
+
+    $Top = New-Object System.Collections.Generic.List[object]
+    $Top.Add([pscustomobject]@{ K = 'Verdict'; V = (Get-DtText $V.Verdict $Lang) })
+    $Top.Add([pscustomobject]@{ K = 'Test level'; V = [string]$Data.Level })
+    foreach ($K in @('PASS', 'WARN', 'FAIL', 'SKIPPED', 'UNABLE')) { $Top.Add([pscustomobject]@{ K = (Get-DtText $K $Lang); V = [string]$V.Counts[$K] }) }
+    $Why = 'Reasons'
+    foreach ($Rs in $V.Reasons) { $Top.Add([pscustomobject]@{ K = $Why; V = [string]$Rs }); $Why = '' }
+    $Secs.Add((New-InventorySection 'Verdict' 'kv' $Top))
+
+    $Rows = New-Object System.Collections.Generic.List[object]
+    $Order = @{ FAIL = 0; WARN = 1; UNABLE = 2; SKIPPED = 3; PASS = 4 }
+    foreach ($R in ($Results | Sort-Object @{ Expression = { $Order[[string]$_.Status] } }, Area)) {
+        $Rows.Add([ordered]@{ Result = (Get-DtText ([string]$R.Status) $Lang); Area = (Get-DtText ([string]$R.Area) $Lang); Test = [string]$R.Name; Summary = [string]$R.Summary; Detail = [string]$R.Detail; Source = [string]$R.Source })
+    }
+    $Secs.Add((New-InventorySection 'All test results (problems first)' 'table' $null @('Result', 'Area', 'Test', 'Summary', 'Detail', 'Source') $Rows))
+
+    $NT = New-Object System.Collections.Generic.List[object]
+    foreach ($N in $V.NotTested) { $NT.Add([ordered]@{ Item = [string]$N }) }
+    $Secs.Add((New-InventorySection 'Not tested (the verdict does not cover these)' 'table' $null @('Item') $NT))
+
+    $Notes = @(
+        'The verdict comes from fixed rules: any FAIL = do not buy; a missing important area = incomplete; any WARN = buy with caution; otherwise good to buy.',
+        'A test that could not run is shown as "not tested". It is never counted as a pass.',
+        'Software tests find most hidden faults but cannot prove a PC is perfect. A random fault can still appear later.',
+        'Detail text is in English; the fixed words (verdict, status, area names) follow the report language.'
+    )
+    if ($Data.Cancelled) { $Notes += 'The test was cancelled before the end, so the stress result is incomplete.' }
+    if ($Lang -eq 'ar') { $Computer = $Computer }
+    return [pscustomobject]@{
+        Title = 'Device Test Report'; Computer = $Computer; Date = (Get-Date -Format 'yyyy-MM-dd HH:mm'); Client = $Client; Tech = $Tech; LogoB64 = $LogoB64
+        Sections = $Secs.ToArray(); Notes = $Notes; Verdict = $V
+    }
+}
+
+function Save-DtResultsJson {
+    # Saved per run so two runs can be compared later.
+    param([string]$Folder, $Data, $Verdict)
+
+    if (-not (Test-Path -LiteralPath $Folder)) { [void](New-Item -ItemType Directory -Path $Folder -Force -ErrorAction Stop) }
+    $Path = Join-Path $Folder ('DeviceTest_{0}.json' -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
+    $Obj = [pscustomobject]@{ Saved = (Get-Date).ToString('s'); Level = [string]$Data.Level; Verdict = [string]$Verdict.Verdict; Results = @($Data.Results) }
+    [System.IO.File]::WriteAllText($Path, ($Obj | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($true)))
+    return $Path
+}
+
 $script:DeviceTesterHelperNames = @(
     'New-TestResult', 'Get-DtRequiredAreas', 'Get-TestVerdict', 'Get-BatteryHealth', 'Get-BatteryResult', 'Get-DiskHealthResult', 'ConvertFrom-SmartctlJson',
     'Get-MemoryLayoutResults', 'Compare-DeviceClaims', 'Get-EventsResults', 'Get-StressAnalysis', 'Get-KeyboardResult', 'Get-PhysicalCheckResults', 'Get-PortTestResult', 'Get-DtText',
-    'Initialize-DtStress', 'Get-DtCim', 'Test-DtCancel', 'Get-DtIsLaptop', 'Get-DtState', 'Save-DtState', 'Get-InterruptedTestResult', 'Find-Smartctl',
+    'Initialize-DtStress', 'Get-DtStressSource', 'Get-DtCim', 'Test-DtCancel', 'Get-DtIsLaptop', 'Get-DtState', 'Save-DtState', 'Get-InterruptedTestResult', 'Find-Smartctl',
     'Get-DtIdentityResults', 'Get-DtLockResults', 'Get-DtDiskSpeedResult', 'Get-DtStorageResults', 'Get-DtMemoryResults', 'Get-DtBatteryResults',
     'Get-DtEventCounts', 'Get-DtErrorResults', 'Get-DtDevicePresenceResults', 'Get-DtWindowsSecurityResults', 'Get-DtSample', 'Invoke-DtCpuStress', 'Get-DtOnBattery', 'Invoke-DtStabilityTests'
 )

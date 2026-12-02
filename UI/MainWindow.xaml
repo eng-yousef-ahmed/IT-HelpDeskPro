@@ -487,6 +487,27 @@
 
                         <Border Style="{StaticResource Card}" Margin="5,5,5,10" Padding="22">
                             <StackPanel>
+                                <TextBlock Text="Device Tester (buy or repair check)" FontSize="19" FontWeight="Bold"/>
+                                <TextBlock Text="One click checks this PC: identity and seller claims, storage health, RAM, battery, Windows errors from the last 90 days, built-in devices, security, then a stress test. It ends with a clear verdict and an HTML and Excel report. Quick takes about 3 minutes, Standard about 12, Full about 40. Standard and Full need the charger. Tests that cannot run are shown as not tested and never count as a pass."
+                                           Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,12"/>
+                                <TextBlock Text="What the seller claims (optional, leave empty if unknown): processor, RAM in GB, disk size in GB"
+                                           Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <TextBox x:Name="txtDtCpu" Style="{StaticResource InputBox}" Width="220" Margin="0,0,8,0"/>
+                                    <TextBox x:Name="txtDtRam" Style="{StaticResource InputBox}" Width="90" Margin="0,0,8,0"/>
+                                    <TextBox x:Name="txtDtDisk" Style="{StaticResource InputBox}" Width="90"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="btnDtQuick" Content="Quick test" Height="38" Padding="18,0" Margin="0,0,8,0" Background="#1A7A42"/>
+                                    <Button x:Name="btnDtStandard" Content="Standard test" Height="38" Padding="18,0" Margin="0,0,8,0" Background="#1A7A42"/>
+                                    <Button x:Name="btnDtFull" Content="Full test" Height="38" Padding="18,0" Margin="0,0,8,0" Background="#1A7A42"/>
+                                    <Button x:Name="btnDtCancel" Content="Stop the test" Height="38" Padding="18,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="5,5,5,10" Padding="22">
+                            <StackPanel>
                                 <TextBlock Text="Favorite Fixes" FontSize="19" FontWeight="Bold"/>
                                 <TextBlock Text="One-click shortcuts to your most used quick fixes. Pin or unpin from the Quick Fixes page."
                                            Style="{StaticResource Muted}" Margin="0,10,0,12"/>
