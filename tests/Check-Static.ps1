@@ -416,6 +416,58 @@ Check 'monitor: no monitor information gives an honest line and never throws' ((
 foreach ($N in 'txtMonitor', 'btnHwMonitors') { Check "monitor: window has $N" ($XamlNames -contains $N) }
 Check 'monitor: dashboard, diagnostics report, hardware page and device report use the monitor lookup and the helpers are copied to workers' ((([regex]::Matches($MainText, 'Get-MonitorInfo')).Count -ge 4) -and ($MainText -match "'ConvertFrom-EdidBytes'") -and ($MainText -match "btnHwMonitors\s*=\s*\{ Start-HardwareTask -Task 'monitors'"))
 Check 'monitor: the single-file bundle contains the monitor functions' ((Get-Content -LiteralPath (Join-Path $Root 'build/IT-HelpDeskPro-Single.ps1') -Raw) -match 'function Get-MonitorInfo')
+# ---- inventory: one button, HTML + CSV, honest "not available" ----
+Check 'inventory: chassis numbers become a device type' (((Get-ChassisTypeName @(10)) -eq 'Notebook') -and ((Get-ChassisTypeName @(3)) -eq 'Desktop') -and ((Get-ChassisTypeName $null) -eq 'Not available'))
+Check 'inventory: memory type numbers become DDR names' (((Get-MemoryTypeName 34 0) -eq 'DDR5') -and ((Get-MemoryTypeName 0 26) -eq 'DDR4') -and ((Get-MemoryTypeName 0 0) -eq 'Not available'))
+$InvSec = @((New-InventorySection 'Device <A>' 'kv' @([pscustomobject]@{ K = 'Serial'; V = 'X&Y1' })), (New-InventorySection 'Monitors (1)' 'table' $null @('Model', 'Serial') @([ordered]@{ Model = 'DELL U2723QE'; Serial = 'ABC1234567' }) 'a note'), (New-InventorySection 'Printers' 'table' $null @('Printer') @()))
+$InvHtml = ConvertTo-InventoryHtml ([pscustomobject]@{ Computer = 'PC-01'; Date = '2026-12-02 09:00'; Client = 'Ali <b>'; Tech = 'Yousef'; LogoB64 = 'QUJD'; Sections = $InvSec; Notes = @('not admin') })
+Check 'inventory: HTML has the sections, values, notes and the logo, and escapes text' (($InvHtml -match 'DELL U2723QE') -and ($InvHtml -match 'ABC1234567') -and ($InvHtml -match 'X&amp;Y1') -and ($InvHtml -match 'Device &lt;A&gt;') -and ($InvHtml -match 'Ali &lt;b&gt;') -and ($InvHtml -match 'Nothing found') -and ($InvHtml -match 'not admin') -and ($InvHtml -match 'data:image/png;base64,QUJD') -and ($InvHtml -notmatch 'Ali <b>'))
+$InvCsv = ConvertTo-InventoryCsv ([ordered]@{ Computer = 'PC-01'; 'Note' = 'say "hi"'; Evil = '=cmd|calc'; Multi = "a`r`nb" })
+$InvCsvLines = @($InvCsv -split "`r`n" | Where-Object { $_ })
+Check 'inventory: CSV is two lines, quoted, one row, and a formula cell is neutralised' (($InvCsvLines.Count -eq 2) -and ($InvCsvLines[0] -eq '"Computer","Note","Evil","Multi"') -and ($InvCsvLines[1] -eq '"PC-01","say ""hi""","''=cmd|calc","a | b"'))
+
+function Get-CimInstance {
+    param([string]$ClassName, [string]$Namespace, [string]$Filter, $ErrorAction)
+    switch ($ClassName) {
+        'Win32_ComputerSystem' { [pscustomobject]@{ Manufacturer = 'Acme'; Model = 'Book 14'; UserName = 'CORP\ali'; Domain = 'corp.local'; TotalPhysicalMemory = 17179869184 } }
+        'Win32_BIOS' { [pscustomobject]@{ Manufacturer = 'Acme'; SMBIOSBIOSVersion = 'F.12'; SerialNumber = 'PF3ABCDE'; ReleaseDate = [datetime]'2025-03-01' } }
+        'Win32_BaseBoard' { [pscustomobject]@{ Manufacturer = 'Acme'; Product = 'B1'; SerialNumber = 'M80-7788' } }
+        'Win32_SystemEnclosure' { [pscustomobject]@{ ChassisTypes = @(10); SerialNumber = 'PF3ABCDE'; SMBIOSAssetTag = 'No Asset Tag' } }
+        'Win32_Processor' { [pscustomobject]@{ Name = 'Intel  Core Ultra 7'; NumberOfCores = 20; NumberOfLogicalProcessors = 20; MaxClockSpeed = 5500; SocketDesignation = 'LGA1851'; L2CacheSize = 36864; L3CacheSize = 30720; VirtualizationFirmwareEnabled = $true } }
+        'Win32_PhysicalMemory' { [pscustomobject]@{ Capacity = 8589934592; DeviceLocator = 'DIMM A'; SMBIOSMemoryType = 34; MemoryType = 0; ConfiguredClockSpeed = 5600; Speed = 5600; Manufacturer = 'Kingston '; PartNumber = 'KF556 '; SerialNumber = 'A1B2C3D4' }; [pscustomobject]@{ Capacity = 8589934592; DeviceLocator = 'DIMM B'; SMBIOSMemoryType = 34; MemoryType = 0; ConfiguredClockSpeed = 5600; Speed = 5600; Manufacturer = 'Kingston'; PartNumber = 'KF556'; SerialNumber = '00000000' } }
+        'Win32_PhysicalMemoryArray' { [pscustomobject]@{ MemoryDevices = 4 } }
+        'Win32_DiskDrive' { [pscustomobject]@{ Model = 'Samsung 990'; SerialNumber = 'S7XYZ'; Size = 1000204886016; InterfaceType = 'SCSI'; Status = 'OK' } }
+        'Win32_LogicalDisk' { [pscustomobject]@{ DriveType = 3; DeviceID = 'C:'; VolumeName = 'OS'; FileSystem = 'NTFS'; Size = 1000204886016; FreeSpace = 500000000000 } }
+        'Win32_VideoController' { [pscustomobject]@{ Name = 'Intel Arc'; AdapterRAM = 4294967295; DriverVersion = '32.0.1'; CurrentHorizontalResolution = 1920; CurrentVerticalResolution = 1080 } }
+        'Win32_USBController' { [pscustomobject]@{ Name = 'USB xHCI Compliant Host Controller' } }
+        'Win32_SoundDevice' { [pscustomobject]@{ Name = 'Realtek Audio' } }
+        default { @() }
+    }
+}
+$InvPath = Join-Path ([System.IO.Path]::GetTempPath()) 'inv-test.html'
+$InvCsvPath = Join-Path ([System.IO.Path]::GetTempPath()) 'inv-test.csv'
+$InvRes = Invoke-WorkerInventory @{ Path = $InvPath; CsvPath = $InvCsvPath; Date = '2026-12-02 09:00'; Client = 'Ali'; Tech = 'Yousef'; LogoB64 = ''; UserName = 'Ali Hassan' } $null
+Remove-Item Function:\Get-CimInstance
+$InvOut = ''; if (Test-Path $InvPath) { $InvOut = Get-Content -LiteralPath $InvPath -Raw }
+$InvCsvOut = ''; if (Test-Path $InvCsvPath) { $InvCsvOut = Get-Content -LiteralPath $InvCsvPath -Raw }
+Check 'inventory: the worker returns ok and writes the HTML and the CSV' ($InvRes.Ok -and $InvRes.Data -eq $InvPath -and $InvOut.Length -gt 1000 -and $InvCsvOut.Length -gt 100)
+Check 'inventory: HTML carries serials, CPU, RAM modules, disk, graphics, USB, audio' (($InvOut -match 'PF3ABCDE') -and ($InvOut -match 'M80-7788') -and ($InvOut -match 'Intel Core Ultra 7') -and ($InvOut -match 'A1B2C3D4') -and ($InvOut -match 'DDR5') -and ($InvOut -match '2 of 4 slots used') -and ($InvOut -match 'S7XYZ') -and ($InvOut -match 'Intel Arc') -and ($InvOut -match 'xHCI') -and ($InvOut -match 'Realtek Audio') -and ($InvOut -match 'Notebook'))
+Check 'inventory: a placeholder RAM serial and asset tag are not reported as real' (($InvOut -notmatch '>00000000<') -and ($InvOut -match 'Asset tag \(firmware\)</th><td>not set'))
+Check 'inventory: what Windows does not expose is stated, never invented' (($InvOut -match 'does not list the physical ports') -and ($InvOut -match 'Installed software \(0\)'))
+Check 'inventory: CSV row has the identity columns' (($InvCsvOut -match '"Serial"') -and ($InvCsvOut -match '"PF3ABCDE"') -and ($InvCsvOut -match '"Monitors"') -and ($InvCsvOut -match '"Ali"'))
+Remove-Item $InvPath, $InvCsvPath -ErrorAction SilentlyContinue
+Check 'inventory: window has the button and the app wires it (click action, shared helpers, log buttons)' (($XamlNames -contains 'btnInventory') -and ($MainText -match 'btnInventory\s*=\s*\{ Start-InventoryReport \}') -and ($MainText -match "'ConvertTo-InventoryHtml'") -and ($MainText -match "LogButtons = @\('btnReportGenerate', 'btnInventory'\)"))
+Check 'inventory: the single-file bundle contains the inventory worker' ((Get-Content -LiteralPath (Join-Path $Root 'build/IT-HelpDeskPro-Single.ps1') -Raw) -match 'function Invoke-WorkerInventory')
+Check 'inventory: the report shows the edited user name and the Windows profile' (($InvOut -match 'User name for this report</th><td>Ali Hassan') -and ($InvCsvOut -match '"Report user name"') -and ($InvCsvOut -match '"Ali Hassan"'))
+Check 'inventory: file names from user names are safe' (((ConvertTo-SafeFileName 'Ali/Hassan: <HQ>') -eq 'Ali_Hassan_ _HQ_') -and ((ConvertTo-SafeFileName 'CON') -eq '_CON') -and ((ConvertTo-SafeFileName '  ...  ') -eq 'Unknown-user') -and ((ConvertTo-SafeFileName '???') -eq 'Unknown-user') -and ((ConvertTo-SafeFileName 'Sara Ahmed.') -eq 'Sara Ahmed') -and ((ConvertTo-SafeFileName ('x' * 200)).Length -eq 80))
+$InvDir = Join-Path ([System.IO.Path]::GetTempPath()) ('inv-dir-' + [guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path $InvDir)
+$IF1 = Get-InventoryFilePaths -Folder $InvDir -UserName 'Ali Hassan'
+Set-Content -LiteralPath $IF1.Html -Value 'x'
+$IF2 = Get-InventoryFilePaths -Folder $InvDir -UserName 'Ali Hassan' -Now ([datetime]'2026-12-02T09:05:07')
+Check 'inventory: file is named after the user; a second report for the same name gets a time stamp, nothing is overwritten' (((Split-Path $IF1.Html -Leaf) -eq 'Ali Hassan.html') -and ((Split-Path $IF1.Csv -Leaf) -eq 'Ali Hassan.csv') -and ((Split-Path $IF2.Html -Leaf) -eq 'Ali Hassan_20261202_090507.html'))
+Remove-Item -LiteralPath $InvDir -Recurse -Force
+Check 'inventory: the user name box exists and is pre-filled from the Windows profile' (($XamlNames -contains 'txtInvUser') -and ($MainText -match 'txtInvUser\.Text = \[string\]\$env:USERNAME'))
 Check 'serial: the three helpers are copied into the worker runspaces' (($MainText -match "'Test-SerialUsable', 'Select-DeviceSerial', 'Get-DeviceSerialInfo'"))
 Check 'serial: the dashboard scan, the diagnostics report and the hardware page use the fallback lookup' ((([regex]::Matches($MainText, 'Get-DeviceSerialInfo')).Count -ge 3) -and ($MainText -notmatch 'Get-SafeValue \$Bios(Main)?\.SerialNumber'))
 Check 'serial: the single-file bundle contains the serial module' ((Get-Content -LiteralPath (Join-Path $Root 'build/IT-HelpDeskPro-Single.ps1') -Raw) -match 'function Get-DeviceSerialInfo')

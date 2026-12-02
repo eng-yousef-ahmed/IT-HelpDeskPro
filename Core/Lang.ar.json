@@ -396,6 +396,22 @@
   "a": "البرامج المثبتة (CSV)"
  },
  {
+  "e": "Full Device Inventory",
+  "a": "جرد الجهاز الكامل"
+ },
+ {
+  "e": "One click reads this PC: serials, specs, RAM, disks, graphics, every monitor (model and serial), ports and connections, and all installed software. It opens an HTML report (print it to PDF) and saves a CSV row for your inventory sheet.",
+  "a": "بضغطة واحدة يقرأ هذا الجهاز: الأرقام التسلسلية والمواصفات والذاكرة والأقراص والكرت الرسومي وكل شاشة (الطراز والرقم التسلسلي) والمنافذ والاتصالات وكل البرامج المثبتة. يفتح تقرير HTML (اطبعه PDF) ويحفظ سطر CSV لجدول الجرد."
+ },
+ {
+  "e": "Create Full Inventory Report",
+  "a": "إنشاء تقرير الجرد الكامل"
+ },
+ {
+  "e": "User name for this report (from the Windows profile, you can edit it). The files are saved with this name in the Inventory data folder.",
+  "a": "اسم المستخدم لهذا التقرير (يؤخذ من ملف ويندوز ويمكنك تعديله). تُحفظ الملفات بهذا الاسم في مجلد بيانات الجرد."
+ },
+ {
   "e": "Monitors (Model and Serial)",
   "a": "الشاشات (الطراز والرقم التسلسلي)"
  },

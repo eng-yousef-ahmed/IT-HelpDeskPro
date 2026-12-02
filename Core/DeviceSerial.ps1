@@ -371,3 +371,476 @@ function Get-MonitorLines {
     }
     return @($Out.ToArray())
 }
+
+# ---- Full device inventory (one button): helpers and worker ----
+#   Collects identity, serials, Windows, CPU, RAM modules, disks, GPU, every monitor, network, connections, security, printers and software.
+#   Writes an HTML report (print to PDF from a browser) and a one-row CSV. Anything Windows does not expose is written as 'not available'.
+
+function Get-ChassisTypeName {
+    # SMBIOS chassis type numbers (Win32_SystemEnclosure.ChassisTypes) as a device kind.
+    param($Types)
+
+    $Map = @{
+        1 = 'Other'; 2 = 'Unknown'; 3 = 'Desktop'; 4 = 'Low-profile desktop'; 5 = 'Pizza box'; 6 = 'Mini tower'; 7 = 'Tower'
+        8 = 'Portable'; 9 = 'Laptop'; 10 = 'Notebook'; 11 = 'Handheld'; 12 = 'Docking station'; 13 = 'All-in-one'; 14 = 'Sub-notebook'
+        15 = 'Space-saving PC'; 16 = 'Lunch box'; 17 = 'Main server chassis'; 18 = 'Expansion chassis'; 19 = 'Sub-chassis'; 20 = 'Bus expansion chassis'
+        21 = 'Peripheral chassis'; 22 = 'RAID chassis'; 23 = 'Rack-mount server'; 24 = 'Sealed-case PC'; 30 = 'Tablet'; 31 = 'Convertible'
+        32 = 'Detachable'; 33 = 'IoT gateway'; 34 = 'Embedded PC'; 35 = 'Mini PC'; 36 = 'Stick PC'
+    }
+    $Names = New-Object System.Collections.Generic.List[string]
+    foreach ($T in @($Types)) {
+        if ($null -eq $T) { continue }
+        $N = 0
+        if ([int]::TryParse([string]$T, [ref]$N) -and $Map.ContainsKey($N)) { $Names.Add([string]$Map[$N]) }
+    }
+    if ($Names.Count -eq 0) { return 'Not available' }
+    return (($Names | Select-Object -Unique) -join ', ')
+}
+
+function Get-MemoryTypeName {
+    param($Smbios, $Legacy)
+
+    $Map = @{ 20 = 'DDR'; 21 = 'DDR2'; 24 = 'DDR3'; 26 = 'DDR4'; 27 = 'LPDDR'; 28 = 'LPDDR2'; 29 = 'LPDDR3'; 30 = 'LPDDR4'; 34 = 'DDR5'; 35 = 'LPDDR5' }
+    $N = 0
+    if ([int]::TryParse([string]$Smbios, [ref]$N) -and $Map.ContainsKey($N)) { return [string]$Map[$N] }
+    if ([int]::TryParse([string]$Legacy, [ref]$N) -and $Map.ContainsKey($N)) { return [string]$Map[$N] }
+    return 'Not available'
+}
+
+function New-InventorySection {
+    # kind 'kv': Rows = list of @{K;V}.   kind 'table': Columns = names, Items = list of hashtables / objects.
+    param([string]$Title, [string]$Kind = 'kv', $Rows = $null, $Columns = $null, $Items = $null, [string]$Note = '')
+
+    # a generic List (even an empty one) is copied with ToArray(); @() on an empty List[object] throws in PowerShell
+    function Flat { param($V) if ($null -eq $V) { return ,@() }; if ($V -is [System.Collections.Generic.List[object]]) { return ,$V.ToArray() }; return ,@($V) }
+    return [pscustomobject]@{ Title = $Title; Kind = $Kind; Rows = (Flat $Rows); Columns = (Flat $Columns); Items = (Flat $Items); Note = $Note }
+}
+
+function ConvertTo-InventoryHtml {
+    # Model: Computer, Date, Client, Tech, LogoB64, Sections (New-InventorySection items), Notes (list of text).
+    param($Model)
+
+    function Enc { param($V) [System.Net.WebUtility]::HtmlEncode([string]$V) }
+
+    $Body = New-Object System.Text.StringBuilder
+    foreach ($S in @($Model.Sections)) {
+        if ($null -eq $S) { continue }
+        [void]$Body.AppendLine('<h2>' + (Enc $S.Title) + '</h2>')
+        if ($S.Note) { [void]$Body.AppendLine('<p class="note">' + (Enc $S.Note) + '</p>') }
+        if ($S.Kind -eq 'table') {
+            if (@($S.Items).Count -eq 0) { [void]$Body.AppendLine('<p class="note">Nothing found.</p>'); continue }
+            [void]$Body.Append('<table class="grid"><tr>')
+            foreach ($C in @($S.Columns)) { [void]$Body.Append('<th>' + (Enc $C) + '</th>') }
+            [void]$Body.AppendLine('</tr>')
+            foreach ($I in @($S.Items)) {
+                [void]$Body.Append('<tr>')
+                foreach ($C in @($S.Columns)) {
+                    $V = ''
+                    if ($I -is [System.Collections.IDictionary]) { if ($I.Contains($C)) { $V = $I[$C] } }
+                    elseif ($null -ne $I.PSObject.Properties[$C]) { $V = $I.PSObject.Properties[$C].Value }
+                    [void]$Body.Append('<td>' + (Enc $V) + '</td>')
+                }
+                [void]$Body.AppendLine('</tr>')
+            }
+            [void]$Body.AppendLine('</table>')
+        }
+        else {
+            if (@($S.Rows).Count -eq 0) { [void]$Body.AppendLine('<p class="note">Nothing found.</p>'); continue }
+            [void]$Body.AppendLine('<table>')
+            foreach ($R in @($S.Rows)) { [void]$Body.AppendLine('<tr><th>' + (Enc $R.K) + '</th><td>' + (Enc $R.V) + '</td></tr>') }
+            [void]$Body.AppendLine('</table>')
+        }
+    }
+
+    $Logo = ''
+    if ($Model.LogoB64) { $Logo = '<img class="logo" src="data:image/png;base64,' + [string]$Model.LogoB64 + '" alt="">' }
+    $Who = ''
+    if ($Model.Client) { $Who += '<div>Employee / client: <b>' + (Enc $Model.Client) + '</b></div>' }
+    if ($Model.Tech)   { $Who += '<div>Technician: <b>' + (Enc $Model.Tech) + '</b></div>' }
+    $NoteHtml = ''
+    foreach ($N in @($Model.Notes)) { if ($N) { $NoteHtml += '<li>' + (Enc $N) + '</li>' } }
+    if ($NoteHtml) { $NoteHtml = '<h2>Notes about this report</h2><ul class="note">' + $NoteHtml + '</ul>' }
+
+    return @"
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Device inventory - $(Enc $Model.Computer)</title>
+<style>
+body{font-family:Segoe UI,Arial,sans-serif;color:#1f2933;max-width:960px;margin:24px auto;padding:0 18px}
+.head{display:flex;align-items:center;gap:16px;border-bottom:3px solid #1877C9;padding-bottom:12px}
+.logo{width:72px;height:72px;border-radius:50%}
+h1{margin:0;font-size:22px} .sub{color:#5b6672;font-size:13px}
+h2{font-size:15px;color:#1877C9;margin:22px 0 6px;border-bottom:1px solid #dde3ea;padding-bottom:3px;page-break-after:avoid}
+table{width:100%;border-collapse:collapse;font-size:12.5px;page-break-inside:auto} tr{page-break-inside:avoid}
+th{text-align:left;font-weight:600;color:#4a5560;padding:5px 8px;border-bottom:1px solid #eef1f4;vertical-align:top}
+table:not(.grid) th{width:30%} td{padding:5px 8px;border-bottom:1px solid #eef1f4;vertical-align:top;word-break:break-word}
+table.grid th{background:#f2f6fa;border-bottom:1px solid #dde3ea}
+.note{color:#5b6672;font-size:12px}
+.foot{margin-top:28px;color:#8a949e;font-size:11px;border-top:1px solid #dde3ea;padding-top:8px}
+@media print{body{margin:0;max-width:none}}
+</style></head><body>
+<div class="head">$Logo<div><h1>Device Inventory Report</h1>
+<div class="sub">$(Enc $Model.Computer) &middot; $(Enc $Model.Date)</div>
+<div class="sub">$Who</div></div></div>
+$($Body.ToString())
+$NoteHtml
+<div class="foot">Generated by IT Help Desk Pro &middot; Eng. Yousef Ahmed &middot; To get a PDF: open this file in a browser and choose Print, then Save as PDF.</div>
+</body></html>
+"@
+}
+
+function ConvertTo-InventoryCsv {
+    # Two lines: header and one row of values, every field quoted. $Flat = ordered dictionary of column -> value.
+    param($Flat)
+
+    $Head = New-Object System.Collections.Generic.List[string]
+    $Vals = New-Object System.Collections.Generic.List[string]
+    foreach ($K in @($Flat.Keys)) {
+        $Head.Add('"' + (([string]$K) -replace '"', '""') + '"')
+        $V = ([string]$Flat[$K]) -replace "[\r\n]+", ' | '
+        # a cell that starts with = + - @ would be run as a formula by spreadsheet programs
+        if ($V -match '^[=+\-@]') { $V = "'" + $V }
+        $Vals.Add('"' + ($V -replace '"', '""') + '"')
+    }
+    return (($Head -join ',') + "`r`n" + ($Vals -join ',') + "`r`n")
+}
+
+function Invoke-WorkerInventory {
+    param($A, $Sink)
+
+    $Notes   = New-Object System.Collections.Generic.List[string]
+    $Secs    = New-Object System.Collections.Generic.List[object]
+    $Flat    = [ordered]@{}
+    $Text    = New-Object System.Collections.Generic.List[string]
+    $NA      = 'Not available'
+
+    function Row { param($List, [string]$K, $V) $S = [string]$V; if ([string]::IsNullOrWhiteSpace($S)) { $S = 'Not available' }; $List.Add([pscustomobject]@{ K = $K; V = $S }) }
+    function Cim { param([string]$Class, [string]$Ns = '') try { if ($Ns) { return @(Get-CimInstance -Namespace $Ns -ClassName $Class -ErrorAction Stop) } else { return @(Get-CimInstance -ClassName $Class -ErrorAction Stop) } } catch { return @() } }
+    function Gb { param($Bytes, [int]$Digits = 1) if ($null -eq $Bytes -or [double]$Bytes -le 0) { return 'Not available' }; return ('{0} GB' -f [math]::Round([double]$Bytes / 1GB, $Digits)) }
+
+    $IsAdmin = $false
+    try { $IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) } catch { }
+
+    # ---------- identity and serials ----------
+    Write-Sink $Sink '  > Device identity and serial numbers...'
+    $CS = $null; $Bios = $null; $Board = $null; $Enc = @(); $Prod = $null; $OS = $null
+    $CS = Cim 'Win32_ComputerSystem' | Select-Object -First 1
+    $Bios = Cim 'Win32_BIOS' | Select-Object -First 1
+    $Board = Cim 'Win32_BaseBoard' | Select-Object -First 1
+    $Enc = Cim 'Win32_SystemEnclosure'
+    $Prod = Cim 'Win32_ComputerSystemProduct' | Select-Object -First 1
+    $OS = Cim 'Win32_OperatingSystem' | Select-Object -First 1
+
+    $SerialInfo = $null
+    try { $SerialInfo = Get-DeviceSerialInfo } catch { }
+    $Kind = $NA
+    if ($Enc.Count -gt 0) { $Kind = Get-ChassisTypeName $Enc[0].ChassisTypes }
+    if ($CS -and [string]$CS.Model -match 'Virtual|VMware|KVM|QEMU|HVM') { $Kind = $Kind + ' (virtual machine)' }
+
+    $Id = New-Object System.Collections.Generic.List[object]
+    Row $Id 'Computer name' $env:COMPUTERNAME
+    Row $Id 'Windows profile (signed-in user)' $(if ($CS -and $CS.UserName) { $CS.UserName } else { $env:USERNAME })
+    Row $Id 'User name for this report' $(if ($A.UserName) { $A.UserName } else { $env:USERNAME })
+    Row $Id 'Domain / workgroup' $(if ($CS) { $CS.Domain } else { '' })
+    Row $Id 'Device type' $Kind
+    Row $Id 'Manufacturer' $(if ($CS) { $CS.Manufacturer } else { '' })
+    Row $Id 'Model' $(if ($CS) { $CS.Model } else { '' })
+    $SerialShown = $NA; if ($SerialInfo) { $SerialShown = [string]$SerialInfo.Serial }
+    Row $Id 'Serial number' $SerialShown
+    if ($SerialInfo) { Row $Id 'Serial number: where from' $SerialInfo.Note }
+    Row $Id 'Machine ID (UUID)' $(if ($Prod) { $Prod.UUID } else { '' })
+    Row $Id 'BIOS' $(if ($Bios) { ('{0} {1}' -f $Bios.Manufacturer, $Bios.SMBIOSBIOSVersion) } else { '' })
+    Row $Id 'BIOS date' $(if ($Bios -and $Bios.ReleaseDate) { ([datetime]$Bios.ReleaseDate).ToString('yyyy-MM-dd') } else { '' })
+    $BoardSerial = ''
+    if ($Board) {
+        Row $Id 'Motherboard' ('{0} {1}' -f $Board.Manufacturer, $Board.Product)
+        if (Test-SerialUsable $Board.SerialNumber) { $BoardSerial = [string]$Board.SerialNumber }
+        Row $Id 'Motherboard serial' $(if ($BoardSerial) { $BoardSerial } else { 'not set by the maker' })
+    }
+    $AssetTag = ''
+    if ($Enc.Count -gt 0 -and (Test-SerialUsable $Enc[0].SMBIOSAssetTag)) { $AssetTag = [string]$Enc[0].SMBIOSAssetTag }
+    Row $Id 'Asset tag (firmware)' $(if ($AssetTag) { $AssetTag } else { 'not set' })
+    $Secs.Add((New-InventorySection 'Device and serial numbers' 'kv' $Id))
+
+    $Flat['Date']         = $A.Date
+    $Flat['Computer']     = $env:COMPUTERNAME
+    $Flat['Employee']     = $A.Client
+    $Flat['Technician']   = $A.Tech
+    $Flat['Report user name'] = [string]$A.UserName
+    $Flat['Windows profile'] = $(if ($CS -and $CS.UserName) { [string]$CS.UserName } else { [string]$env:USERNAME })
+    $Flat['Device type']  = $Kind
+    $Flat['Manufacturer'] = $(if ($CS) { $CS.Manufacturer } else { '' })
+    $Flat['Model']        = $(if ($CS) { $CS.Model } else { '' })
+    $Flat['Serial']       = $(if ($SerialInfo -and $SerialInfo.Found) { [string]$SerialInfo.Serial } else { '' })
+    $Flat['Serial source'] = $(if ($SerialInfo) { $SerialInfo.Source } else { '' })
+    $Flat['Motherboard serial'] = $BoardSerial
+    $Flat['UUID']         = $(if ($Prod) { $Prod.UUID } else { '' })
+    $Flat['Asset tag']    = $AssetTag
+    $Text.Add(('User: {0}   Computer: {1}   Type: {2}' -f $A.UserName, $env:COMPUTERNAME, $Kind))
+    $Text.Add(('Maker / model: {0} {1}' -f $Flat['Manufacturer'], $Flat['Model']))
+    $Text.Add(('Serial number: {0}' -f $SerialShown))
+
+    # ---------- Windows ----------
+    Write-Sink $Sink '  > Windows...'
+    $Win = New-Object System.Collections.Generic.List[object]
+    if ($OS) {
+        Row $Win 'Windows' ('{0}' -f $OS.Caption)
+        Row $Win 'Version / build' ('{0} (build {1})' -f $OS.Version, $OS.BuildNumber)
+        Row $Win 'Architecture' $OS.OSArchitecture
+        Row $Win 'Installed on' $(if ($OS.InstallDate) { ([datetime]$OS.InstallDate).ToString('yyyy-MM-dd') } else { '' })
+        Row $Win 'Last restart' $(if ($OS.LastBootUpTime) { ([datetime]$OS.LastBootUpTime).ToString('yyyy-MM-dd HH:mm') } else { '' })
+    }
+    try {
+        $Lic = Get-CimInstance SoftwareLicensingProduct -Filter "PartialProductKey IS NOT NULL AND Name LIKE 'Windows%'" -ErrorAction Stop | Select-Object -First 1
+        if ($Lic) { Row $Win 'Windows license' $(if ($Lic.LicenseStatus -eq 1) { 'Licensed (activated)' } else { 'Not activated' }) }
+    } catch { }
+    Row $Win 'Firmware type' $(try { if ($env:firmware_type) { $env:firmware_type } else { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control' -ErrorAction Stop).PEFirmwareType } } catch { '' })
+    $Secs.Add((New-InventorySection 'Windows' 'kv' $Win))
+    $Flat['Windows'] = $(if ($OS) { [string]$OS.Caption } else { '' })
+    $Flat['Windows build'] = $(if ($OS) { [string]$OS.BuildNumber } else { '' })
+
+    # ---------- processor ----------
+    Write-Sink $Sink '  > Processor and memory...'
+    $Cpus = Cim 'Win32_Processor'
+    $CpuRows = New-Object System.Collections.Generic.List[object]
+    $CpuName = ''
+    foreach ($C in $Cpus) {
+        $CpuName = (([string]$C.Name) -replace '\s+', ' ').Trim()
+        Row $CpuRows 'Processor' $CpuName
+        Row $CpuRows 'Cores / logical processors' ('{0} / {1}' -f $C.NumberOfCores, $C.NumberOfLogicalProcessors)
+        Row $CpuRows 'Maximum speed' $(if ($C.MaxClockSpeed) { '{0} MHz' -f $C.MaxClockSpeed } else { '' })
+        Row $CpuRows 'Socket' $C.SocketDesignation
+        Row $CpuRows 'Cache L2 / L3' ('{0} KB / {1} KB' -f $C.L2CacheSize, $C.L3CacheSize)
+        Row $CpuRows 'Virtualization in firmware' $(if ($C.VirtualizationFirmwareEnabled -eq $true) { 'Enabled' } elseif ($C.VirtualizationFirmwareEnabled -eq $false) { 'Disabled' } else { '' })
+    }
+    $Secs.Add((New-InventorySection 'Processor' 'kv' $CpuRows))
+    $Flat['CPU'] = $CpuName
+    $Flat['CPU cores'] = $(if ($Cpus.Count -gt 0) { [string]$Cpus[0].NumberOfCores } else { '' })
+    $Flat['CPU threads'] = $(if ($Cpus.Count -gt 0) { [string]$Cpus[0].NumberOfLogicalProcessors } else { '' })
+
+    # ---------- memory ----------
+    $Mods = New-Object System.Collections.Generic.List[object]
+    $TotalBytes = 0
+    foreach ($M in (Cim 'Win32_PhysicalMemory')) {
+        $TotalBytes += [double]$M.Capacity
+        $MSerial = ''; if (Test-SerialUsable $M.SerialNumber) { $MSerial = [string]$M.SerialNumber }
+        $Mods.Add([ordered]@{
+            Slot = [string]$M.DeviceLocator; Size = (Gb $M.Capacity 0); Type = (Get-MemoryTypeName $M.SMBIOSMemoryType $M.MemoryType)
+            Speed = $(if ($M.ConfiguredClockSpeed) { '{0} MT/s' -f $M.ConfiguredClockSpeed } elseif ($M.Speed) { '{0} MT/s' -f $M.Speed } else { '' })
+            Maker = (([string]$M.Manufacturer).Trim()); Part = (([string]$M.PartNumber).Trim()); Serial = $MSerial
+        })
+    }
+    $SlotsTotal = ''
+    $Arr = Cim 'Win32_PhysicalMemoryArray' | Select-Object -First 1
+    if ($Arr -and $Arr.MemoryDevices) { $SlotsTotal = [string]$Arr.MemoryDevices }
+    $RamTotal = $NA
+    if ($TotalBytes -gt 0) { $RamTotal = Gb $TotalBytes 0 } elseif ($CS) { $RamTotal = Gb $CS.TotalPhysicalMemory 1 }
+    $MemNote = ''
+    if ($Mods.Count -eq 0) { $MemNote = 'Windows did not list the memory modules (some virtual machines and boards do not expose them). Total memory is taken from the system summary.' }
+    $Secs.Add((New-InventorySection ('Memory (RAM): total ' + $RamTotal + $(if ($SlotsTotal) { ', ' + $Mods.Count + ' of ' + $SlotsTotal + ' slots used' } else { '' })) 'table' $null @('Slot', 'Size', 'Type', 'Speed', 'Maker', 'Part', 'Serial') $Mods $MemNote))
+    $Flat['RAM'] = $RamTotal
+    $Flat['RAM modules'] = [string]$Mods.Count
+    $Flat['RAM slots'] = $SlotsTotal
+    $Flat['RAM type'] = $(if ($Mods.Count -gt 0) { [string]$Mods[0].Type } else { '' })
+
+    # ---------- storage ----------
+    Write-Sink $Sink '  > Disks...'
+    $Dsk = New-Object System.Collections.Generic.List[object]
+    $PhysOk = $false
+    try {
+        foreach ($P in @(Get-PhysicalDisk -ErrorAction Stop)) {
+            $PhysOk = $true
+            $DS = ''; if (Test-SerialUsable $P.SerialNumber) { $DS = ([string]$P.SerialNumber).Trim() }
+            $Dsk.Add([ordered]@{ Model = [string]$P.FriendlyName; Serial = $DS; Size = (Gb $P.Size 0); Kind = ('{0} {1}' -f $P.MediaType, $P.BusType).Trim(); Health = [string]$P.HealthStatus })
+        }
+    } catch { }
+    if (-not $PhysOk) {
+        foreach ($P in (Cim 'Win32_DiskDrive')) {
+            $DS = ''; if (Test-SerialUsable $P.SerialNumber) { $DS = ([string]$P.SerialNumber).Trim() }
+            $Dsk.Add([ordered]@{ Model = [string]$P.Model; Serial = $DS; Size = (Gb $P.Size 0); Kind = [string]$P.InterfaceType; Health = [string]$P.Status })
+        }
+    }
+    $Secs.Add((New-InventorySection 'Physical disks' 'table' $null @('Model', 'Serial', 'Size', 'Kind', 'Health') $Dsk))
+    $Vols = New-Object System.Collections.Generic.List[object]
+    foreach ($D in (Cim 'Win32_LogicalDisk' | Where-Object { $_.DriveType -eq 3 })) {
+        if (-not $D.Size) { continue }
+        $Vols.Add([ordered]@{ Drive = [string]$D.DeviceID; Label = [string]$D.VolumeName; 'File system' = [string]$D.FileSystem; Size = (Gb $D.Size 0); Free = (Gb $D.FreeSpace 0) })
+    }
+    $Secs.Add((New-InventorySection 'Volumes' 'table' $null @('Drive', 'Label', 'File system', 'Size', 'Free') $Vols))
+    $Flat['Disks'] = (($Dsk | ForEach-Object { '{0} {1}' -f $_.Model, $_.Size }) -join ' + ')
+    $Flat['Disk serials'] = (($Dsk | Where-Object { $_.Serial } | ForEach-Object { $_.Serial }) -join ' ; ')
+
+    # ---------- graphics ----------
+    Write-Sink $Sink '  > Graphics and monitors...'
+    $Gpu = New-Object System.Collections.Generic.List[object]
+    $GpuReg = @{}
+    try {
+        foreach ($K in @(Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11cd-b05e-08002be10318}' -ErrorAction Stop | Where-Object { $_.PSChildName -match '^\d{4}$' })) {
+            $P = Get-ItemProperty -LiteralPath $K.PSPath -ErrorAction SilentlyContinue
+            if ($P -and $P.DriverDesc -and $P.'HardwareInformation.qwMemorySize') { $GpuReg[[string]$P.DriverDesc] = [double]$P.'HardwareInformation.qwMemorySize' }
+        }
+    } catch { }
+    foreach ($V in (Cim 'Win32_VideoController')) {
+        $Mem = ''
+        if ($GpuReg.ContainsKey([string]$V.Name)) { $Mem = Gb $GpuReg[[string]$V.Name] 0 } elseif ($V.AdapterRAM) { $Mem = (Gb $V.AdapterRAM 1) + ' (may be capped at 4 GB by Windows)' }
+        $Res = ''; if ($V.CurrentHorizontalResolution) { $Res = '{0} x {1}' -f $V.CurrentHorizontalResolution, $V.CurrentVerticalResolution }
+        $Gpu.Add([ordered]@{ Graphics = [string]$V.Name; Memory = $Mem; Driver = [string]$V.DriverVersion; 'Current resolution' = $Res })
+    }
+    $Secs.Add((New-InventorySection 'Graphics' 'table' $null @('Graphics', 'Memory', 'Driver', 'Current resolution') $Gpu))
+    $Flat['Graphics'] = (($Gpu | ForEach-Object { $_.Graphics }) -join ' ; ')
+
+    # ---------- monitors ----------
+    $Mon = @()
+    try { $Mon = @(Get-MonitorInfo) } catch { }
+    $MonItems = New-Object System.Collections.Generic.List[object]
+    $N = 0
+    foreach ($M in $Mon) {
+        $N++
+        $MonItems.Add([ordered]@{ '#' = [string]$N; Maker = [string]$M.Maker; Model = [string]$M.Model; Serial = [string]$M.SerialText; Year = [string]$M.Year; Connection = [string]$M.Connection })
+        if ($N -le 4) {
+            $Flat[('Monitor {0} model' -f $N)]  = ('{0} {1}' -f $M.Maker, $M.Model).Trim()
+            $Flat[('Monitor {0} serial' -f $N)] = $(if ($M.HasSerial) { [string]$M.Serial } else { '' })
+        }
+    }
+    $MonNote = 'Read from each screen''s EDID. A screen that stores no serial is shown as "not exposed by this monitor". Docks, adapters and KVM switches can hide or replace this data.'
+    if ($Mon.Count -eq 0) { $MonNote = 'No monitor information could be read (the screen or the graphics driver does not report it).' }
+    $Secs.Add((New-InventorySection ('Monitors (' + $Mon.Count + ')') 'table' $null @('#', 'Maker', 'Model', 'Serial', 'Year', 'Connection') $MonItems $MonNote))
+    $Flat['Monitors'] = [string]$Mon.Count
+    $Text.Add(('Monitors: {0}' -f $Mon.Count))
+    foreach ($Ln in @(Get-MonitorLines $Mon -Short)) { $Text.Add('  ' + $Ln) }
+
+    # ---------- network ----------
+    Write-Sink $Sink '  > Network adapters...'
+    $Net = New-Object System.Collections.Generic.List[object]
+    $Mac1 = ''; $Ip1 = ''
+    try {
+        $Ips = @{}
+        foreach ($C in @(Get-NetIPConfiguration -ErrorAction SilentlyContinue)) { if ($C.IPv4Address) { $Ips[[string]$C.InterfaceAlias] = [string]$C.IPv4Address.IPAddress } }
+        foreach ($Ad in @(Get-NetAdapter -Physical -ErrorAction Stop)) {
+            $Ip = ''; if ($Ips.ContainsKey([string]$Ad.Name)) { $Ip = $Ips[[string]$Ad.Name] }
+            $Net.Add([ordered]@{ Adapter = [string]$Ad.InterfaceDescription; Name = [string]$Ad.Name; MAC = [string]$Ad.MacAddress; Status = [string]$Ad.Status; Speed = [string]$Ad.LinkSpeed; IPv4 = $Ip })
+            if (-not $Mac1 -and [string]$Ad.Status -eq 'Up') { $Mac1 = [string]$Ad.MacAddress; $Ip1 = $Ip }
+        }
+    } catch { }
+    if ($Net.Count -eq 0) {
+        foreach ($Ad in (Cim 'Win32_NetworkAdapter' | Where-Object { $_.PhysicalAdapter -eq $true })) {
+            $Net.Add([ordered]@{ Adapter = [string]$Ad.Name; Name = [string]$Ad.NetConnectionID; MAC = [string]$Ad.MACAddress; Status = [string]$Ad.NetEnabled; Speed = ''; IPv4 = '' })
+        }
+    }
+    $Secs.Add((New-InventorySection 'Network adapters (physical)' 'table' $null @('Adapter', 'Name', 'MAC', 'Status', 'Speed', 'IPv4') $Net))
+    $Flat['MAC (active adapter)'] = $Mac1
+    $Flat['IPv4'] = $Ip1
+
+    # ---------- capabilities and ports ----------
+    Write-Sink $Sink '  > Capabilities and ports...'
+    $Cap = New-Object System.Collections.Generic.List[object]
+    $Usb = @(Cim 'Win32_USBController')
+    $UsbNames = @($Usb | ForEach-Object { [string]$_.Name } | Select-Object -Unique)
+    Row $Cap 'USB controllers' $(if ($UsbNames.Count -gt 0) { ('{0}: {1}' -f $Usb.Count, ($UsbNames -join '; ')) } else { '' })
+    $Fast = @($UsbNames | Where-Object { $_ -match 'USB4|USB 4|Thunderbolt|3\.[0-2]|xHCI|eXtensible' })
+    Row $Cap 'USB 3.x / USB4 / Thunderbolt' $(if ($UsbNames.Count -eq 0) { '' } elseif ($Fast.Count -gt 0) { 'Controller present: ' + ($Fast -join '; ') } else { 'No USB 3.x controller name found' })
+    $Pnp = @()
+    try { $Pnp = @(Get-PnpDevice -PresentOnly -ErrorAction Stop) } catch { }
+    $Bt = @($Pnp | Where-Object { $_.Class -eq 'Bluetooth' -and $_.FriendlyName -notmatch 'Enumerator|RFCOMM|Service|Protocol|Transport|LE ' } | ForEach-Object { [string]$_.FriendlyName } | Select-Object -Unique)
+    Row $Cap 'Bluetooth' $(if ($Pnp.Count -eq 0) { '' } elseif ($Bt.Count -gt 0) { 'Yes: ' + ($Bt -join '; ') } else { 'No Bluetooth radio found' })
+    $Wifi = @($Net | Where-Object { $_.Adapter -match 'Wi-?Fi|Wireless|802\.11|WLAN' })
+    Row $Cap 'Wi-Fi' $(if ($Net.Count -eq 0) { '' } elseif ($Wifi.Count -gt 0) { 'Yes: ' + (($Wifi | ForEach-Object { $_.Adapter }) -join '; ') } else { 'No Wi-Fi adapter found' })
+    $Cam = @($Pnp | Where-Object { $_.Class -in @('Camera', 'Image') } | ForEach-Object { [string]$_.FriendlyName } | Select-Object -Unique)
+    Row $Cap 'Camera' $(if ($Pnp.Count -eq 0) { '' } elseif ($Cam.Count -gt 0) { 'Yes: ' + ($Cam -join '; ') } else { 'No camera found' })
+    $Snd = @(Cim 'Win32_SoundDevice' | ForEach-Object { [string]$_.Name } | Select-Object -Unique)
+    Row $Cap 'Audio devices' ($Snd -join '; ')
+    $Outputs = @()
+    foreach ($Cp in (Cim 'WmiMonitorConnectionParams' 'root\wmi')) {
+        $T = [int64]$Cp.VideoOutputTechnology
+        $Name = switch ($T) { 0 { 'VGA' } 4 { 'DVI' } 5 { 'HDMI' } 6 { 'LVDS (laptop panel)' } 10 { 'DisplayPort' } 11 { 'DisplayPort (internal)' } 13 { 'UDI (internal)' } 14 { 'UDI' } 15 { 'Miracast' } -2147483648 { 'Internal panel' } 2147483648 { 'Internal panel' } default { 'Other (' + $T + ')' } }
+        $Outputs += $Name
+    }
+    Row $Cap 'Video outputs in use' $(if ($Outputs.Count -gt 0) { ($Outputs -join ', ') } else { '' })
+    $Con = @(Cim 'Win32_PortConnector' | Where-Object { $_.ExternalReferenceDesignator } | ForEach-Object { [string]$_.ExternalReferenceDesignator } | Select-Object -Unique)
+    Row $Cap 'Physical ports (from firmware)' $(if ($Con.Count -gt 0) { $Con -join '; ' } else { 'The firmware does not list the physical ports (common). Windows cannot count them reliably.' })
+    $Bat = Cim 'Win32_Battery' | Select-Object -First 1
+    Row $Cap 'Battery' $(if ($Bat) { 'Present, charge ' + $Bat.EstimatedChargeRemaining + '%' } else { 'No battery (desktop or not reported)' })
+    try {
+        $Tpm = Get-Tpm -ErrorAction Stop
+        $TpmVer = ''
+        try { $TpmVer = [string]((Get-CimInstance -Namespace 'root\cimv2\security\microsofttpm' -ClassName Win32_Tpm -ErrorAction Stop | Select-Object -First 1).SpecVersion -split ',')[0] } catch { }
+        Row $Cap 'TPM' $(if ($Tpm.TpmPresent) { 'Present' + $(if ($TpmVer) { ', version ' + $TpmVer } else { '' }) + ', ready: ' + $Tpm.TpmReady } else { 'Not present' })
+    } catch { Row $Cap 'TPM' $(if ($IsAdmin) { '' } else { 'Needs Administrator to read' }) }
+    try { Row $Cap 'Secure Boot' $(if (Confirm-SecureBootUEFI -ErrorAction Stop) { 'On' } else { 'Off' }) } catch { Row $Cap 'Secure Boot' 'Not available (legacy BIOS, or Administrator needed)' }
+    try { $BL = Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop; Row $Cap 'BitLocker (system drive)' ([string]$BL.ProtectionStatus) } catch { Row $Cap 'BitLocker (system drive)' $(if ($IsAdmin) { '' } else { 'Needs Administrator to read' }) }
+    try { $M = Get-MpComputerStatus -ErrorAction Stop; Row $Cap 'Antivirus (Defender)' $(if ($M.AntivirusEnabled) { 'Enabled' } else { 'Disabled' }) } catch { Row $Cap 'Antivirus (Defender)' 'Not available (another antivirus may be installed)' }
+    $Secs.Add((New-InventorySection 'Capabilities and connections (as far as Windows exposes them)' 'kv' $Cap))
+    $Flat['Bluetooth'] = $(if ($Bt.Count -gt 0) { 'Yes' } elseif ($Pnp.Count -gt 0) { 'No' } else { '' })
+    $Flat['Wi-Fi'] = $(if ($Wifi.Count -gt 0) { 'Yes' } elseif ($Net.Count -gt 0) { 'No' } else { '' })
+    $Flat['Camera'] = $(if ($Cam.Count -gt 0) { 'Yes' } elseif ($Pnp.Count -gt 0) { 'No' } else { '' })
+    $Flat['Battery'] = $(if ($Bat) { 'Yes' } else { 'No' })
+    if (-not $IsAdmin) { $Notes.Add('The program was not started as Administrator, so TPM, BitLocker and some firmware values may show as unavailable. Run it as Administrator for a complete report.') }
+
+    # ---------- printers ----------
+    $Prn = New-Object System.Collections.Generic.List[object]
+    try { foreach ($P in @(Get-Printer -ErrorAction Stop)) { $Prn.Add([ordered]@{ Printer = [string]$P.Name; Driver = [string]$P.DriverName; Port = [string]$P.PortName }) } } catch { }
+    $Secs.Add((New-InventorySection 'Printers' 'table' $null @('Printer', 'Driver', 'Port') $Prn))
+
+    # ---------- software ----------
+    Write-Sink $Sink '  > Installed software...'
+    $Soft = New-Object System.Collections.Generic.List[object]
+    $Keys = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*')
+    $Seen = @{}
+    foreach ($K in $Keys) {
+        foreach ($I in @(Get-ItemProperty -Path $K -ErrorAction SilentlyContinue)) {
+            if ($I.DisplayName -and -not $I.SystemComponent -and -not $I.ParentKeyName) {
+                $Key = ('{0}|{1}' -f $I.DisplayName, $I.DisplayVersion)
+                if ($Seen.ContainsKey($Key)) { continue }
+                $Seen[$Key] = $true
+                $Date = [string]$I.InstallDate
+                if ($Date -match '^\d{8}$') { $Date = $Date.Substring(0, 4) + '-' + $Date.Substring(4, 2) + '-' + $Date.Substring(6, 2) }
+                $Soft.Add([ordered]@{ Name = [string]$I.DisplayName; Version = [string]$I.DisplayVersion; Publisher = [string]$I.Publisher; Installed = $Date })
+            }
+        }
+    }
+    $SoftSorted = @($Soft | Sort-Object { $_.Name })
+    $Secs.Add((New-InventorySection ('Installed software (' + $SoftSorted.Count + ')') 'table' $null @('Name', 'Version', 'Publisher', 'Installed') $SoftSorted 'Desktop programs from the Windows uninstall list. Store apps and portable programs are not included.'))
+    $Flat['Installed programs'] = [string]$SoftSorted.Count
+    $Text.Add(('Installed programs: {0}' -f $SoftSorted.Count))
+
+    # ---------- write files ----------
+    $Model = [pscustomobject]@{ Computer = $env:COMPUTERNAME; Date = [string]$A.Date; Client = [string]$A.Client; Tech = [string]$A.Tech; LogoB64 = [string]$A.LogoB64; Sections = @($Secs.ToArray()); Notes = @($Notes.ToArray()) }
+    $Html = ConvertTo-InventoryHtml $Model
+    [System.IO.File]::WriteAllText([string]$A.Path, $Html, (New-Object System.Text.UTF8Encoding($true)))
+    $Csv = ConvertTo-InventoryCsv $Flat
+    [System.IO.File]::WriteAllText([string]$A.CsvPath, $Csv, (New-Object System.Text.UTF8Encoding($true)))
+
+    $Text.Add('')
+    $Text.Add('HTML report: ' + [string]$A.Path)
+    $Text.Add('CSV row (for inventory sheets): ' + [string]$A.CsvPath)
+    foreach ($Nt in $Notes) { $Text.Add('Note: ' + $Nt) }
+    return (New-OpResult $true ('Inventory report saved: ' + [string]$A.Path) ($Text -join "`r`n") $A.Path)
+}
+
+function ConvertTo-SafeFileName {
+    # Turns a user name into a safe Windows file name (no \ / : * ? " < > | or control characters, no trailing dots/spaces,
+    # no reserved device names, at most 80 characters). Never returns an empty name.
+    param([string]$Name, [string]$Fallback = 'Unknown-user')
+
+    $Clean = ([string]$Name) -replace '[\\/:*?"<>|\x00-\x1F]', '_'
+    $Clean = ($Clean -replace '\s+', ' ').Trim().TrimEnd('.', ' ')
+    if ($Clean.Length -gt 80) { $Clean = $Clean.Substring(0, 80).TrimEnd('.', ' ') }
+    if ($Clean -notmatch '[^_\s]') { $Clean = '' }
+    if ($Clean -match '^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\..*)?$') { $Clean = '_' + $Clean }
+    if (-not $Clean) { $Clean = $Fallback }
+    return $Clean
+}
+
+function Get-InventoryFilePaths {
+    # Folder\<user name>.html and .csv. When either file already exists a time stamp is added, so an earlier report is never overwritten.
+    param([string]$Folder, [string]$UserName, [datetime]$Now = (Get-Date))
+
+    $Base = ConvertTo-SafeFileName $UserName
+    $Html = Join-Path $Folder ($Base + '.html')
+    $Csv  = Join-Path $Folder ($Base + '.csv')
+    if ((Test-Path -LiteralPath $Html) -or (Test-Path -LiteralPath $Csv)) {
+        $Base = '{0}_{1}' -f $Base, $Now.ToString('yyyyMMdd_HHmmss')
+        $Html = Join-Path $Folder ($Base + '.html')
+        $Csv  = Join-Path $Folder ($Base + '.csv')
+    }
+    return [pscustomobject]@{ Html = $Html; Csv = $Csv; Name = $Base }
+}

@@ -540,7 +540,8 @@ $script:SharedHelperNames = @(
     'ConvertTo-CleanToolOutput', 'Invoke-ExternalTool', 'New-RestorePointSafe',
     'Get-BlockExeFiles', 'Get-FirewallBlockMap', 'Test-PingHost', 'Convert-DnsRecordToText',
     'Test-SerialUsable', 'Select-DeviceSerial', 'Get-DeviceSerialInfo',
-    'ConvertTo-EdidText', 'Get-MonitorMakerName', 'Test-MonitorSerialUsable', 'ConvertFrom-EdidBytes', 'New-MonitorRecord', 'Get-MonitorInfo', 'Get-MonitorLines'
+    'ConvertTo-EdidText', 'Get-MonitorMakerName', 'Test-MonitorSerialUsable', 'ConvertFrom-EdidBytes', 'New-MonitorRecord', 'Get-MonitorInfo', 'Get-MonitorLines',
+    'Get-ChassisTypeName', 'Get-MemoryTypeName', 'New-InventorySection', 'ConvertTo-InventoryHtml', 'ConvertTo-InventoryCsv'
 )
 
 # ==========================================================
@@ -4481,7 +4482,7 @@ function Add-FixToLog {
 
 # ---- 8.1b Service log and device report ----
 
-$script:LogButtons = @('btnReportGenerate')
+$script:LogButtons = @('btnReportGenerate', 'btnInventory')
 
 function Get-ServiceLogFile {
     return (Join-Path (Get-AppStoragePaths).Config 'ServiceLog.json')
@@ -4684,6 +4685,33 @@ function Start-DeviceReport {
     $Started = Invoke-AppTask -Name 'DeviceReport' -Worker 'Invoke-WorkerDeviceReport' -Box 'txtLogOutput' -Title 'Device health report' `
         -Arguments $ReportArgs -Buttons $script:LogButtons -Group 'Log' `
         -After { param($Result, $Extra) if ($Result.Ok -and $Result.Data) { Open-PathExternal ([string]$Result.Data); Update-ReportList } }
+
+    if ($Started) { Show-AppPage 'Log' }
+}
+
+function Start-InventoryReport {
+    # The user name field (pre-filled from the Windows profile, editable) names the report files.
+    $UserName = ([string]$script:UI.txtInvUser.Text).Trim()
+    if (-not $UserName) { $UserName = [string]$env:USERNAME; $script:UI.txtInvUser.Text = $UserName }
+
+    $Folder = Join-Path (Get-AppStoragePaths).Base 'Inventory'
+    try { if (-not (Test-Path -LiteralPath $Folder)) { [void](New-Item -ItemType Directory -Path $Folder -Force -ErrorAction Stop) } }
+    catch { Show-AppMessage ('The inventory folder could not be created: ' + $_.Exception.Message); return }
+
+    $Files = Get-InventoryFilePaths -Folder $Folder -UserName $UserName
+    $ReportArgs = @{
+        Path     = $Files.Html
+        CsvPath  = $Files.Csv
+        UserName = $UserName
+        Date     = (Get-Date -Format 'yyyy-MM-dd HH:mm')
+        Client   = $UserName
+        Tech     = ([string]$script:UI.txtLogTech.Text).Trim()
+        LogoB64  = (Get-LogoBase64)
+    }
+
+    $Started = Invoke-AppTask -Name 'Inventory' -Worker 'Invoke-WorkerInventory' -Box 'txtLogOutput' -Title 'Full device inventory' `
+        -Arguments $ReportArgs -Buttons $script:LogButtons -Group 'Log' `
+        -After { param($Result, $Extra) if ($Result.Ok -and $Result.Data) { Open-PathExternal ([string]$Result.Data) } }
 
     if ($Started) { Show-AppPage 'Log' }
 }
@@ -7223,6 +7251,7 @@ $script:ClickActions = @{
     btnLogDelete               = { Remove-LogEntry }
     btnLogExport               = { Export-ServiceLog }
     btnReportGenerate          = { Start-DeviceReport }
+    btnInventory               = { Start-InventoryReport }
 
     # Network tools
     btnScanRun                 = { Start-NetScan }
@@ -7411,6 +7440,8 @@ function Start-ITHelpDeskApp {
         $Control = $script:Window.FindName($Name)
         if ($null -ne $Control) { $script:UI[$Name] = $Control }
     }
+
+    if ($script:UI.ContainsKey('txtInvUser') -and [string]::IsNullOrWhiteSpace([string]$script:UI.txtInvUser.Text)) { $script:UI.txtInvUser.Text = [string]$env:USERNAME }
 
     $Required = @(
         'txtStatus', 'progressMain', 'txtPageTitle', 'bannerAdmin', 'btnElevate',
