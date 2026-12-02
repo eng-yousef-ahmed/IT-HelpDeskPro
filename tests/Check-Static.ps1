@@ -369,6 +369,53 @@ $script:SimBios = 'None'; $script:SimBoard = ''
 $I3 = Get-DeviceSerialInfo
 Check 'serial: simulated board with nothing, honest message plus the machine ID' ((-not $I3.Found) -and $I3.Serial -like 'None in firmware (ID: 4C4C4544*' -and $I3.Note -like '*no serial number in its firmware*')
 Remove-Item Function:\Get-CimInstance
+# ---- monitors: EDID parsing, placeholders, WMI + registry fallbacks, laptop panel, several screens ----
+function New-TestEdid { param([string]$Maker = 'DEL', [int]$Product = 0x40E4, [uint32]$Serial = 0, [string]$Name = '', [string]$SerialText = '', [int]$YearByte = 33)
+    $B = New-Object byte[] 128
+    $H = @(0, 255, 255, 255, 255, 255, 255, 0); for ($i = 0; $i -lt 8; $i++) { $B[$i] = $H[$i] }
+    $W = (([int][char]$Maker[0] - 64) -shl 10) -bor (([int][char]$Maker[1] - 64) -shl 5) -bor ([int][char]$Maker[2] - 64)
+    $B[8] = [byte]($W -shr 8); $B[9] = [byte]($W -band 255); $B[10] = [byte]($Product -band 255); $B[11] = [byte]($Product -shr 8)
+    $B[12] = [byte]($Serial -band 255); $B[13] = [byte](($Serial -shr 8) -band 255); $B[14] = [byte](($Serial -shr 16) -band 255); $B[15] = [byte](($Serial -shr 24) -band 255)
+    $B[17] = [byte]$YearByte
+    $pos = 54
+    foreach ($D in @(@(252, $Name), @(255, $SerialText))) {
+        if ($D[1]) { $B[$pos + 3] = [byte]$D[0]; $T = ([string]$D[1] + "`n").PadRight(13); for ($j = 0; $j -lt 13; $j++) { $B[$pos + 5 + $j] = [byte][char]$T[$j] }; $pos += 18 }
+    }
+    return , $B
+}
+$E1 = ConvertFrom-EdidBytes (New-TestEdid -Maker 'DEL' -Product 0x40E4 -Serial 123456 -Name 'DELL U2723QE' -SerialText 'ABC1234567')
+Check 'monitor: EDID is decoded (maker, model, serial text, year)' ($E1.MakerCode -eq 'DEL' -and $E1.Model -eq 'DELL U2723QE' -and $E1.Serial -eq 'ABC1234567' -and $E1.SerialNum -eq '123456' -and $E1.Year -eq 2023 -and $E1.Product -eq '40E4')
+Check 'monitor: a broken EDID is refused' (($null -eq (ConvertFrom-EdidBytes ([byte[]](1, 2, 3)))) -and ($null -eq (ConvertFrom-EdidBytes (New-Object byte[] 128))))
+Check 'monitor: maker codes become names' (((Get-MonitorMakerName 'GSM') -eq 'LG') -and ((Get-MonitorMakerName 'ZZZ') -eq 'ZZZ'))
+Check 'monitor: placeholder serials are refused (0, 16843009, all F, none, default)' (-not ((@('0', '00000000', '16843009', '4294967295', 'None', 'Default string', '', '0123456789') | Where-Object { Test-MonitorSerialUsable $_ }).Count))
+Check 'monitor: real serials are accepted' ((Test-MonitorSerialUsable 'ABC1234567') -and (Test-MonitorSerialUsable '7BX4K3Z') -and (Test-MonitorSerialUsable '7654321'))
+$R1 = New-MonitorRecord 'DEL' 'DELL U2723QE' '40E4' '' '0' '2023' 'external' 'test' 'x'
+Check 'monitor: no serial stored gives HasSerial false and an honest text' ((-not $R1.HasSerial) -and $R1.SerialText -eq 'not exposed by this monitor' -and $R1.Maker -eq 'Dell')
+$R2 = New-MonitorRecord 'SAM' '' '0F3A' '' '987654' '' 'external' 'test' 'x'
+Check 'monitor: a numeric EDID serial is used when there is no text serial, a missing model shows the product code' ($R2.HasSerial -and $R2.Serial -eq '987654' -and $R2.Model -eq 'Model code 0F3A')
+function ConvertTo-TestU16 { param([string]$S) return ,([uint16[]]([int[]][char[]]$S + (@(0) * (16 - $S.Length)))) }
+function Get-CimInstance { param([string]$ClassName, [string]$Namespace, $ErrorAction)
+    if ($ClassName -eq 'WmiMonitorID') {
+        [pscustomobject]@{ InstanceName = 'DISPLAY\DEL40E4\5&1A2B&0&UID4352_0'; ManufacturerName = (ConvertTo-TestU16 'DEL'); ProductCodeID = (ConvertTo-TestU16 '40E4'); SerialNumberID = (ConvertTo-TestU16 'ABC1234567'); UserFriendlyName = (ConvertTo-TestU16 'DELL U2723QE'); YearOfManufacture = 2023 }
+        [pscustomobject]@{ InstanceName = 'DISPLAY\LGD05A1\4&3C&0&UID8_0'; ManufacturerName = (ConvertTo-TestU16 'LGD'); ProductCodeID = (ConvertTo-TestU16 '05A1'); SerialNumberID = (ConvertTo-TestU16 ''); UserFriendlyName = (ConvertTo-TestU16 ''); YearOfManufacture = 2022 }
+    }
+    elseif ($ClassName -eq 'WmiMonitorConnectionParams') {
+        [pscustomobject]@{ InstanceName = 'DISPLAY\DEL40E4\5&1A2B&0&UID4352_0'; VideoOutputTechnology = 10 }
+        [pscustomobject]@{ InstanceName = 'DISPLAY\LGD05A1\4&3C&0&UID8_0'; VideoOutputTechnology = -2147483648 }
+    }
+}
+$Mon = @(Get-MonitorInfo)
+Check 'monitor: two screens are listed (external screen and laptop panel)' ($Mon.Count -eq 2)
+Check 'monitor: external screen shows maker, model and serial' ($Mon.Count -ge 1 -and $Mon[0].Maker -eq 'Dell' -and $Mon[0].Model -eq 'DELL U2723QE' -and $Mon[0].Serial -eq 'ABC1234567' -and $Mon[0].Connection -eq 'external')
+Check 'monitor: laptop panel is recognised and says honestly that it has no serial' ($Mon.Count -ge 2 -and $Mon[1].Connection -eq 'laptop panel' -and (-not $Mon[1].HasSerial) -and $Mon[1].Maker -eq 'LG Display')
+$MonLines = @(Get-MonitorLines $Mon) -join '|'
+Check 'monitor: the report lines carry serial, the no-serial note and the source' (($MonLines -match 'ABC1234567') -and ($MonLines -match 'does not store a serial number') -and ($MonLines -match 'Read from: WmiMonitorID'))
+Check 'monitor: the short dashboard text has one line per screen' ((@(Get-MonitorLines $Mon -Short)).Count -eq 2 -and (@(Get-MonitorLines $Mon -Short))[0] -like 'DELL U2723QE - S/N ABC1234567')
+Remove-Item Function:\Get-CimInstance
+Check 'monitor: no monitor information gives an honest line and never throws' ((@(Get-MonitorInfo)).Count -eq 0 -and ((@(Get-MonitorLines @()) -join ' ') -like 'No monitor information*'))
+foreach ($N in 'txtMonitor', 'btnHwMonitors') { Check "monitor: window has $N" ($XamlNames -contains $N) }
+Check 'monitor: dashboard, diagnostics report, hardware page and device report use the monitor lookup and the helpers are copied to workers' ((([regex]::Matches($MainText, 'Get-MonitorInfo')).Count -ge 4) -and ($MainText -match "'ConvertFrom-EdidBytes'") -and ($MainText -match "btnHwMonitors\s*=\s*\{ Start-HardwareTask -Task 'monitors'"))
+Check 'monitor: the single-file bundle contains the monitor functions' ((Get-Content -LiteralPath (Join-Path $Root 'build/IT-HelpDeskPro-Single.ps1') -Raw) -match 'function Get-MonitorInfo')
 Check 'serial: the three helpers are copied into the worker runspaces' (($MainText -match "'Test-SerialUsable', 'Select-DeviceSerial', 'Get-DeviceSerialInfo'"))
 Check 'serial: the dashboard scan, the diagnostics report and the hardware page use the fallback lookup' ((([regex]::Matches($MainText, 'Get-DeviceSerialInfo')).Count -ge 3) -and ($MainText -notmatch 'Get-SafeValue \$Bios(Main)?\.SerialNumber'))
 Check 'serial: the single-file bundle contains the serial module' ((Get-Content -LiteralPath (Join-Path $Root 'build/IT-HelpDeskPro-Single.ps1') -Raw) -match 'function Get-DeviceSerialInfo')

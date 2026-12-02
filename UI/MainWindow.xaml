@@ -389,7 +389,14 @@
                             <Border Style="{StaticResource Tile}">
                                 <StackPanel>
                                     <TextBlock Text="SERIAL NUMBER" Style="{StaticResource TileLabel}"/>
-                                    <TextBlock x:Name="txtSerial" Text="Not scanned" Style="{StaticResource TileValue}"/>
+                                    <TextBlock x:Name="txtSerial" Text="Not scanned" Style="{StaticResource TileValue}" FontSize="14" TextWrapping="Wrap" TextTrimming="None"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Tile}">
+                                <StackPanel>
+                                    <TextBlock Text="MONITOR (MODEL AND SERIAL)" Style="{StaticResource TileLabel}"/>
+                                    <TextBlock x:Name="txtMonitor" Text="Not scanned" Style="{StaticResource TileValue}" FontSize="13" TextWrapping="Wrap" TextTrimming="None"/>
                                 </StackPanel>
                             </Border>
 
@@ -646,6 +653,7 @@
                                 <Button x:Name="btnHwBattery" Content="Battery Report" Height="32" Padding="14,0" Margin="0,0,8,6"/>
                                 <Button x:Name="btnHwSoftware" Content="Installed Programs (CSV)" Height="32" Padding="14,0" Margin="0,0,8,6"/>
                                 <Button x:Name="btnHwErrors" Content="Recent System Errors" Height="32" Padding="14,0" Margin="0,0,8,6"/>
+                                <Button x:Name="btnHwMonitors" Content="Monitors (Model and Serial)" Height="32" Padding="14,0" Margin="0,0,8,6"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>

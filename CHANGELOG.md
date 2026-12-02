@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (after 10.0)
+- Monitors: manufacturer, model and serial number of every connected screen (EDID: WmiMonitorID, then registry EDID, then Win32_DesktopMonitor), laptop panels marked, placeholder serials ignored, honest text when a screen stores no serial. Dashboard tile, Hardware page button "Monitors (Model and Serial)", diagnostics report and device report.
 - Serial number: robust lookup (BIOS, system product, chassis, motherboard, WMI, wmic, registry). OEM placeholders ("To be filled by O.E.M.", "Default string", zeros ...) are ignored. Custom builds show the motherboard serial; hardware with no serial says so plainly and shows the machine ID. Dashboard, diagnostics report and Hardware page.
 - Language button (EN | عربي) in the window header.
 - docs/CODE-SIGNING.md (prepared only).

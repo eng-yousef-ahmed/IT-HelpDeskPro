@@ -539,7 +539,8 @@ $script:SharedHelperNames = @(
     'Test-ProtectedPath', 'Write-Sink', 'New-OpResult', 'Remove-ChildItemsSafe',
     'ConvertTo-CleanToolOutput', 'Invoke-ExternalTool', 'New-RestorePointSafe',
     'Get-BlockExeFiles', 'Get-FirewallBlockMap', 'Test-PingHost', 'Convert-DnsRecordToText',
-    'Test-SerialUsable', 'Select-DeviceSerial', 'Get-DeviceSerialInfo'
+    'Test-SerialUsable', 'Select-DeviceSerial', 'Get-DeviceSerialInfo',
+    'ConvertTo-EdidText', 'Get-MonitorMakerName', 'Test-MonitorSerialUsable', 'ConvertFrom-EdidBytes', 'New-MonitorRecord', 'Get-MonitorInfo', 'Get-MonitorLines'
 )
 
 # ==========================================================
@@ -558,6 +559,7 @@ function Invoke-WorkerQuickScan {
         Windows  = 'Not Available'
         RAM      = 'Not Available'
         Serial   = 'Not Available'
+        Monitor  = 'Not Available'
         CPU      = 'Not Available'
         Uptime   = 'Not Available'
         DiskC    = 'Not Available'
@@ -577,6 +579,7 @@ function Invoke-WorkerQuickScan {
     } catch { }
 
     try { $D.Serial = [string](Get-DeviceSerialInfo).Serial } catch { }
+    try { $D.Monitor = (@(Get-MonitorLines @(Get-MonitorInfo) -Short) -join "`n") } catch { }
 
     try {
         $Cpu = Get-CimInstance Win32_Processor -ErrorAction Stop | Select-Object -First 1
@@ -629,6 +632,11 @@ function Invoke-WorkerDiagnostics {
         $L.Add('  ' + [string]$SerialInfo.Note)
         foreach ($Line in @($SerialInfo.Details)) { $L.Add('  checked - ' + $Line) }
     }
+    try {
+        $L.Add('')
+        $L.Add('MONITORS')
+        foreach ($Line in @(Get-MonitorLines @(Get-MonitorInfo))) { $L.Add($Line) }
+    } catch { $L.Add('Monitors: could not be read.') }
     $L.Add('')
     $L.Add('WINDOWS INFORMATION')
     $L.Add('==========================================')
@@ -3145,7 +3153,7 @@ function Invoke-WorkerDeviceReport {
 
     AddRow $System 'Computer name' $env:COMPUTERNAME
     if ($CS)   { AddRow $System 'Manufacturer / model' ('{0} {1}' -f $CS.Manufacturer, $CS.Model); AddRow $System 'Signed-in user' $CS.UserName; AddRow $System 'Domain / workgroup' $CS.Domain }
-    try { $SerialInfo = Get-DeviceSerialInfo; AddRow $System 'Serial number' $SerialInfo.Serial; AddRow $System 'Serial source' $SerialInfo.Note } catch { if ($Bios) { AddRow $System 'Serial number' $Bios.SerialNumber } }
+    try { $SerialInfo = Get-DeviceSerialInfo; AddRow $System 'Serial number' $SerialInfo.Serial; AddRow $System 'Serial source' $SerialInfo.Note; foreach ($Ln in @(Get-MonitorLines @(Get-MonitorInfo) -Short)) { AddRow $System 'Monitor' $Ln } } catch { if ($Bios) { AddRow $System 'Serial number' $Bios.SerialNumber } }
     if ($OS)   {
         AddRow $System 'Windows' ('{0} (build {1})' -f $OS.Caption, $OS.BuildNumber)
         $Up = (Get-Date) - $OS.LastBootUpTime
@@ -3464,6 +3472,13 @@ function Invoke-WorkerHardware {
                 $L.Add(('{0}  [code {1}: {2}]' -f $D.Name, $D.ConfigManagerErrorCode, $Why))
             }
             return New-OpResult $true ('{0} device(s) have problems.' -f $Bad.Count) ($L -join "`r`n")
+        }
+
+        'monitors' {
+            Write-Sink $Sink '  > Reading monitor information (EDID)...'
+            $Mons = @(Get-MonitorInfo)
+            $Ok = $Mons.Count -gt 0
+            return New-OpResult $true ('{0} monitor(s) found.' -f $Mons.Count) ((Get-MonitorLines $Mons) -join "`r`n")
         }
 
         'driverbackup' {
@@ -4337,6 +4352,7 @@ $script:DashboardComplete = {
     $script:UI.txtWindows.Text  = [string]$Data.Windows
     $script:UI.txtRAM.Text      = [string]$Data.RAM
     $script:UI.txtSerial.Text   = [string]$Data.Serial
+    $script:UI.txtMonitor.Text  = [string]$Data.Monitor
     $script:UI.txtCPU.Text      = [string]$Data.CPU
     $script:UI.txtUptime.Text   = [string]$Data.Uptime
     $script:UI.txtDiskC.Text    = [string]$Data.DiskC
@@ -5290,7 +5306,7 @@ function Start-PrinterWizard {
 
 # ---- 8.4a Hardware and drivers ----
 
-$script:HwButtons = @('btnHwProblems', 'btnHwDriverBackup', 'btnHwBattery', 'btnHwSoftware', 'btnHwErrors')
+$script:HwButtons = @('btnHwProblems', 'btnHwDriverBackup', 'btnHwBattery', 'btnHwSoftware', 'btnHwErrors', 'btnHwMonitors')
 
 function Start-HardwareTask {
     param(
@@ -7221,6 +7237,7 @@ $script:ClickActions = @{
     btnHwBattery               = { Start-HardwareBattery }
     btnHwSoftware              = { Start-HardwareSoftware }
     btnHwErrors                = { Start-HardwareTask -Task 'errors' -Title 'Recent system errors' }
+    btnHwMonitors              = { Start-HardwareTask -Task 'monitors' -Title 'Monitors' }
     btnHwClear                 = { Clear-Output 'txtHwOutput' }
     btnRefreshAdapters         = { Start-AdapterScan }
     btnConnectivity            = { Start-Connectivity }
