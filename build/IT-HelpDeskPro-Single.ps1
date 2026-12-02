@@ -138,6 +138,7 @@ function Get-AppDefaultSettings {
         UpdateFolder        = ''
         AutoCheckUpdates    = $false
         Language            = 'en'
+        Theme               = 'Dark'
         SafeMode            = $false
         FavoriteFixes       = 'internet,dns,wifi,slowpc'
         StartPage           = 'Dashboard'
@@ -599,7 +600,7 @@ function Update-FavoriteFixButtons {
     if ($Ids.Count -eq 0) {
         $Hint = New-Object System.Windows.Controls.TextBlock
         $Hint.Text = 'No favorites yet. Open Quick Fixes, select a problem and press "Pin / Unpin on Dashboard".'
-        $Hint.Foreground = [System.Windows.Media.Brushes]::Gray
+        $Hint.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'BrushLabel')
         [void]$Panel.Children.Add($Hint)
         return
     }
@@ -1041,6 +1042,7 @@ function ConvertTo-ValidSettings {
             else {
                 $Text = ([string]$Raw).Trim()
                 switch ($Key) {
+                    'Theme'             { if ($Text -eq 'Dark' -or $Text -eq 'Light') { $Value = $Text; $Ok = $true } }
                     'Language'          { if ($Text -eq 'en' -or $Text -eq 'ar') { $Value = $Text; $Ok = $true } }
                     'DefaultPingHost'   { if ($Text -match '^[A-Za-z0-9][A-Za-z0-9\.\-:_]{0,252}$') { $Value = $Text; $Ok = $true } }
                     'DefaultDnsHost'    { if ($Text -match '^[A-Za-z0-9][A-Za-z0-9\.\-:_]{0,252}$') { $Value = $Text; $Ok = $true } }
@@ -2278,6 +2280,94 @@ function Get-InventoryFilePaths {
 }
 
 # ---- end DeviceSerial module ----
+
+
+# ---- Embedded Theme module ----
+# ==========================================================
+# DARK / LIGHT THEME
+#   Every colour of the window comes from the palette below (brush resources named Brush*). The window file refers to them
+#   with DynamicResource, so Apply-Theme can switch the whole program at once and the choice is saved in the settings.
+#   Text/background pairs are kept above the WCAG "normal text" contrast of 4.5:1 in both modes; a test checks every pair
+#   (Get-ThemeReadabilityProblems), so black-on-dark or grey-on-grey text cannot come back unnoticed.
+#   Buttons keep their own colour (blue, green, red, amber, grey) with white text in both modes.
+#   Dot-sourced by IT-HelpDeskPro.ps1 and inlined by build/bundle.py.
+# ==========================================================
+
+function Get-ThemePalette {
+    # Name: 'Dark' or 'Light' (anything else gives Dark). Returns an ordered hashtable: brush name -> '#RRGGBB'.
+    param([string]$Name)
+
+    if ($Name -eq 'Light') {
+        return [ordered]@{
+            BrushBg = '#EEF1F5'; BrushSide = '#DDE3EB'; BrushCard = '#FFFFFF'; BrushInput = '#F1F4F8'
+            BrushText = '#1B2430'; BrushNavText = '#26323F'; BrushMuted = '#44505E'; BrushLabel = '#4A5766'; BrushFaint = '#4F5B69'; BrushDim = '#4F5B69'
+            BrushBorder = '#8E9AA8'; BrushGridHeader = '#E1E7EE'; BrushGridAlt = '#E7ECF2'; BrushGridSelect = '#1F5F9E'
+            BrushOutputText = '#1B2430'; BrushWarnText = '#7A4B00'; BrushBannerBg = '#FFF1D6'; BrushBannerText = '#5A3D00'
+            BrushNeutral = '#566174'; BrushErrorText = '#B00020'
+        }
+    }
+    return [ordered]@{
+        BrushBg = '#171A21'; BrushSide = '#202530'; BrushCard = '#222733'; BrushInput = '#171A21'
+        BrushText = '#F2F5F9'; BrushNavText = '#D5DCE5'; BrushMuted = '#B4BECC'; BrushLabel = '#A3ADBB'; BrushFaint = '#A3ADBB'; BrushDim = '#A3ADBB'
+        BrushBorder = '#5A6475'; BrushGridHeader = '#2A3040'; BrushGridAlt = '#1C2029'; BrushGridSelect = '#1F5F9E'
+        BrushOutputText = '#D5DCE5'; BrushWarnText = '#E0A458'; BrushBannerBg = '#4A3512'; BrushBannerText = '#F6D58E'
+        BrushNeutral = '#414957'; BrushErrorText = '#FF8A8A'
+    }
+}
+
+function Get-ColorLuminance {
+    param([string]$Hex)
+
+    $H = $Hex.TrimStart('#')
+    $Channels = foreach ($I in 0, 2, 4) {
+        $V = [Convert]::ToInt32($H.Substring($I, 2), 16) / 255.0
+        if ($V -le 0.03928) { $V / 12.92 } else { [math]::Pow(($V + 0.055) / 1.055, 2.4) }
+    }
+    return (0.2126 * $Channels[0] + 0.7152 * $Channels[1] + 0.0722 * $Channels[2])
+}
+
+function Get-ContrastRatio {
+    param([string]$Foreground, [string]$Background)
+
+    $A = Get-ColorLuminance $Foreground
+    $B = Get-ColorLuminance $Background
+    $Hi = [math]::Max($A, $B)
+    $Lo = [math]::Min($A, $B)
+    return [math]::Round((($Hi + 0.05) / ($Lo + 0.05)), 2)
+}
+
+function Get-ThemeReadabilityProblems {
+    # Every pair of text colour and the background it is drawn on. Returns the pairs below the minimum (empty = all readable).
+    param([string]$Name, [double]$Minimum = 4.5)
+
+    $P = Get-ThemePalette $Name
+    $Pairs = @(
+        @('BrushText', 'BrushBg'), @('BrushText', 'BrushCard'), @('BrushText', 'BrushInput'), @('BrushText', 'BrushSide'), @('BrushText', 'BrushGridAlt'),
+        @('BrushNavText', 'BrushSide'), @('BrushMuted', 'BrushBg'), @('BrushMuted', 'BrushCard'), @('BrushMuted', 'BrushGridHeader'),
+        @('BrushLabel', 'BrushCard'), @('BrushLabel', 'BrushBg'), @('BrushFaint', 'BrushSide'), @('BrushDim', 'BrushSide'),
+        @('BrushOutputText', 'BrushInput'), @('BrushOutputText', 'BrushGridAlt'), @('BrushWarnText', 'BrushSide'), @('BrushWarnText', 'BrushBg'),
+        @('BrushBannerText', 'BrushBannerBg'), @('BrushErrorText', 'BrushCard'), @('BrushErrorText', 'BrushBg')
+    )
+    $Out = New-Object System.Collections.Generic.List[string]
+    foreach ($Pair in $Pairs) {
+        $R = Get-ContrastRatio $P[$Pair[0]] $P[$Pair[1]]
+        if ($R -lt $Minimum) { $Out.Add(('{0} on {1} = {2}' -f $Pair[0], $Pair[1], $R)) }
+    }
+    foreach ($Fixed in @(@('#FFFFFF', $P['BrushNeutral']), @('#FFFFFF', '#1877C9'), @('#FFFFFF', '#1A7A42'), @('#FFFFFF', '#B83232'), @('#FFFFFF', '#9A6212'), @('#FFFFFF', '#1F5F9E'))) {
+        $R = Get-ContrastRatio $Fixed[0] $Fixed[1]
+        if ($R -lt $Minimum) { $Out.Add(('white on {0} = {1}' -f $Fixed[1], $R)) }
+    }
+    return @($Out.ToArray())
+}
+
+function ConvertTo-ValidThemeName {
+    param([string]$Name)
+
+    if ($Name -eq 'Light') { return 'Light' }
+    return 'Dark'
+}
+
+# ---- end Theme module ----
 
 
 # ---- Embedded Updates module ----
@@ -8501,7 +8591,7 @@ function Update-PanelButtons {
         $Button.Height  = 32
         $Button.Margin  = New-Object System.Windows.Thickness(0, 0, 8, 8)
         $Button.Padding = New-Object System.Windows.Thickness(14, 0, 14, 0)
-        $Button.Background = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#414957'))
+        $Button.SetResourceReference([System.Windows.Controls.Control]::BackgroundProperty, 'BrushNeutral')
 
         $Button.Add_Click({
             param($Sender, $E)
@@ -8531,7 +8621,7 @@ function Update-TweakCommandButtons {
     if ($Saved.Count -eq 0) {
         $Hint = New-Object System.Windows.Controls.TextBlock
         $Hint.Text = 'No saved commands yet. Add one from the Custom Commands page and it will appear here.'
-        $Hint.Foreground = [System.Windows.Media.Brushes]::Gray
+        $Hint.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'BrushLabel')
         [void]$Panel.Children.Add($Hint)
         return
     }
@@ -9016,6 +9106,40 @@ function Switch-UiLanguage {
     try { Save-AppSettings -Settings $script:Settings } catch { }
 }
 
+function Set-AppTheme {
+    # Swaps every theme brush of the window for the chosen palette (Dark or Light). The XAML uses DynamicResource, so the
+    # whole window follows at once. Never throws: a failure leaves the previous colours.
+    param([string]$Name)
+
+    $Name = ConvertTo-ValidThemeName $Name
+    try {
+        $Palette = Get-ThemePalette $Name
+        foreach ($Key in $Palette.Keys) {
+            $Brush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString([string]$Palette[$Key]))
+            $script:Window.Resources[$Key] = $Brush
+        }
+        # the sidebar text brush is a shared object held by the code
+        $script:NavTextBrush.Color = [System.Windows.Media.ColorConverter]::ConvertFromString([string]$Palette['BrushNavText'])
+        # the founder credit carries its own colour in the sealed XAML tag, so it follows the theme from here
+        if ($script:UI.ContainsKey('txtFounderCredit')) { $script:UI.txtFounderCredit.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'BrushDim') }
+        $script:ThemeName = $Name
+    }
+    catch {
+        try { Write-AppLog -Level ERROR -Source 'Theme' -Message $_.Exception.Message } catch { }
+    }
+}
+
+function Switch-Theme {
+    # The Dark | Light button in the window header.
+    $New = 'Light'
+    if ($script:ThemeName -eq 'Light') { $New = 'Dark' }
+
+    Set-AppTheme $New
+    $script:Settings.Theme = $script:ThemeName
+    try { Save-AppSettings -Settings $script:Settings } catch { }
+    Set-Status ('Theme: ' + $script:ThemeName)
+}
+
 function ConvertTo-NormalVersion {
     param([string]$Text)
 
@@ -9358,8 +9482,8 @@ function Set-NetworkTab {
     $Scanner = ($Tab -eq 'Scanner')
     $script:UI.paneNetTools.Visibility   = $(if ($Scanner) { [System.Windows.Visibility]::Collapsed } else { [System.Windows.Visibility]::Visible })
     $script:UI.paneNetScanner.Visibility = $(if ($Scanner) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed })
-    $script:UI.btnNetTabTools.Background   = $(if ($Scanner) { New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#414957')) } else { $script:AccentBrush })
-    $script:UI.btnNetTabScanner.Background = $(if ($Scanner) { $script:AccentBrush } else { New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#414957')) })
+    if ($Scanner) { $script:UI.btnNetTabTools.SetResourceReference([System.Windows.Controls.Control]::BackgroundProperty, 'BrushNeutral'); $script:UI.btnNetTabScanner.Background = $script:AccentBrush }
+    else { $script:UI.btnNetTabScanner.SetResourceReference([System.Windows.Controls.Control]::BackgroundProperty, 'BrushNeutral'); $script:UI.btnNetTabTools.Background = $script:AccentBrush }
 }
 
 function Show-AppPage {
@@ -9402,6 +9526,7 @@ function Show-AppPage {
 # 10. CLICK ACTIONS (one shared handler, dispatch by control name)
 # ==========================================================
 
+$script:ThemeName = 'Dark'
 $script:NavTextBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#C9D1DC'))
 $script:AccentBrush  = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1877C9'))
 
@@ -9580,6 +9705,7 @@ $script:ClickActions = @{
     btnCmdNew                  = { $script:UI.txtCmdName.Text = ''; $script:UI.txtCmdCode.Text = ''; $script:EditingCommand = '' }
     btnCmdExport               = { Export-CustomCommands }
     btnLangToggle              = { Switch-UiLanguage }
+    btnThemeToggle             = { Switch-Theme }
     btnNetTabTools             = { Set-NetworkTab 'Tools' }
     btnNetTabScanner           = { Set-NetworkTab 'Scanner' }
     btnCmdExportBuiltin        = { Export-BuiltinCommandSet }
@@ -13342,7 +13468,7 @@ $script:BuiltinCommandsJson = @'
 
 $script:BrandSealExpected = '098c310cbe7e2f90a57865463de673ca5700fa55d1740b2f2538d303b07ff945'
 
-$script:LangJsonB64 = 'WwogewogICJlIjogIkhFTFAgREVTSyIsCiAgImEiOiAi2YXZg9iq2Kgg2KfZhNmF2LPYp9i52K/YqSIKIH0sCiB7CiAgImUiOiAiUXVpY2sgRml4ZXMiLAogICJhIjogItit2YTZiNmEINiz2LHZiti52KkiCiB9LAogewogICJlIjogIlNlcnZpY2UgTG9nIiwKICAiYSI6ICLYs9is2YQg2KfZhNiu2K/ZhdipIgogfSwKIHsKICAiZSI6ICJSZW1vdGUgQ29tcHV0ZXJzIiwKICAiYSI6ICLYp9mE2KPYrNmH2LLYqSDYp9mE2KjYudmK2K/YqSIKIH0sCiB7CiAgImUiOiAiT1ZFUlZJRVciLAogICJhIjogItmG2LjYsdipINi52KfZhdipIgogfSwKIHsKICAiZSI6ICJEYXNoYm9hcmQiLAogICJhIjogItmE2YjYrdipINin2YTYqtit2YPZhSIKIH0sCiB7CiAgImUiOiAiU3lzdGVtIERpYWdub3N0aWNzIiwKICAiYSI6ICLYqti02K7Ziti1INin2YTZhti42KfZhSIKIH0sCiB7CiAgImUiOiAiVFJPVUJMRVNIT09UIiwKICAiYSI6ICLYp9iz2KrZg9i02KfZgSDYp9mE2KPYudi32KfZhCIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBUb29scyIsCiAgImEiOiAi2KPYr9mI2KfYqiDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgU2Nhbm5lciIsCiAgImEiOiAi2YXYp9iz2K0g2KfZhNi02KjZg9ipIgogfSwKIHsKICAiZSI6ICJQcmludGVyIE1hbmFnZW1lbnQiLAogICJhIjogItil2K/Yp9ix2Kkg2KfZhNi32KfYqNi52KfYqiIKIH0sCiB7CiAgImUiOiAiSGFyZHdhcmUgJiBEcml2ZXJzIiwKICAiYSI6ICLYp9mE2KPYrNmH2LLYqSDZiNin2YTYqti52LHZitmB2KfYqiIKIH0sCiB7CiAgImUiOiAiVXNlcnMgJiBEb21haW4iLAogICJhIjogItin2YTZhdiz2KrYrtiv2YXZiNmGINmI2KfZhNiv2YjZhdmK2YYgKEFjdGl2ZSBEaXJlY3RvcnkpIgogfSwKIHsKICAiZSI6ICJNQUlOVEFJTiAmIFBST1RFQ1QiLAogICJhIjogItin2YTYtdmK2KfZhtipINmI2KfZhNit2YXYp9mK2KkiCiB9LAogewogICJlIjogIkNsZWFudXAgJiBSZXBhaXIiLAogICJhIjogItin2YTYqtmG2LjZitmBINmI2KfZhNil2LXZhNin2K0iCiB9LAogewogICJlIjogIlNlY3VyaXR5ICYgRmlyZXdhbGwiLAogICJhIjogItin2YTYo9mF2KfZhiDZiNin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2YoiCiB9LAogewogICJlIjogIklOU1RBTEwiLAogICJhIjogItin2YTYqtir2KjZitiqIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIFR3ZWFrcyIsCiAgImEiOiAi2KrYudiv2YrZhNin2KogV2luZG93cyIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBPcHRpbWl6ZXIiLAogICJhIjogItmF2K3Ys9mR2YYgV2luZG93cyIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbCBQcm9ncmFtcyIsCiAgImEiOiAi2KrYq9io2YrYqiDYp9mE2KjYsdin2YXYrCIKIH0sCiB7CiAgImUiOiAiQ3VzdG9tIENvbW1hbmRzIiwKICAiYSI6ICLYp9mE2KPZiNin2YXYsSDYp9mE2YXYrti12LXYqSIKIH0sCiB7CiAgImUiOiAiU1lTVEVNIiwKICAiYSI6ICLYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIlJlcG9ydHMgJiBMb2dzIiwKICAiYSI6ICLYp9mE2KrZgtin2LHZitixINmI2KfZhNiz2KzZhNin2KoiCiB9LAogewogICJlIjogIlNldHRpbmdzIiwKICAiYSI6ICLYp9mE2KXYudiv2KfYr9in2KoiCiB9LAogewogICJlIjogIklUIFN1cHBvcnQgJiBNYWludGVuYW5jZSBDZW50ZXIiLAogICJhIjogItmF2LHZg9iyINin2YTYr9i52YUg2KfZhNmB2YbZiiDZiNin2YTYtdmK2KfZhtipIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IGFzIEFkbWluaXN0cmF0b3IiLAogICJhIjogItil2LnYp9iv2Kkg2KfZhNiq2LTYutmK2YQg2YPZhdiz2KTZiNmEIgogfSwKIHsKICAiZSI6ICJMaW1pdGVkIG1vZGU6IG1haW50ZW5hbmNlLCBmaXJld2FsbCwgcHJpbnRlci1zcG9vbGVyIGFuZCBhY2NvdW50IGFjdGlvbnMgbmVlZCBBZG1pbmlzdHJhdG9yIHJpZ2h0cy4gUmVhZC1vbmx5IHRvb2xzIHN0aWxsIHdvcmsuIiwKICAiYSI6ICLZiNi22Lkg2YXYrdiv2YjYrzog2KPZiNin2YXYsSDYp9mE2LXZitin2YbYqSDZiNin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2Yog2YjYp9mE2LfYp9io2LnYp9iqINmI2KfZhNit2LPYp9io2KfYqiDYqtit2KrYp9isINi12YTYp9it2YrYp9iqINin2YTZhdiz2KTZiNmELiDYo9iv2YjYp9iqINin2YTZgtix2KfYodipINmB2YLYtyDYqti52YXZhC4iCiB9LAogewogICJlIjogIldlbGNvbWUgdG8gSVQgSGVscCBEZXNrIFBybyIsCiAgImEiOiAi2YXYsdit2KjZi9inINio2YMg2YHZiiBJVCBIZWxwIERlc2sgUHJvIgogfSwKIHsKICAiZSI6ICJZb3VyIGNlbnRyYWxpemVkIElUIHN1cHBvcnQgYW5kIG1haW50ZW5hbmNlIHdvcmtzcGFjZS4iLAogICJhIjogItmF2LPYp9it2Kkg2LnZhdmE2YMg2KfZhNmF2LHZg9iy2YrYqSDZhNmE2K/YudmFINin2YTZgdmG2Yog2YjYp9mE2LXZitin2YbYqS4iCiB9LAogewogICJlIjogIkNPTVBVVEVSIiwKICAiYSI6ICLYp9mE2KzZh9in2LIiCiB9LAogewogICJlIjogIk5vdCBzY2FubmVkIiwKICAiYSI6ICLZhNmFINmK2KrZhSDYp9mE2YHYrdi1IgogfSwKIHsKICAiZSI6ICJXSU5ET1dTIiwKICAiYSI6ICLZiNmK2YbYr9mI2LIiCiB9LAogewogICJlIjogIklOU1RBTExFRCBSQU0iLAogICJhIjogItin2YTYsNin2YPYsdipIChSQU0pIgogfSwKIHsKICAiZSI6ICJTRVJJQUwgTlVNQkVSIiwKICAiYSI6ICLYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YoiCiB9LAogewogICJlIjogIlBST0NFU1NPUiIsCiAgImEiOiAi2KfZhNmF2LnYp9mE2KwiCiB9LAogewogICJlIjogIlVQVElNRSIsCiAgImEiOiAi2YXYr9ipINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJTWVNURU0gRFJJVkUiLAogICJhIjogItmC2LHYtSDYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIklQdjQgQUREUkVTUyIsCiAgImEiOiAi2LnZhtmI2KfZhiBJUHY0IgogfSwKIHsKICAiZSI6ICJQUklWSUxFR0VTIiwKICAiYSI6ICLYp9mE2LXZhNin2K3Zitin2KoiCiB9LAogewogICJlIjogIlN5c3RlbSBPdmVydmlldyIsCiAgImEiOiAi2YXZhNiu2LUg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSdW4gYSBkaWFnbm9zdGljIHNjYW4gdG8gY29sbGVjdCBzeXN0ZW0sIGhhcmR3YXJlLCBkaXNrLCBuZXR3b3JrIGFuZCBoZWFsdGgtZmluZGluZyBpbmZvcm1hdGlvbi4gVGhlIHNjYW4gcnVucyBpbiB0aGUgYmFja2dyb3VuZC4iLAogICJhIjogIti02LrZkdmEINmB2K3YtSDYp9mE2KrYtNiu2YrYtSDZhNis2YXYuSDZhdi52YTZiNmF2KfYqiDYp9mE2YbYuNin2YUg2YjYp9mE2LnYqtin2K8g2YjYp9mE2KPZgtix2KfYtSDZiNin2YTYtNio2YPYqSDZiNmG2KrYp9im2Kwg2KfZhNmB2K3YtSDYp9mE2LXYrdmKLiDYp9mE2YHYrdi1INmK2LnZhdmEINmB2Yog2KfZhNiu2YTZgdmK2KkuIgogfSwKIHsKICAiZSI6ICJSdW4gU3lzdGVtIERpYWdub3N0aWNzIiwKICAiYSI6ICLYqti02LrZitmEINiq2LTYrtmK2LUg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIFN1bW1hcnkiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNmF2YTYrti1IgogfSwKIHsKICAiZSI6ICJSZXBvcnRzIEZvbGRlciIsCiAgImEiOiAi2YXYrNmE2K8g2KfZhNiq2YLYp9ix2YrYsSIKIH0sCiB7CiAgImUiOiAiQ29weSIsCiAgImEiOiAi2YbYs9iuIgogfSwKIHsKICAiZSI6ICJSdW4gRGlhZ25vc3RpY3MiLAogICJhIjogItiq2LTYutmK2YQg2KfZhNiq2LTYrtmK2LUiCiB9LAogewogICJlIjogIkRpYWdub3N0aWNzIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYqti02K7Ziti1INmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiUGljayB0aGUgcHJvYmxlbSB0aGUgdXNlciByZXBvcnRzIGFuZCBwcmVzcyBSdW4gRml4LiBFYWNoIGZpeCBydW5zIHRoZSB1c3VhbCB0cm91Ymxlc2hvb3Rpbmcgc3RlcHMgZm9yIHlvdSBhbmQgc2hvd3Mgd2hhdCBpdCBmb3VuZC4iLAogICJhIjogItin2K7YqtixINin2YTZhdi02YPZhNipINin2YTYqtmKINmK2LTYqtmD2Yog2YXZhtmH2Kcg2KfZhNmF2LPYqtiu2K/ZhSDZiNin2LbYuti3INiq2LTYutmK2YQg2KfZhNit2YQuINmD2YQg2K3ZhCDZitmG2YHYsCDYrti32YjYp9iqINin2YTZgdit2LUg2KfZhNmF2LnYqtin2K/YqSDZiNmK2LnYsdi2INmF2Kcg2YjYrNiv2YcuIgogfSwKIHsKICAiZSI6ICJQcm9ibGVtIiwKICAiYSI6ICLYp9mE2YXYtNmD2YTYqSIKIH0sCiB7CiAgImUiOiAiV2hhdCB0aGUgZml4IGRvZXMiLAogICJhIjogItmF2KfYsNinINmK2YHYudmEINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJSdW4gRml4IiwKICAiYSI6ICLYqti02LrZitmEINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJBZGQgUmVzdWx0IHRvIFNlcnZpY2UgTG9nIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTZhtiq2YrYrNipINil2YTZiSDYs9is2YQg2KfZhNiu2K/ZhdipIgogfSwKIHsKICAiZSI6ICJDbGVhciBPdXRwdXQiLAogICJhIjogItmF2LPYrSDYp9mE2YbYqtin2KbYrCIKIH0sCiB7CiAgImUiOiAiRml4IHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYrdmEINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiQ2xpZW50IC8gdXNlciIsCiAgImEiOiAi2KfZhNi52YXZitmEIC8g2KfZhNmF2LPYqtiu2K/ZhSIKIH0sCiB7CiAgImUiOiAiRGV2aWNlIiwKICAiYSI6ICLYp9mE2KzZh9in2LIiCiB9LAogewogICJlIjogIlRlY2huaWNpYW4iLAogICJhIjogItin2YTZgdmG2YoiCiB9LAogewogICJlIjogIklzc3VlICh3aGF0IHRoZSB1c2VyIHJlcG9ydGVkKSIsCiAgImEiOiAi2KfZhNmF2LTZg9mE2KkgKNmD2YXYpyDYo9io2YTYuiDYp9mE2YXYs9iq2K7Yr9mFKSIKIH0sCiB7CiAgImUiOiAiQWN0aW9uIHRha2VuIiwKICAiYSI6ICLYp9mE2KXYrNix2KfYoSDYp9mE2YXYqtiu2LAiCiB9LAogewogICJlIjogIlN0YXR1czoiLAogICJhIjogItin2YTYrdin2YTYqToiCiB9LAogewogICJlIjogIkRvbmUiLAogICJhIjogItiq2YUiCiB9LAogewogICJlIjogIlBlbmRpbmciLAogICJhIjogItmF2LnZhNmR2YIiCiB9LAogewogICJlIjogIkVzY2FsYXRlZCIsCiAgImEiOiAi2KrZhSDYp9mE2KrYtdi52YrYryIKIH0sCiB7CiAgImUiOiAiQWRkIEVudHJ5IiwKICAiYSI6ICLYpdi22KfZgdipINiz2KzZhCIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIFNlbGVjdGVkIiwKICAiYSI6ICLYqtit2K/ZitirINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiQ2xlYXIgRm9ybSIsCiAgImEiOiAi2YXYs9itINin2YTZhtmF2YjYsNisIgogfSwKIHsKICAiZSI6ICJEZXZpY2UgSGVhbHRoIFJlcG9ydCIsCiAgImEiOiAi2KrZgtix2YrYsSDYtdit2Kkg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJTZWFyY2g6IiwKICAiYSI6ICLYqNit2Ks6IgogfSwKIHsKICAiZSI6ICJEYXRlIiwKICAiYSI6ICLYp9mE2KrYp9ix2YrYriIKIH0sCiB7CiAgImUiOiAiQ2xpZW50IiwKICAiYSI6ICLYp9mE2LnZhdmK2YQiCiB9LAogewogICJlIjogIklzc3VlIiwKICAiYSI6ICLYp9mE2YXYtNmD2YTYqSIKIH0sCiB7CiAgImUiOiAiQWN0aW9uIiwKICAiYSI6ICLYp9mE2KXYrNix2KfYoSIKIH0sCiB7CiAgImUiOiAiU3RhdHVzIiwKICAiYSI6ICLYp9mE2K3Yp9mE2KkiCiB9LAogewogICJlIjogIlRlY2giLAogICJhIjogItin2YTZgdmG2YoiCiB9LAogewogICJlIjogIkxvYWQgU2VsZWN0ZWQgdG8gRm9ybSIsCiAgImEiOiAi2KrYrdmF2YrZhCDYp9mE2YXYrdiv2K8g2YHZiiDYp9mE2YbZhdmI2LDYrCIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIFNlbGVjdGVkIiwKICAiYSI6ICLYrdiw2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgdG8gQ1NWIiwKICAiYSI6ICLYqti12K/ZitixIENTViIKIH0sCiB7CiAgImUiOiAiUmVwb3J0IGFuZCBleHBvcnQgcmVzdWx0cyB3aWxsIGFwcGVhciBoZXJlLi4uIiwKICAiYSI6ICLYs9iq2LjZh9ixINmG2KrYp9im2Kwg2KfZhNiq2YLYsdmK2LEg2YjYp9mE2KrYtdiv2YrYsSDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIlNjYW4gdGhlIGxvY2FsIG5ldHdvcmsiLAogICJhIjogItmB2K3YtSDYp9mE2LTYqNmD2Kkg2KfZhNmF2K3ZhNmK2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgcmFuZ2UgKHRoZSBmaXJzdCB0aHJlZSBudW1iZXJzIG9mIHRoZSBJUCBhZGRyZXNzOyB0aGUgcmFuZ2UgaXMgZmlsbGVkIGluIGF1dG9tYXRpY2FsbHkpLiIsCiAgImEiOiAi2YbYt9in2YIg2KfZhNi02KjZg9ipICjYo9mI2YQg2KvZhNin2KvYqSDYo9ix2YLYp9mFINmF2YYg2LnZhtmI2KfZhiBJUNibINmK2Y/ZhdmE2KMg2KrZhNmC2KfYptmK2YvYpykuIgogfSwKIHsKICAiZSI6ICJTY2FuIE5ldHdvcmsiLAogICJhIjogItmB2K3YtSDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIlBvcnQgY2hlY2siLAogICJhIjogItmB2K3YtSDYp9mE2YXZhtin2YHYsCIKIH0sCiB7CiAgImUiOiAiSG9zdCBuYW1lIG9yIElQLCBhbmQgdGhlIHBvcnRzIHRvIHRlc3Qgc2VwYXJhdGVkIGJ5IGNvbW1hcyAoODAgd2ViLCA0NDUgZmlsZSBzaGFyaW5nLCAzMzg5IHJlbW90ZSBkZXNrdG9wLCA5MTAwIG5ldHdvcmsgcHJpbnRlcikuIiwKICAiYSI6ICLYp9iz2YUg2KfZhNis2YfYp9iyINij2YggSVDYjCDZiNin2YTZhdmG2KfZgdiwINin2YTZhdix2KfYryDYp9iu2KrYqNin2LHZh9inINmF2YHYtdmI2YTYqSDYqNmB2YjYp9i12YQgKDgwINmI2YrYqNiMIDQ0NSDZhdi02KfYsdmD2Kkg2YXZhNmB2KfYqtiMIDMzODkg2LPYt9itINin2YTZhdmD2KrYqCDYp9mE2KjYudmK2K/YjCA5MTAwINi32KfYqNi52Kkg2LTYqNmD2KkpLiIKIH0sCiB7CiAgImUiOiAiSG9zdDoiLAogICJhIjogItin2YTYrNmH2KfYsjoiCiB9LAogewogICJlIjogIlBvcnRzOiIsCiAgImEiOiAi2KfZhNmF2YbYp9mB2LA6IgogfSwKIHsKICAiZSI6ICJDaGVjayBQb3J0cyIsCiAgImEiOiAi2YHYrdi1INin2YTZhdmG2KfZgdiwIgogfSwKIHsKICAiZSI6ICJJbnRlcm5ldCBzcGVlZCIsCiAgImEiOiAi2LPYsdi52Kkg2KfZhNil2YbYqtix2YbYqiIKIH0sCiB7CiAgImUiOiAiTWVhc3VyZXMgdGhlIGxhdGVuY3kgYW5kIHRoZSBkb3dubG9hZCBzcGVlZCAoZG93bmxvYWRzIGEgMjUgTUIgdGVzdCBmaWxlKS4iLAogICJhIjogItmK2YLZitizINiy2YXZhiDYp9mE2KfYs9iq2KzYp9io2Kkg2YjYs9ix2LnYqSDYp9mE2KrYrdmF2YrZhCAo2YrYrdmF2ZHZhCDZhdmE2YEg2KfYrtiq2KjYp9ixIDI1INmF2YrYrNinKS4iCiB9LAogewogICJlIjogIlJ1biBTcGVlZCBUZXN0IiwKICAiYSI6ICLYp9iu2KrYqNin2LEg2KfZhNiz2LHYudipIgogfSwKIHsKICAiZSI6ICJSZXN1bHRzIiwKICAiYSI6ICLYp9mE2YbYqtin2KbYrCIKIH0sCiB7CiAgImUiOiAiQ2xlYXIiLAogICJhIjogItmF2LPYrSIKIH0sCiB7CiAgImUiOiAiU2NhbiByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYp9mE2YHYrdi1INmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiRHJpdmVycyIsCiAgImEiOiAi2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJGaW5kIFByb2JsZW0gRGV2aWNlcyIsCiAgImEiOiAi2KfZhNio2K3YqyDYudmGINij2KzZh9iy2Kkg2KjZh9inINmF2LTYp9mD2YQiCiB9LAogewogICJlIjogIkJhY2sgVXAgQWxsIERyaXZlcnMiLAogICJhIjogItmG2LPYriDYp9it2KrZitin2LfZiiDZhNmD2YQg2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJPcGVuIEJhY2t1cHMgRm9sZGVyIiwKICAiYSI6ICLZgdiq2K0g2YXYrNmE2K8g2KfZhNmG2LPYriDYp9mE2KfYrdiq2YrYp9i32YrYqSIKIH0sCiB7CiAgImUiOiAiUmVwb3J0cyIsCiAgImEiOiAi2KfZhNiq2YLYp9ix2YrYsSIKIH0sCiB7CiAgImUiOiAiQmF0dGVyeSBSZXBvcnQiLAogICJhIjogItiq2YLYsdmK2LEg2KfZhNio2LfYp9ix2YrYqSIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbGVkIFByb2dyYW1zIChDU1YpIiwKICAiYSI6ICLYp9mE2KjYsdin2YXYrCDYp9mE2YXYq9io2KrYqSAoQ1NWKSIKIH0sCiB7CiAgImUiOiAiRnVsbCBEZXZpY2UgSW52ZW50b3J5IiwKICAiYSI6ICLYrNix2K8g2KfZhNis2YfYp9iyINin2YTZg9in2YXZhCIKIH0sCiB7CiAgImUiOiAiT25lIGNsaWNrIHJlYWRzIHRoaXMgUEM6IHNlcmlhbHMsIHNwZWNzLCBSQU0sIGRpc2tzLCBncmFwaGljcywgZXZlcnkgbW9uaXRvciAobW9kZWwgYW5kIHNlcmlhbCksIHBvcnRzIGFuZCBjb25uZWN0aW9ucywgYW5kIGFsbCBpbnN0YWxsZWQgc29mdHdhcmUuIEl0IG9wZW5zIGFuIEhUTUwgcmVwb3J0IChwcmludCBpdCB0byBQREYpIGFuZCBhbHNvIHNhdmVzIGFuIG9yZ2FuaXNlZCBFeGNlbCBmaWxlIGFuZCBhIG9uZS1yb3cgQ1NWIGZvciB5b3VyIGludmVudG9yeSBzaGVldC4iLAogICJhIjogItio2LbYuti32Kkg2YjYp9it2K/YqSDZitmC2LHYoyDZh9iw2Kcg2KfZhNis2YfYp9iyOiDYp9mE2KPYsdmC2KfZhSDYp9mE2KrYs9mE2LPZhNmK2Kkg2YjYp9mE2YXZiNin2LXZgdin2Kog2YjYp9mE2LDYp9mD2LHYqSDZiNin2YTYo9mC2LHYp9i1INmI2KfZhNmD2LHYqiDYp9mE2LHYs9mI2YXZiiDZiNmD2YQg2LTYp9i02KkgKNin2YTYt9ix2KfYsiDZiNin2YTYsdmC2YUg2KfZhNiq2LPZhNiz2YTZiikg2YjYp9mE2YXZhtin2YHYsCDZiNin2YTYp9iq2LXYp9mE2KfYqiDZiNmD2YQg2KfZhNio2LHYp9mF2Kwg2KfZhNmF2KvYqNiq2KkuINmK2YHYqtitINiq2YLYsdmK2LEgSFRNTCAo2KfYt9io2LnZhyBQREYpINmI2YrYrdmB2Lgg2KPZiti22Kcg2YXZhNmBIEV4Y2VsINmF2YbYuNmFINmI2LPYt9ixIENTViDZhNis2K/ZiNmEINin2YTYrNix2K8uIgogfSwKIHsKICAiZSI6ICJDcmVhdGUgRnVsbCBJbnZlbnRvcnkgUmVwb3J0IiwKICAiYSI6ICLYpdmG2LTYp9ihINiq2YLYsdmK2LEg2KfZhNis2LHYryDYp9mE2YPYp9mF2YQiCiB9LAogewogICJlIjogIlVzZXIgbmFtZSBmb3IgdGhpcyByZXBvcnQgKGZyb20gdGhlIFdpbmRvd3MgcHJvZmlsZSwgeW91IGNhbiBlZGl0IGl0KS4gVGhlIGZpbGVzIGFyZSBzYXZlZCB3aXRoIHRoaXMgbmFtZSBpbiB0aGUgSW52ZW50b3J5IGRhdGEgZm9sZGVyLiIsCiAgImEiOiAi2KfYs9mFINin2YTZhdiz2KrYrtiv2YUg2YTZh9iw2Kcg2KfZhNiq2YLYsdmK2LEgKNmK2KTYrtiwINmF2YYg2YXZhNmBINmI2YrZhtiv2YjYsiDZiNmK2YXZg9mG2YMg2KrYudiv2YrZhNmHKS4g2KrZj9it2YHYuCDYp9mE2YXZhNmB2KfYqiDYqNmH2LDYpyDYp9mE2KfYs9mFINmB2Yog2YXYrNmE2K8g2KjZitin2YbYp9iqINin2YTYrNix2K8uIgogfSwKIHsKICAiZSI6ICJNb25pdG9ycyAoTW9kZWwgYW5kIFNlcmlhbCkiLAogICJhIjogItin2YTYtNin2LTYp9iqICjYp9mE2LfYsdin2LIg2YjYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YopIgogfSwKIHsKICAiZSI6ICJNT05JVE9SIChNT0RFTCBBTkQgU0VSSUFMKSIsCiAgImEiOiAi2KfZhNi02KfYtNipICjYp9mE2LfYsdin2LIg2YjYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YopIgogfSwKIHsKICAiZSI6ICJSZWNlbnQgU3lzdGVtIEVycm9ycyIsCiAgImEiOiAi2KPYrdiv2Ksg2KPYrti32KfYoSDYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIlJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDYp9mE2YbYqtin2KbYrCDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIlRlc3QgQ29ubmVjdGlvbiIsCiAgImEiOiAi2KfYrtiq2KjYp9ixINin2YTYp9iq2LXYp9mEIgogfSwKIHsKICAiZSI6ICJTeXN0ZW0gSW5mbyIsCiAgImEiOiAi2YXYudmE2YjZhdin2Kog2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJTaWduZWQtaW4gVXNlcnMiLAogICJhIjogItin2YTZhdiz2KrYrtiv2YXZiNmGINin2YTZhdiq2LXZhNmI2YYiCiB9LAogewogICJlIjogIlVwZGF0ZSBHcm91cCBQb2xpY3kiLAogICJhIjogItiq2K3Yr9mK2Ksg2LPZitin2LPYp9iqINin2YTZhdis2YXZiNi52KkiCiB9LAogewogICJlIjogIk9wZW4iLAogICJhIjogItmB2KrYrSIKIH0sCiB7CiAgImUiOiAiUmVtb3RlIERlc2t0b3AiLAogICJhIjogItiz2LfYrSDYp9mE2YXZg9iq2Kgg2KfZhNio2LnZitivIgogfSwKIHsKICAiZSI6ICJSZW1vdGUgQXNzaXN0YW5jZSIsCiAgImEiOiAi2KfZhNmF2LPYp9i52K/YqSDYudmGINio2LnYryIKIH0sCiB7CiAgImUiOiAiT3BlbiBDJCBTaGFyZSIsCiAgImEiOiAi2YHYqtitINin2YTZhdi02KfYsdmD2KkgQyQiCiB9LAogewogICJlIjogIlBvd2VyIiwKICAiYSI6ICLYp9mE2LfYp9mC2KkiCiB9LAogewogICJlIjogIlJlc3RhcnQgYW5kIHNodXRkb3duIHN0YXJ0IGEgMzAgc2Vjb25kIGNvdW50ZG93biwgc28gdGhlIHVzZXIgc2VlcyBhIHdhcm5pbmcuIFlvdSBjYW4gY2FuY2VsIGl0LiIsCiAgImEiOiAi2KXYudin2K/YqSDYp9mE2KrYtNi62YrZhCDZiNin2YTYpdmK2YLYp9mBINmK2KjYr9ii2YYg2LnYr9mL2ZHYpyDYqtmG2KfYstmE2YrZi9inIDMwINir2KfZhtmK2Kkg2YTZitix2Ykg2KfZhNmF2LPYqtiu2K/ZhSDYqtit2LDZitix2YvYpy4g2YrZhdmD2YbZgyDYpdmE2LrYp9ik2YcuIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IiwKICAiYSI6ICLYpdi52KfYr9ipINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJTaHV0IERvd24iLAogICJhIjogItil2YrZgtin2YEg2KfZhNiq2LTYutmK2YQiCiB9LAogewogICJlIjogIkNhbmNlbCBTaHV0ZG93biIsCiAgImEiOiAi2KXZhNi62KfYoSDYp9mE2KXZitmC2KfZgSIKIH0sCiB7CiAgImUiOiAiUnVuIGEgUG93ZXJTaGVsbCBjb21tYW5kIG9uIHRoZSByZW1vdGUgUEMiLAogICJhIjogItiq2LTYutmK2YQg2KPZhdixIFBvd2VyU2hlbGwg2LnZhNmJINin2YTYrNmH2KfYsiDYp9mE2KjYudmK2K8iCiB9LAogewogICJlIjogIlJ1biBDb21tYW5kIiwKICAiYSI6ICLYqti02LrZitmEINin2YTYo9mF2LEiCiB9LAogewogICJlIjogIlJlbW90aW5nIHNldHVwIiwKICAiYSI6ICLYpdi52K/Yp9ivINin2YTYqtit2YPZhSDYudmGINio2LnYryIKIH0sCiB7CiAgImUiOiAiRW5hYmxlIFJlbW90aW5nIG9uIFRoaXMgUEMiLAogICJhIjogItiq2YHYudmK2YQg2KfZhNiq2K3Zg9mFINi52YYg2KjYudivINi52YTZiSDZh9iw2Kcg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJBZGQgQ29tcHV0ZXIgdG8gVHJ1c3RlZEhvc3RzIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTYrNmH2KfYsiDYpdmE2YkgVHJ1c3RlZEhvc3RzIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIGFkYXB0ZXIgaW5mb3JtYXRpb24gYW5kIGNvbm5lY3Rpdml0eSB0cm91Ymxlc2hvb3RpbmcuIiwKICAiYSI6ICLZhdi52YTZiNmF2KfYqiDZg9ix2YjYqiDYp9mE2LTYqNmD2Kkg2YjYp9iz2KrZg9i02KfZgSDZhdi02KfZg9mEINin2YTYp9iq2LXYp9mELiIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBBZGFwdGVycyIsCiAgImEiOiAi2YPYsdmI2Kog2KfZhNi02KjZg9ipIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIEFkYXB0ZXJzIiwKICAiYSI6ICLYqtit2K/ZitirINin2YTZg9ix2YjYqiIKIH0sCiB7CiAgImUiOiAiQ2xpY2sgUmVmcmVzaCBBZGFwdGVycyB0byBsb2FkIG5ldHdvcmsgaW5mb3JtYXRpb24uIiwKICAiYSI6ICLYp9i22LrYtyDYqtit2K/ZitirINin2YTZg9ix2YjYqiDZhNi52LHYtiDZhdi52YTZiNmF2KfYqiDYp9mE2LTYqNmD2KkuIgogfSwKIHsKICAiZSI6ICJDb25uZWN0aXZpdHkgVGVzdCIsCiAgImEiOiAi2KfYrtiq2KjYp9ixINin2YTYp9iq2LXYp9mEIgogfSwKIHsKICAiZSI6ICJSdW4gVGVzdCIsCiAgImEiOiAi2KrYtNi62YrZhCDYp9mE2KfYrtiq2KjYp9ixIgogfSwKIHsKICAiZSI6ICJDaGVja3Mgc3RlcCBieSBzdGVwOiBkZWZhdWx0IGdhdGV3YXksIEROUyByZXNvbHV0aW9uLCB0aGVuIGludGVybmV0IGFjY2Vzcy4iLAogICJhIjogItmK2YHYrdi1INiu2LfZiNipINio2K7Yt9mI2Kk6INin2YTYqNmI2KfYqNipINin2YTYp9mB2KrYsdin2LbZitip2Iwg2KvZhSBETlPYjCDYq9mFINin2YTYpdmG2KrYsdmG2KouIgogfSwKIHsKICAiZSI6ICJQaW5nIFRlc3QiLAogICJhIjogItin2K7Yqtio2KfYsSBQaW5nIgogfSwKIHsKICAiZSI6ICJFbnRlciBhIGhvc3RuYW1lIG9yIElQIGFkZHJlc3M6IiwKICAiYSI6ICLYo9iv2K7ZhCDYp9iz2YUg2KfZhNis2YfYp9iyINij2Ygg2LnZhtmI2KfZhiBJUDoiCiB9LAogewogICJlIjogIlJ1biBQaW5nIiwKICAiYSI6ICLYqti02LrZitmEIFBpbmciCiB9LAogewogICJlIjogIkROUyBMb29rdXAiLAogICJhIjogItin2LPYqti52YTYp9mFIEROUyIKIH0sCiB7CiAgImUiOiAiRW50ZXIgYSBob3N0bmFtZToiLAogICJhIjogItij2K/YrtmEINin2LPZhSDYp9mE2YXZiNmC2Lk6IgogfSwKIHsKICAiZSI6ICJMb29rdXAgRE5TIiwKICAiYSI6ICLYp9iz2KrYudmE2KfZhSIKIH0sCiB7CiAgImUiOiAiRE5TIFNldHRpbmdzIiwKICAiYSI6ICLYpdi52K/Yp9iv2KfYqiBETlMiCiB9LAogewogICJlIjogIkNoYW5nZSB0aGUgRE5TIHNlcnZlcnMgb2YgYWxsIGNvbm5lY3RlZCBwaHlzaWNhbCBhZGFwdGVycywgb3IgY2xlYXIgdGhlIGxvY2FsIHJlc29sdmVyIGNhY2hlLiBSZXF1aXJlcyBBZG1pbmlzdHJhdG9yLiIsCiAgImEiOiAi2LrZitmR2LEg2K7ZiNin2K/ZhSBETlMg2YTZg9mEINmD2LHZiNiqINin2YTYtNio2YPYqSDYp9mE2YXYqti12YTYqdiMINij2Ygg2KfZhdiz2K0g2LDYp9mD2LHYqSBETlMg2KfZhNmF2KTZgtiq2KkuINmK2KrYt9mE2Kgg2LXZhNin2K3Zitin2Kog2KfZhNmF2LPYpNmI2YQuIgogfSwKIHsKICAiZSI6ICJVc2UgQ2xvdWRmbGFyZSAoMS4xLjEuMSkiLAogICJhIjogItin2LPYqtiu2K/Yp9mFIENsb3VkZmxhcmUgKDEuMS4xLjEpIgogfSwKIHsKICAiZSI6ICJVc2UgR29vZ2xlICg4LjguOC44KSIsCiAgImEiOiAi2KfYs9iq2K7Yr9in2YUgR29vZ2xlICg4LjguOC44KSIKIH0sCiB7CiAgImUiOiAiQXV0b21hdGljIChESENQKSIsCiAgImEiOiAi2KrZhNmC2KfYptmKIChESENQKSIKIH0sCiB7CiAgImUiOiAiRmx1c2ggRE5TIENhY2hlIiwKICAiYSI6ICLZhdiz2K0g2LDYp9mD2LHYqSBETlMiCiB9LAogewogICJlIjogIkROUyBQcm92aWRlcnMiLAogICJhIjogItmF2LLZiNiv2YggRE5TIgogfSwKIHsKICAiZSI6ICJTZWxlY3QgYSBwcm92aWRlciBhbmQgcHJlc3MgQXBwbHkuIEFwcGxpZXMgdG8gYWxsIGNvbm5lY3RlZCBwaHlzaWNhbCBhZGFwdGVycy4gUmVxdWlyZXMgQWRtaW5pc3RyYXRvci4iLAogICJhIjogItin2K7YqtixINin2YTZhdiy2YjYryDZiNin2LbYuti3INiq2LfYqNmK2YIuINmK2Y/Yt9io2Y7ZkdmCINi52YTZiSDZg9mEINmD2LHZiNiqINin2YTYtNio2YPYqSDYp9mE2YXYqti12YTYqS4g2YrYqti32YTYqCDYtdmE2KfYrdmK2KfYqiDYp9mE2YXYs9ik2YjZhC4iCiB9LAogewogICJlIjogIlByb3ZpZGVyIiwKICAiYSI6ICLYp9mE2YXYstmI2K8iCiB9LAogewogICJlIjogIlByaW1hcnkiLAogICJhIjogItin2YTYo9iz2KfYs9mKIgogfSwKIHsKICAiZSI6ICJTZWNvbmRhcnkiLAogICJhIjogItin2YTYq9in2YbZiNmKIgogfSwKIHsKICAiZSI6ICJBcHBseSBTZWxlY3RlZCBQcm92aWRlciIsCiAgImEiOiAi2KrYt9io2YrZgiDYp9mE2YXYstmI2K8g2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJRdWljayBOZXR3b3JrIENvbW1hbmRzIiwKICAiYSI6ICLYo9mI2KfZhdixINi02KjZg9ipINiz2LHZiti52KkiCiB9LAogewogICJlIjogIkVhY2ggY29tbWFuZCBydW5zIG9uIGl0cyBvd24gYW5kIGl0cyByZXN1bHQgYXBwZWFycyBpbiB0aGUgcmVzdWx0cyBib3ggYmVsb3cuIiwKICAiYSI6ICLZg9mEINij2YXYsSDZiti52YXZhCDYqNmF2YHYsdiv2Ycg2YjYqti42YfYsSDZhtiq2YrYrNiq2Ycg2YHZiiDYp9mE2YXYsdio2Lkg2KjYp9mE2KPYs9mB2YQuIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIE9wZXJhdGlvbiBSZXN1bHRzIiwKICAiYSI6ICLZhtiq2KfYptisINi52YXZhNmK2KfYqiDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgdG9vbCByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYo9iv2YjYp9iqINin2YTYtNio2YPYqSDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIkNsZWFudXAiLAogICJhIjogItin2YTYqtmG2LjZitmBIgogfSwKIHsKICAiZSI6ICJQcmV2aWV3IG9ubHkgKGRvIG5vdCBkZWxldGUgYW55dGhpbmcpIiwKICAiYSI6ICLZhdi52KfZitmG2Kkg2YHZgti3ICjYqNiv2YjZhiDYrdiw2YEg2KPZiiDYtNmK2KEpIgogfSwKIHsKICAiZSI6ICJDbGVhbiBUZW1wIEZpbGVzIiwKICAiYSI6ICLYrdiw2YEg2KfZhNmF2YTZgdin2Kog2KfZhNmF2KTZgtiq2KkiCiB9LAogewogICJlIjogIkVtcHR5IFJlY3ljbGUgQmluIiwKICAiYSI6ICLYpdmB2LHYp9i6INiz2YTYqSDYp9mE2YXYrdiw2YjZgdin2KoiCiB9LAogewogICJlIjogIkNsZWFyIEJyb3dzZXIgQ2FjaGUiLAogICJhIjogItmF2LPYrSDYsNin2YPYsdipINin2YTZhdiq2LXZgdit2KfYqiIKIH0sCiB7CiAgImUiOiAiQ2xlYXIgV2luZG93cyBVcGRhdGUgQ2FjaGUiLAogICJhIjogItmF2LPYrSDYsNin2YPYsdipIFdpbmRvd3MgVXBkYXRlIgogfSwKIHsKICAiZSI6ICJSZXBhaXIiLAogICJhIjogItin2YTYpdi12YTYp9itIgogfSwKIHsKICAiZSI6ICJGdWxsIFJlcGFpciAoRElTTSArIFNGQykiLAogICJhIjogItil2LXZhNin2K0g2LTYp9mF2YQgKERJU00gKyBTRkMpIgogfSwKIHsKICAiZSI6ICJESVNNIFJlc3RvcmVIZWFsdGgiLAogICJhIjogIkRJU00gUmVzdG9yZUhlYWx0aCIKIH0sCiB7CiAgImUiOiAiU0ZDIFNjYW4iLAogICJhIjogItmB2K3YtSBTRkMiCiB9LAogewogICJlIjogIlJlc2V0IFdpbnNvY2siLAogICJhIjogItil2LnYp9iv2Kkg2LbYqNi3IFdpbnNvY2siCiB9LAogewogICJlIjogIlJlc2V0IFRDUC9JUCIsCiAgImEiOiAi2KXYudin2K/YqSDYttio2LcgVENQL0lQIgogfSwKIHsKICAiZSI6ICJSZXNldCBXaW5kb3dzIFVwZGF0ZSIsCiAgImEiOiAi2KXYudin2K/YqSDYttio2LcgV2luZG93cyBVcGRhdGUiCiB9LAogewogICJlIjogIkluZm9ybWF0aW9uIiwKICAiYSI6ICLZhdi52YTZiNmF2KfYqiIKIH0sCiB7CiAgImUiOiAiRGlzayBTcGFjZSBSZXBvcnQiLAogICJhIjogItiq2YLYsdmK2LEg2YXYs9in2K3YqSDYp9mE2KPZgtix2KfYtSIKIH0sCiB7CiAgImUiOiAiU3RhcnR1cCBQcm9ncmFtcyIsCiAgImEiOiAi2KjYsdin2YXYrCDYqNiv2KEg2KfZhNiq2LTYutmK2YQiCiB9LAogewogICJlIjogIkNyZWF0ZSBSZXN0b3JlIFBvaW50IiwKICAiYSI6ICLYpdmG2LTYp9ihINmG2YLYt9ipINin2LPYqti52KfYr9ipIgogfSwKIHsKICAiZSI6ICJNYWludGVuYW5jZSBPdXRwdXQiLAogICJhIjogItmG2KrYp9im2Kwg2KfZhNi12YrYp9mG2KkiCiB9LAogewogICJlIjogIk1haW50ZW5hbmNlIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYtdmK2KfZhtipINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiRmlyZXdhbGwgc3RhdHVzLCBEZWZlbmRlciwgc2VjdXJpdHkgaGVhbHRoIGNoZWNrIGFuZCBwZXItYXBwbGljYXRpb24gaW50ZXJuZXQgYmxvY2tpbmcuIiwKICAiYSI6ICLYrdin2YTYqSDYp9mE2KzYr9in2LEg2KfZhNmG2KfYsdmKINmIIERlZmVuZGVyINmI2YHYrdi1INin2YTYo9mF2KfZhiDZiNit2LjYsSDYp9mE2KXZhtiq2LHZhtiqINmE2YPZhCDYqNix2YbYp9mF2KwuIgogfSwKIHsKICAiZSI6ICJTZWN1cml0eSBPdmVydmlldyIsCiAgImEiOiAi2YXZhNiu2LUg2KfZhNij2YXYp9mGIgogfSwKIHsKICAiZSI6ICJSdW4gU2VjdXJpdHkgQ2hlY2siLAogICJhIjogItiq2LTYutmK2YQg2YHYrdi1INin2YTYo9mF2KfZhiIKIH0sCiB7CiAgImUiOiAiRW5hYmxlIEZpcmV3YWxsIChhbGwgcHJvZmlsZXMpIiwKICAiYSI6ICLYqtmB2LnZitmEINin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2YogKNmD2YQg2KfZhNmF2YTZgdin2KopIgogfSwKIHsKICAiZSI6ICJVcGRhdGUgRGVmZW5kZXIgU2lnbmF0dXJlcyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYqti52LHZitmB2KfYqiBEZWZlbmRlciIKIH0sCiB7CiAgImUiOiAiRGVmZW5kZXIgUXVpY2sgU2NhbiIsCiAgImEiOiAi2YHYrdi1IERlZmVuZGVyINin2YTYs9ix2YrYuSIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgSG9zdHMgRmlsZSIsCiAgImEiOiAi2YHYrdi1INmF2YTZgSBIb3N0cyIKIH0sCiB7CiAgImUiOiAiQmxvY2sgQXBwbGljYXRpb25zIGZyb20gdGhlIEludGVybmV0IiwKICAiYSI6ICLYrdi42LEg2KfZhNio2LHYp9mF2Kwg2YXZhiDYp9mE2KXZhtiq2LHZhtiqIgogfSwKIHsKICAiZSI6ICJDcmVhdGVzIGluYm91bmQgKyBvdXRib3VuZCBibG9jayBydWxlcyBmb3IgZXZlcnkgLmV4ZSBmb3VuZCB1bmRlciB0aGUgc2VsZWN0ZWQgZm9sZGVyLiBTeXN0ZW0gZm9sZGVycyBhcmUgcHJvdGVjdGVkIGFuZCByZWZ1c2VkLiIsCiAgImEiOiAi2YrZhti02KYg2YLZiNin2LnYryDYrdi42LEg2YTZhNiv2K7ZiNmEINmI2KfZhNiu2LHZiNisINmE2YPZhCDZhdmE2YEgLmV4ZSDYr9in2K7ZhCDYp9mE2YXYrNmE2K8g2KfZhNmF2K3Yr9ivLiDZhdis2YTYr9in2Kog2KfZhNmG2LjYp9mFINmF2K3ZhdmK2Kkg2YjZhdix2YHZiNi22KkuIgogfSwKIHsKICAiZSI6ICJCcm93c2UuLi4iLAogICJhIjogItin2LPYqti52LHYp9i2Li4uIgogfSwKIHsKICAiZSI6ICJTY2FuIEZvbGRlciBTdGF0dXMiLAogICJhIjogItit2KfZhNipINin2YTZhdis2YTYryIKIH0sCiB7CiAgImUiOiAiQmxvY2sgQWxsIEVYRSIsCiAgImEiOiAi2K3YuNixINmD2YQg2YXZhNmB2KfYqiBFWEUiCiB9LAogewogICJlIjogIlVuYmxvY2sgQWxsIEVYRSIsCiAgImEiOiAi2KXZhNi62KfYoSDYrdi42LEg2YPZhCDZhdmE2YHYp9iqIEVYRSIKIH0sCiB7CiAgImUiOiAiTGlzdCBBbGwgQmxvY2sgUnVsZXMiLAogICJhIjogIti52LHYtiDZg9mEINmC2YjYp9i52K8g2KfZhNit2LjYsSIKIH0sCiB7CiAgImUiOiAiU2VjdXJpdHkgT3V0cHV0IiwKICAiYSI6ICLZhtiq2KfYptisINin2YTYo9mF2KfZhiIKIH0sCiB7CiAgImUiOiAiU2VjdXJpdHkgcmVzdWx0cyB3aWxsIGFwcGVhciBoZXJlLi4uIiwKICAiYSI6ICLYs9iq2LjZh9ixINmG2KrYp9im2Kwg2KfZhNij2YXYp9mGINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiUHJpbnRlciBkaXNjb3ZlcnksIHF1ZXVlIGFuZCBzcG9vbGVyIG1hbmFnZW1lbnQuIiwKICAiYSI6ICLYp9mD2KrYtNin2YEg2KfZhNi32KfYqNi52KfYqiDZiNil2K/Yp9ix2Kkg2YLYp9im2YXYqSDYp9mE2LfYqNin2LnYqSDZiNin2YTZgCBTcG9vbGVyLiIKIH0sCiB7CiAgImUiOiAiUmVmcmVzaCBQcmludGVycyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYp9mE2LfYp9io2LnYp9iqIgogfSwKIHsKICAiZSI6ICJTZXQgYXMgRGVmYXVsdCIsCiAgImEiOiAi2KrYudmK2YrZhiDZg9in2YHYqtix2KfYttmK2KkiCiB9LAogewogICJlIjogIlByaW50IFRlc3QgUGFnZSIsCiAgImEiOiAi2LfYqNin2LnYqSDYtdmB2K3YqSDYp9iu2KrYqNin2LEiCiB9LAogewogICJlIjogIlJlc3RhcnQgU3Bvb2xlciIsCiAgImEiOiAi2KXYudin2K/YqSDYqti02LrZitmEIFNwb29sZXIiCiB9LAogewogICJlIjogIkNsZWFyIFByaW50IFF1ZXVlIiwKICAiYSI6ICLZhdiz2K0g2YLYp9im2YXYqSDYp9mE2LfYqNin2LnYqSIKIH0sCiB7CiAgImUiOiAiRml4IEVycm9yIDB4MDAwMDAxMWIiLAogICJhIjogItil2LXZhNin2K0g2KfZhNiu2LfYoyAweDAwMDAwMTFiIgogfSwKIHsKICAiZSI6ICJQcmludGVyIiwKICAiYSI6ICLYp9mE2LfYp9io2LnYqSIKIH0sCiB7CiAgImUiOiAiRHJpdmVyIiwKICAiYSI6ICLYp9mE2KrYudix2YrZgSIKIH0sCiB7CiAgImUiOiAiUG9ydCIsCiAgImEiOiAi2KfZhNmF2YbZgdiwIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0IiwKICAiYSI6ICLYp9mB2KrYsdin2LbZitipIgogfSwKIHsKICAiZSI6ICJKb2JzIiwKICAiYSI6ICLYp9mE2YXZh9in2YUiCiB9LAogewogICJlIjogIkJhY2t1cCAmIFJlc3RvcmUgUHJpbnRlcnMiLAogICJhIjogItmG2LPYriDZiNin2LPYqtix2KzYp9i5INin2YTYt9in2KjYudin2KoiCiB9LAogewogICJlIjogIkJhY2t1cCBTZWxlY3RlZCBQcmludGVycyIsCiAgImEiOiAi2YbYs9iuINin2K3YqtmK2KfYt9mKINmE2YTYt9in2KjYudin2Kog2KfZhNmF2K3Yr9iv2KkiCiB9LAogewogICJlIjogIkZ1bGwgQmFja3VwIChQcmludEJybSkiLAogICJhIjogItmG2LPYriDYp9it2KrZitin2LfZiiDZg9in2YXZhCAoUHJpbnRCcm0pIgogfSwKIHsKICAiZSI6ICJSZXN0b3JlIFNlbGVjdGVkIEJhY2t1cCIsCiAgImEiOiAi2KfYs9iq2LHYrNin2Lkg2KfZhNmG2LPYrtipINin2YTZhdit2K/Yr9ipIgogfSwKIHsKICAiZSI6ICJSZXN0b3JlIEZyb20gRmlsZS4uLiIsCiAgImEiOiAi2KfYs9iq2LHYrNin2Lkg2YXZhiDZhdmE2YEuLi4iCiB9LAogewogICJlIjogIkRlbGV0ZSBCYWNrdXAiLAogICJhIjogItit2LDZgSDYp9mE2YbYs9iu2KkiCiB9LAogewogICJlIjogIkJhY2t1cCIsCiAgImEiOiAi2KfZhNmG2LPYrtipIgogfSwKIHsKICAiZSI6ICJUeXBlIiwKICAiYSI6ICLYp9mE2YbZiNi5IgogfSwKIHsKICAiZSI6ICJEZXRhaWxzIiwKICAiYSI6ICLYp9mE2KrZgdin2LXZitmEIgogfSwKIHsKICAiZSI6ICJBZGQgYSBOZXcgUHJpbnRlciIsCiAgImEiOiAi2KXYttin2YHYqSDYt9in2KjYudipINis2K/Zitiv2KkiCiB9LAogewogICJlIjogIlByaW50ZXIgbmFtZSAob3B0aW9uYWwpIiwKICAiYSI6ICLYp9iz2YUg2KfZhNi32KfYqNi52KkgKNin2K7YqtmK2KfYsdmKKSIKIH0sCiB7CiAgImUiOiAiSVAgYWRkcmVzcyBvciBob3N0IG5hbWUiLAogICJhIjogIti52YbZiNin2YYgSVAg2KPZiCDYp9iz2YUg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJJbnN0YWxsZWQgZHJpdmVycyAoc2VsZWN0IG9uZSkiLAogICJhIjogItin2YTYqti52LHZitmB2KfYqiDYp9mE2YXYq9io2KrYqSAo2KfYrtiq2LEg2YjYp9it2K/Zi9inKSIKIH0sCiB7CiAgImUiOiAiU291cmNlIiwKICAiYSI6ICLYp9mE2YXYtdiv2LEiCiB9LAogewogICJlIjogIlJlZnJlc2ggRHJpdmVycyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYp9mE2KrYudix2YrZgdin2KoiCiB9LAogewogICJlIjogIkluc3RhbGwgRHJpdmVyIEZyb20gLmluZi4uLiIsCiAgImEiOiAi2KrYq9io2YrYqiDYqti52LHZitmBINmF2YYg2YXZhNmBIC5pbmYuLi4iCiB9LAogewogICJlIjogIkFkZCBQcmludGVyIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTYt9in2KjYudipIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIEFkZCBQcmludGVyIFdpemFyZCIsCiAgImEiOiAi2YXYudin2YTYrCDYpdi22KfZgdipINi32KfYqNi52Kkg2YHZiiBXaW5kb3dzIgogfSwKIHsKICAiZSI6ICJQcmludGVyIE91dHB1dCIsCiAgImEiOiAi2YbYqtin2KbYrCDYp9mE2LfYp9io2LnYp9iqIgogfSwKIHsKICAiZSI6ICJQcmludGVyIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYt9in2KjYudin2Kog2YfZhtinLi4uIgogfSwKIHsKICAiZSI6ICJEb21haW4gLyB3b3JrZ3JvdXAgc3RhdHVzLCBHcm91cCBQb2xpY3kgdG9vbHMsIGRpcmVjdG9yeSB1c2VyIGxvb2t1cCBhbmQgbG9jYWwgYWNjb3VudCBtYW5hZ2VtZW50LiIsCiAgImEiOiAi2K3Yp9mE2Kkg2KfZhNiv2YjZhdmK2YYgLyDZhdis2YXZiNi52Kkg2KfZhNi52YXZhCDZiNij2K/ZiNin2Kog2LPZitin2LPYp9iqINin2YTZhdis2YXZiNi52Kkg2YjYp9mE2KjYrdirINi52YYg2KfZhNmF2LPYqtiu2K/ZhdmK2YYg2YjYpdiv2KfYsdipINin2YTYrdiz2KfYqNin2Kog2KfZhNmF2K3ZhNmK2KkuIgogfSwKIHsKICAiZSI6ICJEb21haW4gLyBXb3JrZ3JvdXAiLAogICJhIjogItin2YTYr9mI2YXZitmGIC8g2YXYrNmF2YjYudipINin2YTYudmF2YQiCiB9LAogewogICJlIjogIkNsaWNrIFJlZnJlc2ggdG8gbG9hZCBkb21haW4gaW5mb3JtYXRpb24uIiwKICAiYSI6ICLYp9i22LrYtyDYqtit2K/ZitirINmE2LnYsdi2INmF2LnZhNmI2YXYp9iqINin2YTYr9mI2YXZitmGLiIKIH0sCiB7CiAgImUiOiAiUmVmcmVzaCIsCiAgImEiOiAi2KrYrdiv2YrYqyIKIH0sCiB7CiAgImUiOiAiQ3VycmVudCBVc2VyICYgR3JvdXBzIiwKICAiYSI6ICLYp9mE2YXYs9iq2K7Yr9mFINin2YTYrdin2YTZiiDZiNmF2KzZhdmI2LnYp9iq2YciCiB9LAogewogICJlIjogIkdQVXBkYXRlIC9mb3JjZSIsCiAgImEiOiAiR1BVcGRhdGUgL2ZvcmNlIgogfSwKIHsKICAiZSI6ICJHUFJlc3VsdCBTdW1tYXJ5IiwKICAiYSI6ICLZhdmE2K7YtSBHUFJlc3VsdCIKIH0sCiB7CiAgImUiOiAiVGVzdCBTZWN1cmUgQ2hhbm5lbCIsCiAgImEiOiAi2KfYrtiq2KjYp9ixINin2YTZgtmG2KfYqSDYp9mE2KLZhdmG2KkiCiB9LAogewogICJlIjogIkRpcmVjdG9yeSBVc2VyIExvb2t1cCAoZG9tYWluLWpvaW5lZCBQQ3MpIiwKICAiYSI6ICLYp9mE2KjYrdirINi52YYg2YXYs9iq2K7Yr9mFINmB2Yog2KfZhNiv2YTZitmEICjYo9is2YfYstipINin2YTYr9mI2YXZitmGKSIKIH0sCiB7CiAgImUiOiAiTG9va3VwIiwKICAiYSI6ICLYqNit2KsiCiB9LAogewogICJlIjogIkVudGVyIGEgc0FNQWNjb3VudE5hbWUuIFJlYWQtb25seTogc2hvd3MgZW5hYmxlZCAvIGxvY2tlZCBzdGF0ZSwgcGFzc3dvcmQgYWdlIGFuZCBncm91cCBjb3VudC4iLAogICJhIjogItij2K/YrtmEIHNBTUFjY291bnROYW1lLiDZhNmE2YLYsdin2KHYqSDZgdmC2Lc6INmK2LnYsdi2INit2KfZhNipINin2YTYqtmB2LnZitmEINmI2KfZhNmC2YHZhCDZiNi52YXYsSDZg9mE2YXYqSDYp9mE2YXYsdmI2LEg2YjYudiv2K8g2KfZhNmF2KzZhdmI2LnYp9iqLiIKIH0sCiB7CiAgImUiOiAiTG9jYWwgQWNjb3VudHMiLAogICJhIjogItin2YTYrdiz2KfYqNin2Kog2KfZhNmF2K3ZhNmK2KkiCiB9LAogewogICJlIjogIlJlZnJlc2ggVXNlcnMiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNmF2LPYqtiu2K/ZhdmK2YYiCiB9LAogewogICJlIjogIkVuYWJsZSAvIERpc2FibGUgU2VsZWN0ZWQiLAogICJhIjogItiq2YHYudmK2YQgLyDYqti52LfZitmEINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiUmVzZXQgUGFzc3dvcmQiLAogICJhIjogItil2LnYp9iv2Kkg2KrYudmK2YrZhiDZg9mE2YXYqSDYp9mE2YXYsdmI2LEiCiB9LAogewogICJlIjogIlVzZXIiLAogICJhIjogItin2YTZhdiz2KrYrtiv2YUiCiB9LAogewogICJlIjogIkVuYWJsZWQiLAogICJhIjogItmF2YHYudmR2YQiCiB9LAogewogICJlIjogIkxhc3QgTG9nb24iLAogICJhIjogItii2K7YsSDYr9iu2YjZhCIKIH0sCiB7CiAgImUiOiAiUGFzc3dvcmQgU2V0IiwKICAiYSI6ICLYqtin2LHZitiuINmD2YTZhdipINin2YTZhdix2YjYsSIKIH0sCiB7CiAgImUiOiAiRGVzY3JpcHRpb24iLAogICJhIjogItin2YTZiNi12YEiCiB9LAogewogICJlIjogIkFjY291bnQgT3V0cHV0IiwKICAiYSI6ICLZhtiq2KfYptisINin2YTYrdiz2KfYqNin2KoiCiB9LAogewogICJlIjogIlF1aWNrIGZpeGVzIGZvciBjb21tb24gdXNlciByZXF1ZXN0cy4gRWFjaCBjaGFuZ2UgYXNrcyBmb3IgY29uZmlybWF0aW9uIGZpcnN0LiIsCiAgImEiOiAi2K3ZhNmI2YQg2LPYsdmK2LnYqSDZhNi32YTYqNin2Kog2KfZhNmF2LPYqtiu2K/ZhdmK2YYg2KfZhNi02KfYpti52KkuINmD2YQg2KrYutmK2YrYsSDZiti32YTYqCDYqtij2YPZitiv2YvYpyDYo9mI2YTZi9inLiIKIH0sCiB7CiAgImUiOiAiS2V5Ym9hcmQgbGFuZ3VhZ2Ugc3dpdGNoIChBbHQgKyBTaGlmdCkiLAogICJhIjogItiq2KjYr9mK2YQg2YTYutipINin2YTZg9mK2KjZiNix2K8gKEFsdCArIFNoaWZ0KSIKIH0sCiB7CiAgImUiOiAiQXBwbHkgRml4IiwKICAiYSI6ICLYqti32KjZitmCINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJSZXZlcnQgdG8gRGVmYXVsdCIsCiAgImEiOiAi2KfZhNix2KzZiNi5INmE2YTZiNi22Lkg2KfZhNin2YHYqtix2KfYttmKIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIGVkaXRpb246IHN3aXRjaCB0byBQcm8iLAogICJhIjogItil2LXYr9in2LEgV2luZG93czog2KfZhNiq2K3ZiNmK2YQg2KXZhNmJIFBybyIKIH0sCiB7CiAgImUiOiAiU2hvdyBDdXJyZW50IEVkaXRpb24iLAogICJhIjogIti52LHYtiDYp9mE2KXYtdiv2KfYsSDYp9mE2K3Yp9mE2YoiCiB9LAogewogICJlIjogIlN3aXRjaCB0byBQcm8iLAogICJhIjogItin2YTYqtit2YjZitmEINil2YTZiSBQcm8iCiB9LAogewogICJlIjogIk9mZmljZTogZml4IHVwZGF0ZS1jaGFubmVsIHBvbGljeSBibG9ja2luZyBpbnN0YWxsIiwKICAiYSI6ICJPZmZpY2U6INil2LXZhNin2K0g2LPZitin2LPYqSDZgtmG2KfYqSDYp9mE2KrYrdiv2YrYqyDYp9mE2KrZiiDYqtmF2YbYuSDYp9mE2KrYq9io2YrYqiIKIH0sCiB7CiAgImUiOiAiRml4IE9mZmljZSBVcGRhdGUgQ2hhbm5lbCIsCiAgImEiOiAi2KXYtdmE2KfYrSDZgtmG2KfYqSDYqtit2K/ZitirIE9mZmljZSIKIH0sCiB7CiAgImUiOiAiT3V0bG9vazogc2V0IE9TVCAvIFBTVCBzaXplIGxpbWl0IiwKICAiYSI6ICJPdXRsb29rOiDYqtit2K/ZitivINit2KzZhSDZhdmE2YEgT1NUIC8gUFNUIgogfSwKIHsKICAiZSI6ICJTaXplIChHQik6IiwKICAiYSI6ICLYp9mE2K3YrNmFICjYrNmK2KzYpyk6IgogfSwKIHsKICAiZSI6ICJBcHBseSBTaXplIExpbWl0IiwKICAiYSI6ICLYqti32KjZitmCINin2YTYrdivIgogfSwKIHsKICAiZSI6ICJTeXN0ZW0gdG9vbHMgYW5kIGZpeGVzIiwKICAiYSI6ICLYo9iv2YjYp9iqINmI2KXYtdmE2KfYrdin2Kog2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIGFjdGl2YXRpb24gc3RhdHVzIChyZWFkIG9ubHkpLCBXTUkgcmVwYWlyLCB0aW1lIHNlcnZlciBmaXggYW5kIHBvd2VyIHBsYW5zLiIsCiAgImEiOiAi2K3Yp9mE2Kkg2KrZhti02YrYtyBXaW5kb3dzICjZhNmE2YLYsdin2KHYqSDZgdmC2Lcp2Iwg2YjYpdi12YTYp9itIFdNSdiMINmI2LPZitix2YHYsSDYp9mE2YjZgtiq2Iwg2YjYrti32Lcg2KfZhNi32KfZgtipLiIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgQWN0aXZhdGlvbiBTdGF0dXMiLAogICJhIjogItmB2K3YtSDYrdin2YTYqSDYp9mE2KrZhti02YrYtyIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgLyBSZXBhaXIgV01JIiwKICAiYSI6ICLZgdit2LUgLyDYpdi12YTYp9itIFdNSSIKIH0sCiB7CiAgImUiOiAiVGltZSBTZXJ2ZXI6IHBvb2wubnRwLm9yZyIsCiAgImEiOiAi2LPZitix2YHYsSDYp9mE2YjZgtiqOiBwb29sLm50cC5vcmciCiB9LAogewogICJlIjogIlVsdGltYXRlIFBlcmZvcm1hbmNlOiBPbiIsCiAgImEiOiAi2KfZhNij2K/Yp9ihINin2YTYo9mC2LXZiTog2KrYtNi62YrZhCIKIH0sCiB7CiAgImUiOiAiUmVzZXQgUG93ZXIgUGxhbnMiLAogICJhIjogItil2LnYp9iv2Kkg2LbYqNi3INiu2LfYtyDYp9mE2LfYp9mC2KkiCiB9LAogewogICJlIjogIk9wZW4gV2luZG93cyBwYW5lbHMiLAogICJhIjogItmB2KrYrSDZhNmI2K3Yp9iqIFdpbmRvd3MiCiB9LAogewogICJlIjogIk15IENvbW1hbmRzIiwKICAiYSI6ICLYo9mI2KfZhdix2YoiCiB9LAogewogICJlIjogIkV2ZXJ5IGNvbW1hbmQgeW91IHNhdmUgaW4gQ3VzdG9tIENvbW1hbmRzIGFwcGVhcnMgaGVyZSBhdXRvbWF0aWNhbGx5IGFzIGEgYnV0dG9uLiBDbGljayBhIGJ1dHRvbiB0byBydW4gaXQgKHlvdSBjb25maXJtIGZpcnN0KS4iLAogICJhIjogItmD2YQg2KPZhdixINiq2K3Zgdi42Ycg2YHZiiDYp9mE2KPZiNin2YXYsSDYp9mE2YXYrti12LXYqSDZiti42YfYsSDZh9mG2Kcg2YPYstixLiDYp9i22LrYtyDYp9mE2LLYsSDZhNiq2LTYutmK2YTZhyAo2YXYuSDYqtij2YPZitivINmC2KjZhCDYp9mE2KrZhtmB2YrYsCkuIgogfSwKIHsKICAiZSI6ICJDb21tYW5kIG5hbWUiLAogICJhIjogItin2LPZhSDYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJQb3dlclNoZWxsIGNvZGUiLAogICJhIjogItmD2YjYryBQb3dlclNoZWxsIgogfSwKIHsKICAiZSI6ICJTYXZlIENvbW1hbmQiLAogICJhIjogItit2YHYuCDYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJSdW4gV2l0aG91dCBTYXZpbmciLAogICJhIjogItiq2LTYutmK2YQg2KjYr9mI2YYg2K3Zgdi4IgogfSwKIHsKICAiZSI6ICJOZXcgLyBDbGVhciBGaWVsZHMiLAogICJhIjogItis2K/ZitivIC8g2YXYs9itINin2YTYrdmC2YjZhCIKIH0sCiB7CiAgImUiOiAiU2F2ZWQgY29tbWFuZHMiLAogICJhIjogItin2YTYo9mI2KfZhdixINin2YTZhdit2YHZiNi42KkiCiB9LAogewogICJlIjogIlJ1biBTZWxlY3RlZCIsCiAgImEiOiAi2KrYtNi62YrZhCDYp9mE2YXYrdiv2K8iCiB9LAogewogICJlIjogIkVkaXQgU2VsZWN0ZWQiLAogICJhIjogItiq2LnYr9mK2YQg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgQmFja3VwIiwKICAiYSI6ICLYqti12K/ZitixINmG2LPYrtipINin2K3YqtmK2KfYt9mK2KkiCiB9LAogewogICJlIjogIkltcG9ydCIsCiAgImEiOiAi2KfYs9iq2YrYsdin2K8iCiB9LAogewogICJlIjogIk9wZW4gRm9sZGVyIiwKICAiYSI6ICLZgdiq2K0g2KfZhNmF2KzZhNivIgogfSwKIHsKICAiZSI6ICJOYW1lIiwKICAiYSI6ICLYp9mE2KfYs9mFIgogfSwKIHsKICAiZSI6ICJDb21tYW5kIiwKICAiYSI6ICLYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJTYXZlZCIsCiAgImEiOiAi2KrYp9ix2YrYriDYp9mE2K3Zgdi4IgogfSwKIHsKICAiZSI6ICJFc3NlbnRpYWwiLAogICJhIjogItij2LPYp9iz2YrYqSIKIH0sCiB7CiAgImUiOiAiUHJlZmVyZW5jZXMiLAogICJhIjogItin2YTYqtmB2LbZitmE2KfYqiIKIH0sCiB7CiAgImUiOiAiQWR2YW5jZWQgKGNhdXRpb24pIiwKICAiYSI6ICLZhdiq2YLYr9mF2KkgKNio2K3YsNixKSIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBGZWF0dXJlcyIsCiAgImEiOiAi2YXZitiy2KfYqiBXaW5kb3dzIgogfSwKIHsKICAiZSI6ICJSZW1vdmUgQnVpbHQtaW4gQXBwcyIsCiAgImEiOiAi2KXYstin2YTYqSDYp9mE2KjYsdin2YXYrCDYp9mE2YXYr9mF2KzYqSIKIH0sCiB7CiAgImUiOiAiQXBwbHkgU2VsZWN0ZWQiLAogICJhIjogItiq2LfYqNmK2YIg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJVbmRvIFNlbGVjdGVkIiwKICAiYSI6ICLYp9mE2KrYsdin2KzYuSDYudmGINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgU3RhdHVzIiwKICAiYSI6ICLZgdit2LUg2KfZhNit2KfZhNipIgogfSwKIHsKICAiZSI6ICJTZWxlY3Q6IFN0YW5kYXJkIiwKICAiYSI6ICLYqtit2K/ZitivOiDZgtmK2KfYs9mKIgogfSwKIHsKICAiZSI6ICJTZWxlY3Q6IE1pbmltYWwiLAogICJhIjogItiq2K3Yr9mK2K86INij2K/ZhtmJIgogfSwKIHsKICAiZSI6ICJTZWxlY3Q6IEFkdmFuY2VkIiwKICAiYSI6ICLYqtit2K/ZitivOiDZhdiq2YLYr9mFIgogfSwKIHsKICAiZSI6ICJDbGVhciBTZWxlY3Rpb24iLAogICJhIjogItmF2LPYrSDYp9mE2KrYrdiv2YrYryIKIH0sCiB7CiAgImUiOiAiSXRlbSIsCiAgImEiOiAi2KfZhNi52YbYtdixIgogfSwKIHsKICAiZSI6ICJJbnN0YWxsIFNlbGVjdGVkIiwKICAiYSI6ICLYqtir2KjZitiqINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiVW5pbnN0YWxsIFNlbGVjdGVkIiwKICAiYSI6ICLYpdiy2KfZhNipINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIEFsbCBQcm9ncmFtcyIsCiAgImEiOiAi2KrYrdiv2YrYqyDZg9mEINin2YTYqNix2KfZhdisIgogfSwKIHsKICAiZSI6ICJQcm9ncmFtIiwKICAiYSI6ICLYp9mE2KjYsdmG2KfZhdisIgogfSwKIHsKICAiZSI6ICJDYXRlZ29yeSIsCiAgImEiOiAi2KfZhNmB2KbYqSIKIH0sCiB7CiAgImUiOiAiTG9ncyIsCiAgImEiOiAi2KfZhNiz2KzZhNin2KoiCiB9LAogewogICJlIjogIk5ldyBEZXZpY2UgUmVwb3J0IiwKICAiYSI6ICLYqtmC2LHZitixINis2YfYp9iyINis2K/ZitivIgogfSwKIHsKICAiZSI6ICJPcGVuIEV4dGVybmFsbHkiLAogICJhIjogItmB2KrYrSDYrtin2LHYrNmK2YvYpyIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIE9sZCBGaWxlcyIsCiAgImEiOiAi2K3YsNmBINin2YTZhdmE2YHYp9iqINin2YTZgtiv2YrZhdipIgogfSwKIHsKICAiZSI6ICJGaWxlIiwKICAiYSI6ICLYp9mE2YXZhNmBIgogfSwKIHsKICAiZSI6ICJNb2RpZmllZCIsCiAgImEiOiAi2KLYrtixINiq2LnYr9mK2YQiCiB9LAogewogICJlIjogIlNpemUiLAogICJhIjogItin2YTYrdis2YUiCiB9LAogewogICJlIjogIlNlbGVjdCBhIGZpbGUgdG8gcHJldmlldyBpdCBoZXJlLiIsCiAgImEiOiAi2KfYrtiq2LEg2YXZhNmB2YvYpyDZhNmF2LnYp9mK2YbYqtmHINmH2YbYpy4iCiB9LAogewogICJlIjogIkFwcGxpY2F0aW9uIHByZWZlcmVuY2VzIGFuZCBzdG9yYWdlIHNldHRpbmdzLiIsCiAgImEiOiAi2KrZgdi22YrZhNin2Kog2KfZhNio2LHZhtin2YXYrCDZiNil2LnYr9in2K/Yp9iqINin2YTYqtiu2LLZitmGLiIKIH0sCiB7CiAgImUiOiAiQmVoYXZpb3IiLAogICJhIjogItin2YTYs9mE2YjZgyIKIH0sCiB7CiAgImUiOiAiQXNrIGZvciBjb25maXJtYXRpb24gYmVmb3JlIG1ha2luZyBjaGFuZ2VzIiwKICAiYSI6ICLYp9i32YTYqCDYqtij2YPZitiv2YvYpyDZgtio2YQg2KXYrNix2KfYoSDYp9mE2KrYutmK2YrYsdin2KoiCiB9LAogewogICJlIjogIkNyZWF0ZSBhIHJlc3RvcmUgcG9pbnQgYmVmb3JlIHJpc2t5IGFjdGlvbnMgKFdpbnNvY2sgLyBUQ1AtSVAgLyBXaW5kb3dzIFVwZGF0ZSByZXNldHMsIHByaW50ZXIgUlBDIGZpeCkiLAogICJhIjogItil2YbYtNin2KEg2YbZgti32Kkg2KfYs9iq2LnYp9iv2Kkg2YLYqNmEINin2YTYpdis2LHYp9ih2KfYqiDYp9mE2K7Yt9ix2KkgKFdpbnNvY2sgLyBUQ1AtSVAgLyBXaW5kb3dzIFVwZGF0ZSAvINil2LXZhNin2K0gUlBDINmE2YTYt9in2KjYudipKSIKIH0sCiB7CiAgImUiOiAiU2NhbiB0aGUgZGFzaGJvYXJkIHN1bW1hcnkgYXV0b21hdGljYWxseSBhdCBzdGFydHVwIiwKICAiYSI6ICLZgdit2LUg2YXZhNiu2LUg2YTZiNit2Kkg2KfZhNiq2K3Zg9mFINiq2YTZgtin2KbZitmL2Kcg2LnZhtivINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0cyIsCiAgImEiOiAi2KfZhNmC2YrZhSDYp9mE2KfZgdiq2LHYp9i22YrYqSIKIH0sCiB7CiAgImUiOiAiRGVmYXVsdCBwaW5nIGhvc3QiLAogICJhIjogIti52YbZiNin2YYgUGluZyDYp9mE2KfZgdiq2LHYp9i22YoiCiB9LAogewogICJlIjogIkRlZmF1bHQgRE5TIGxvb2t1cCBob3N0IiwKICAiYSI6ICLZhdmI2YLYuSBETlMg2KfZhNin2YHYqtix2KfYttmKIgogfSwKIHsKICAiZSI6ICJSZXRlbnRpb24iLAogICJhIjogItmF2K/YqSDYp9mE2KfYrdiq2YHYp9i4IgogfSwKIHsKICAiZSI6ICJEZWxldGUgbG9nIGZpbGVzIG9sZGVyIHRoYW4gKGRheXMsIDEtMzY1MCkiLAogICJhIjogItit2LDZgSDZhdmE2YHYp9iqINin2YTYs9is2YQg2KfZhNij2YLYr9mFINmF2YYgKNij2YrYp9mF2IwgMS0zNjUwKSIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIHJlcG9ydCBmaWxlcyBvbGRlciB0aGFuIChkYXlzLCAxLTM2NTApIiwKICAiYSI6ICLYrdiw2YEg2YXZhNmB2KfYqiDYp9mE2KrZgtin2LHZitixINin2YTYo9mC2K/ZhSDZhdmGICjYo9mK2KfZhdiMIDEtMzY1MCkiCiB9LAogewogICJlIjogIkxhbmd1YWdlIiwKICAiYSI6ICLYp9mE2YTYutipIgogfSwKIHsKICAiZSI6ICJNZW51cywgdGl0bGVzIGFuZCBidXR0b25zLiBNZXNzYWdlcyBhbmQgcmVwb3J0cyBzdGF5IGluIEVuZ2xpc2guIiwKICAiYSI6ICLYp9mE2YLZiNin2KbZhSDZiNin2YTYudmG2KfZiNmK2YYg2YjYp9mE2KPYstix2KfYsS4g2KfZhNix2LPYp9im2YQg2YjYp9mE2KrZgtin2LHZitixINiq2KjZgtmJINio2KfZhNil2YbYrNmE2YrYstmK2KkuIgogfSwKIHsKICAiZSI6ICJVcGRhdGVzIiwKICAiYSI6ICLYp9mE2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIlVwZGF0ZSBmb2xkZXIgKGEgc2hhcmVkIGZvbGRlciB3aXRoIHZlcnNpb24udHh0IGFuZCB0aGUgbmV3IGV4ZSkiLAogICJhIjogItmF2KzZhNivINin2YTYqtit2K/ZitirICjZhdis2YTYryDZhdi02KrYsdmDINmB2YrZhyB2ZXJzaW9uLnR4dCDZiNin2YTZgCBleGUg2KfZhNis2K/ZitivKSIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgZm9yIHVwZGF0ZXMgd2hlbiB0aGUgcHJvZ3JhbSBzdGFydHMiLAogICJhIjogItmB2K3YtSDYp9mE2KrYrdiv2YrYq9in2Kog2LnZhtivINiq2LTYutmK2YQg2KfZhNio2LHZhtin2YXYrCIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgZm9yIFVwZGF0ZXMiLAogICJhIjogItmB2K3YtSDYp9mE2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIlNhdmUgU2V0dGluZ3MiLAogICJhIjogItit2YHYuCDYp9mE2KXYudiv2KfYr9in2KoiCiB9LAogewogICJlIjogIlJlc3RvcmUgRGVmYXVsdHMiLAogICJhIjogItin2LPYqti52KfYr9ipINin2YTYp9mB2KrYsdin2LbZiiIKIH0sCiB7CiAgImUiOiAiU3RvcmFnZSIsCiAgImEiOiAi2KfZhNiq2K7YstmK2YYiCiB9LAogewogICJlIjogIk9wZW4gRGF0YSBGb2xkZXIiLAogICJhIjogItmB2KrYrSDZhdis2YTYryDYp9mE2KjZitin2YbYp9iqIgogfSwKIHsKICAiZSI6ICJBYm91dCIsCiAgImEiOiAi2K3ZiNmEINin2YTYqNix2YbYp9mF2KwiCiB9LAogewogICJlIjogIkFkZCBMb2NhbCBQcm9ncmFtLi4uIiwKICAiYSI6ICLYpdi22KfZgdipINio2LHZhtin2YXYrCDZhdit2YTZii4uLiIKIH0sCiB7CiAgImUiOiAiUmVtb3ZlIExvY2FsIFByb2dyYW0iLAogICJhIjogItit2LDZgSDYqNix2YbYp9mF2Kwg2YXYrdmE2YoiCiB9LAogewogICJlIjogIk15IFByb2dyYW1zIiwKICAiYSI6ICLYqNix2KfZhdis2YoiCiB9LAogewogICJlIjogIlNhZmUgbW9kZTogaGlkZSBXaW5kb3dzIFR3ZWFrcywgT3B0aW1pemVyIGFuZCBDdXN0b20gQ29tbWFuZHMiLAogICJhIjogItin2YTZiNi22Lkg2KfZhNii2YXZhjog2KXYrtmB2KfYoSDYqti52K/ZitmE2KfYqiDZiNmK2YbYr9mI2LIg2YjYp9mE2YXYrdiz2ZHZhiDZiNin2YTYo9mI2KfZhdixINin2YTZhdiu2LXYtdipIgogfSwKIHsKICAiZSI6ICJBRFZBTkNFRCAoQURNSU4pIiwKICAiYSI6ICLZhdiq2YLYr9mFICjZhNmE2YXYs9ik2YjZhCkiCiB9LAogewogICJlIjogIkZhdm9yaXRlIEZpeGVzIiwKICAiYSI6ICLYp9mE2K3ZhNmI2YQg2KfZhNmF2YHYttmE2KkiCiB9LAogewogICJlIjogIk9uZS1jbGljayBzaG9ydGN1dHMgdG8geW91ciBtb3N0IHVzZWQgcXVpY2sgZml4ZXMuIFBpbiBvciB1bnBpbiBmcm9tIHRoZSBRdWljayBGaXhlcyBwYWdlLiIsCiAgImEiOiAi2KfYrtiq2LXYp9ix2KfYqiDYqNi22LrYt9ipINmI2KfYrdiv2Kkg2YTYo9mD2KvYsSDYp9mE2K3ZhNmI2YQg2KfZhNiz2LHZiti52Kkg2KfYs9iq2K7Yr9in2YXYp9mLLiDYq9io2ZHYqiDYo9mIINij2YTYutmQINin2YTYqtir2KjZitiqINmF2YYg2LXZgdit2Kkg2KfZhNit2YTZiNmEINin2YTYs9ix2YrYudipLiIKIH0sCiB7CiAgImUiOiAiUGluIC8gVW5waW4gb24gRGFzaGJvYXJkIiwKICAiYSI6ICLYqtir2KjZitiqIC8g2KXZhNi62KfYoSDYp9mE2KrYq9io2YrYqiDZgdmKINmE2YjYrdipINin2YTYqtit2YPZhSIKIH0sCiB7CiAgImUiOiAiQ29weSBUaWNrZXQgVGV4dCIsCiAgImEiOiAi2YbYs9iuINmG2LUg2KfZhNiq2LDZg9ix2KkiCiB9LAogewogICJlIjogIkNoZWNrIFVwZGF0ZSBGb2xkZXIgU2VjdXJpdHkiLAogICJhIjogItmB2K3YtSDYo9mF2KfZhiDZgdmI2YTYr9ixINin2YTYqtit2K/Zitir2KfYqiIKIH0sCiB7CiAgImUiOiAiRXhwb3J0IFNldHRpbmdzIiwKICAiYSI6ICLYqti12K/ZitixINin2YTYpdi52K/Yp9iv2KfYqiIKIH0sCiB7CiAgImUiOiAiRXhwb3J0IGFzIEJ1aWx0LWluIFNldCIsCiAgImEiOiAi2KrYtdiv2YrYsSDZg9mF2KzZhdmI2LnYqSDZhdiv2YXYrNipIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIiwKICAiYSI6ICLYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIkFjY2VzcyBwcm9maWxlcyIsCiAgImEiOiAi2YXZhNmB2KfYqiDYp9mE2LXZhNin2K3Zitin2KoiCiB9LAogewogICJlIjogIkFjdGl2ZSBwcm9maWxlIG9uIHRoaXMgcHJvZ3JhbTogUHJvZmVzc2lvbmFsIiwKICAiYSI6ICLYp9mE2YXZhNmBINin2YTZhdmB2LnZkdmEINmB2Yog2YfYsNinINin2YTYqNix2YbYp9mF2Kw6IFByb2Zlc3Npb25hbCIKIH0sCiB7CiAgImUiOiAiQWRtaW4gJiBBY2Nlc3MiLAogICJhIjogItin2YTYpdiv2KfYsdipINmI2KfZhNi12YTYp9it2YrYp9iqIgogfSwKIHsKICAiZSI6ICJDaGFuZ2UgT3duZXIgUGFzc3dvcmQiLAogICJhIjogItiq2LrZitmK2LEg2YPZhNmF2Kkg2YXYsdmI2LEg2KfZhNmF2KfZhNmDIgogfSwKIHsKICAiZSI6ICJEZWxldGUgU2VsZWN0ZWQgUHJvZmlsZSIsCiAgImEiOiAi2K3YsNmBINin2YTZhdmE2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgUG9saWN5IGZvciBCdWlsZCIsCiAgImEiOiAi2KrYtdiv2YrYsSDYp9mE2LPZitin2LPYqSDZhNmE2KjZhtin2KEiCiB9LAogewogICJlIjogIkxvY2sgTm93IiwKICAiYSI6ICLZgtmB2YQg2KfZhNii2YYiCiB9LAogewogICJlIjogIk93bmVyIG9ubHkuIENob29zZSB3aGljaCBwYWdlcyBlYWNoIGtpbmQgb2YgdXNlciBjYW4gc2VlLiBUaGUgcHJvZ3JhbSBzdGFydHMgd2l0aCB0aGUgYWN0aXZlIHByb2ZpbGUuIExlYXZpbmcgdGhpcyBwYWdlIGxvY2tzIGl0IGFnYWluLiIsCiAgImEiOiAi2YTZhNmF2KfZhNmDINmB2YLYty4g2KfYrtiq2LEg2KfZhNi12YHYrdin2Kog2KfZhNiq2Yog2YrYsdin2YfYpyDZg9mEINmG2YjYuSDZhdmGINin2YTZhdiz2KrYrtiv2YXZitmGLiDZitio2K/YoyDYp9mE2KjYsdmG2KfZhdisINio2KfZhNmF2YTZgSDYp9mE2YXZgdi52ZHZhC4g2YXYutin2K/YsdipINmH2LDZhyDYp9mE2LXZgdit2Kkg2KrZgtmB2YTZh9inINmF2YYg2KzYr9mK2K8uIgogfSwKIHsKICAiZSI6ICJPd25lciBwYXNzd29yZCBhbmQgZGlzdHJpYnV0aW9uIiwKICAiYSI6ICLZg9mE2YXYqSDZhdix2YjYsSDYp9mE2YXYp9mE2YMg2YjYp9mE2KrZiNiy2YrYuSIKIH0sCiB7CiAgImUiOiAiUGFnZXMiLAogICJhIjogItin2YTYtdmB2K3Yp9iqIgogfSwKIHsKICAiZSI6ICJQYWdlcyBpbiB0aGUgc2VsZWN0ZWQgcHJvZmlsZSIsCiAgImEiOiAi2LXZgdit2KfYqiDYp9mE2YXZhNmBINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiUHJvZmlsZSIsCiAgImEiOiAi2KfZhNmF2YTZgSIKIH0sCiB7CiAgImUiOiAiU2F2ZSBDaGFuZ2VzIHRvIFByb2ZpbGUiLAogICJhIjogItit2YHYuCDYp9mE2KrYutmK2YrYsdin2Kog2YHZiiDYp9mE2YXZhNmBIgogfSwKIHsKICAiZSI6ICJTYXZlIGFzIE5ldyBQcm9maWxlIiwKICAiYSI6ICLYrdmB2Lgg2YPZhdmE2YEg2KzYr9mK2K8iCiB9LAogewogICJlIjogIlNlbGVjdCBhIHByb2ZpbGUgYWJvdmUsIHRpY2sgdGhlIHBhZ2VzIGl0IG1heSBvcGVuLCB0aGVuIFNhdmUgQ2hhbmdlcy4gRGFzaGJvYXJkIGlzIGFsd2F5cyB2aXNpYmxlLiBTYWZlIG1vZGUgc3RpbGwgaGlkZXMgaXRzIHBhZ2VzIG9uIHRvcCBvZiB0aGUgcHJvZmlsZS4iLAogICJhIjogItin2K7YqtixINmF2YTZgdin2Ysg2YXZhiDYp9mE2KPYudmE2YnYjCDYudmE2ZHZhSDYp9mE2LXZgdit2KfYqiDYp9mE2YXYs9mF2YjYrdipINir2YUg2KfYrdmB2LguINmE2YjYrdipINin2YTZhdi52YTZiNmF2KfYqiDYqti42YfYsSDYr9in2KbZhdin2YsuINin2YTZiNi22Lkg2KfZhNii2YXZhiDZitiu2YHZiiDYtdmB2K3Yp9iq2Ycg2YHZiNmCINin2YTZhdmE2YEuIgogfSwKIHsKICAiZSI6ICJUbyBsb2NrIGEgY29weSB5b3UgZ2l2ZSB0byBvdGhlcnM6IEV4cG9ydCBQb2xpY3ksIHNhdmUgaXQgYXMgQ29yZVxcQWNjZXNzUG9saWN5Lmpzb24sIHJlYnVpbGQgdGhlIGV4ZS4gVGhlIGV4ZSB0aGVuIGNhcnJpZXMgeW91ciBwYXNzd29yZCBoYXNoIGFuZCBwcm9maWxlcyBhbmQgbm9ib2R5IGVsc2UgY2FuIHNldCBhIHBhc3N3b3JkLiBHaXZlIHBlb3BsZSBvbmx5IHRoZSBjb21waWxlZCBleGUsIG5vdCB0aGUgc291cmNlIGZvbGRlci4gVGhpcyBpcyBhIGNvbnZlbmllbmNlIGxvY2s6IGEgcGVyc29uIHdpdGggQWRtaW5pc3RyYXRvciByaWdodHMgb24gYSBQQyBjYW4gc3RpbGwgZWRpdCBvciBkZWxldGUgZmlsZXMgaW4gdGhlIERhdGEgZm9sZGVyLiIsCiAgImEiOiAi2YTZgtmB2YQg2YbYs9iu2Kkg2KrYudi32YrZh9inINmE2LrZitix2YM6INi12K/ZkdixINin2YTYs9mK2KfYs9ipINmI2KfYrdmB2LjZh9inINio2KfYs9mFIENvcmVcXEFjY2Vzc1BvbGljeS5qc29uINir2YUg2KPYudivINio2YbYp9ihINin2YTZgCBleGUuINmK2K3ZhdmEINin2YTZgCBleGUg2KjYtdmF2Kkg2YPZhNmF2Kkg2YXYsdmI2LHZgyDZiNin2YTZhdmE2YHYp9iqINmI2YTYpyDZitiz2KrYt9mK2Lkg2KPYrdivINiq2LnZitmK2YYg2YPZhNmF2Kkg2KPYrtix2YkuINij2LnYt9mQINin2YTZhtin2LMg2YXZhNmBINin2YTZgCBleGUg2YHZgti3INmI2YTZitizINmF2KzZhNivINin2YTZhdi12K/YsS4g2YfYsNinINmC2YHZhCDZhNmE2KrZhti42YrZhSDZiNmE2YrYsyDYrdmF2KfZitipINmF2LfZhNmC2Kk6INmF2YYg2YTYr9mK2Ycg2LXZhNin2K3Zitin2Kog2YXYr9mK2LEg2LnZhNmJINin2YTYrNmH2KfYsiDZitiz2KrYt9mK2Lkg2KrYudiv2YrZhCDZhdmE2YHYp9iqIERhdGEg2KPZiCDYrdiw2YHZh9inLiIKIH0sCiB7CiAgImUiOiAiVXNlIFNlbGVjdGVkIFByb2ZpbGUiLAogICJhIjogItin2LPYqtiu2K/Yp9mFINin2YTZhdmE2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJPV05FUiIsCiAgImEiOiAi2KfZhNmF2KfZhNmDIgogfSwKIHsKICAiZSI6ICJTaW1wbGUgc2V0dGluZ3MgaW4gZ3JvdXBzLiBQcmVzcyBTYXZlIFNldHRpbmdzIHRvIGtlZXAgeW91ciBjaGFuZ2VzLiIsCiAgImEiOiAi2KXYudiv2KfYr9in2Kog2KjYs9mK2LfYqSDZgdmKINmF2KzZhdmI2LnYp9iqLiDYp9i22LrYtyDYrdmB2Lgg2KfZhNil2LnYr9in2K/Yp9iqINmE2KrYq9io2YrYqiDYqti62YrZitix2KfYqtmDLiIKIH0sCiB7CiAgImUiOiAiQnJhbmRpbmciLAogICJhIjogItin2YTZh9mI2YrYqSDZiNin2YTYtNi52KfYsSIKIH0sCiB7CiAgImUiOiAiTmFtZSBzaG93biBpbiB0aGUgcHJvZ3JhbSAoY29tcGFueSwgcGVyc29uIG9yIG9yZ2FuaXphdGlvbikiLAogICJhIjogItin2YTYp9iz2YUg2KfZhNi42KfZh9ixINmB2Yog2KfZhNio2LHZhtin2YXYrCAo2LTYsdmD2Kkg2KPZiCDYtNiu2LUg2KPZiCDZhdik2LPYs9ipKSIKIH0sCiB7CiAgImUiOiAiTG9nbyBzaG93biBpbiB0aGUgcHJvZ3JhbSIsCiAgImEiOiAi2KfZhNi02LnYp9ixINin2YTYuNin2YfYsSDZgdmKINin2YTYqNix2YbYp9mF2KwiCiB9LAogewogICJlIjogIkNob29zZSBMb2dvLi4uIiwKICAiYSI6ICLYp9iu2KrZitin2LEg2LTYudin2LEuLi4iCiB9LAogewogICJlIjogIlVzZSBEZWZhdWx0IExvZ28iLAogICJhIjogItin2LPYqtiu2K/Yp9mFINin2YTYtNi52KfYsSDYp9mE2KfZgdiq2LHYp9i22YoiCiB9LAogewogICJlIjogIlBpY3R1cmUgZmlsZXMgb25seSAocG5nLCBqcGcsIGJtcCwgZ2lmLCBpY28pLCB1cCB0byA4IE1CLiBFbXB0eSBuYW1lID0gZGVmYXVsdCBuYW1lLiIsCiAgImEiOiAi2YXZhNmB2KfYqiDYtdmI2LEg2YHZgti3IChwbmcsIGpwZywgYm1wLCBnaWYsIGljbykg2K3YqtmJIDgg2YXZitis2KcuINin2YTYp9iz2YUg2KfZhNmB2KfYsdi6ID0g2KfZhNin2LPZhSDYp9mE2KfZgdiq2LHYp9i22YouIgogfSwKIHsKICAiZSI6ICJMYW5ndWFnZSBhbmQgc3RhcnQiLAogICJhIjogItin2YTZhNi62Kkg2YjYp9mE2KjYr9ihIgogfSwKIHsKICAiZSI6ICJQYWdlIHRvIG9wZW4gd2hlbiB0aGUgcHJvZ3JhbSBzdGFydHMiLAogICJhIjogItin2YTYtdmB2K3YqSDYp9mE2KrZiiDYqtmB2KrYrSDYudmG2K8g2KrYtNi62YrZhCDYp9mE2KjYsdmG2KfZhdisIgogfSwKIHsKICAiZSI6ICJDcmVhdGUgYSByZXN0b3JlIHBvaW50IGJlZm9yZSByaXNreSBhY3Rpb25zIiwKICAiYSI6ICLYpdmG2LTYp9ihINmG2YLYt9ipINin2LPYqti52KfYr9ipINmC2KjZhCDYp9mE2KXYrNix2KfYodin2Kog2KfZhNiu2LfYsdipIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0cyBhbmQgY2xlYW51cCIsCiAgImEiOiAi2KfZhNin2YHYqtix2KfYttmK2KfYqiDZiNin2YTYqtmG2LjZitmBIgogfSwKIHsKICAiZSI6ICJCYWNrdXAgYW5kIGZvbGRlcnMiLAogICJhIjogItin2YTZhtiz2K4g2KfZhNin2K3YqtmK2KfYt9mKINmI2KfZhNmF2KzZhNiv2KfYqiIKIH0sCiB7CiAgImUiOiAiT3BlbiBMb2dzIEZvbGRlciIsCiAgImEiOiAi2YHYqtitINmF2KzZhNivINin2YTYs9is2YTYp9iqIgogfSwKIHsKICAiZSI6ICJJbXBvcnQgU2V0dGluZ3MiLAogICJhIjogItin2LPYqtmK2LHYp9ivINin2YTYpdi52K/Yp9iv2KfYqiIKIH0sCiB7CiAgImUiOiAiT25saW5lIHVwZGF0ZSBhZGRyZXNzIChodHRwczovLywgYSBwdWJsaWMgbG9jYXRpb24gd2l0aCB2ZXJzaW9uLnR4dCwgdGhlIGV4ZSBhbmQgaXRzIC5zaGEyNTYpIiwKICAiYSI6ICLYudmG2YjYp9mGINin2YTYqtit2K/ZitirINi52KjYsSDYp9mE2KXZhtiq2LHZhtiqIChodHRwczovLyDZhdmD2KfZhiDYudin2YUg2YHZitmHIHZlcnNpb24udHh0INmI2YXZhNmBIGV4ZSDZiNmF2YTZgSAuc2hhMjU2KSIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIG1vZGUiLAogICJhIjogItmI2LbYuSDYp9mE2KrYrdiv2YrYqyIKIH0sCiB7CiAgImUiOiAiTm90aWZ5IG9ubHkgKGRlZmF1bHQpOiB0ZWxsIG1lIHdoZW4gYSBuZXcgdmVyc2lvbiBleGlzdHMsIEkgY2hvb3NlIiwKICAiYSI6ICLYpdi02LnYp9ixINmB2YLYtyAo2KfZhNin2YHYqtix2KfYttmKKTog2KPYrtio2LHZhtmKINi52YbYryDZiNis2YjYryDZhtiz2K7YqSDYrNiv2YrYr9ipINmI2KPZhtinINij2YLYsdixIgogfSwKIHsKICAiZSI6ICJBdXRvbWF0aWM6IGNoZWNrIHdoZW4gdGhlIHByb2dyYW0gb3BlbnMgYW5kIGluc3RhbGwgdGhlIHVwZGF0ZSIsCiAgImEiOiAi2KrZhNmC2KfYptmKOiDYp9mB2K3YtSDYudmG2K8g2YHYqtitINin2YTYqNix2YbYp9mF2Kwg2YjYq9io2ZHYqiDYp9mE2KrYrdiv2YrYqyIKIH0sCiB7CiAgImUiOiAiTWFudWFsOiBvbmx5IHdoZW4gSSBwcmVzcyBVcGRhdGUgT25saW5lIiwKICAiYSI6ICLZitiv2YjZijog2YHZgti3INi52YbYr9mF2Kcg2KPYtti62Lcg2KrYrdiv2YrYqyDYudio2LEg2KfZhNil2YbYqtix2YbYqiIKIH0sCiB7CiAgImUiOiAiRGlzYWJsZWQ6IG5vIHVwZGF0ZSBjaGVja3MiLAogICJhIjogItmF2LnYt9mEOiDYqNiv2YjZhiDZgdit2LUg2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIlVwZGF0ZSBPbmxpbmUiLAogICJhIjogItiq2K3Yr9mK2Ksg2LnYqNixINin2YTYpdmG2KrYsdmG2KoiCiB9Cl0='
+$script:LangJsonB64 = 'WwogewogICJlIjogIkhFTFAgREVTSyIsCiAgImEiOiAi2YXZg9iq2Kgg2KfZhNmF2LPYp9i52K/YqSIKIH0sCiB7CiAgImUiOiAiUXVpY2sgRml4ZXMiLAogICJhIjogItit2YTZiNmEINiz2LHZiti52KkiCiB9LAogewogICJlIjogIlNlcnZpY2UgTG9nIiwKICAiYSI6ICLYs9is2YQg2KfZhNiu2K/ZhdipIgogfSwKIHsKICAiZSI6ICJSZW1vdGUgQ29tcHV0ZXJzIiwKICAiYSI6ICLYp9mE2KPYrNmH2LLYqSDYp9mE2KjYudmK2K/YqSIKIH0sCiB7CiAgImUiOiAiT1ZFUlZJRVciLAogICJhIjogItmG2LjYsdipINi52KfZhdipIgogfSwKIHsKICAiZSI6ICJEYXNoYm9hcmQiLAogICJhIjogItmE2YjYrdipINin2YTYqtit2YPZhSIKIH0sCiB7CiAgImUiOiAiU3lzdGVtIERpYWdub3N0aWNzIiwKICAiYSI6ICLYqti02K7Ziti1INin2YTZhti42KfZhSIKIH0sCiB7CiAgImUiOiAiVFJPVUJMRVNIT09UIiwKICAiYSI6ICLYp9iz2KrZg9i02KfZgSDYp9mE2KPYudi32KfZhCIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBUb29scyIsCiAgImEiOiAi2KPYr9mI2KfYqiDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgU2Nhbm5lciIsCiAgImEiOiAi2YXYp9iz2K0g2KfZhNi02KjZg9ipIgogfSwKIHsKICAiZSI6ICJQcmludGVyIE1hbmFnZW1lbnQiLAogICJhIjogItil2K/Yp9ix2Kkg2KfZhNi32KfYqNi52KfYqiIKIH0sCiB7CiAgImUiOiAiSGFyZHdhcmUgJiBEcml2ZXJzIiwKICAiYSI6ICLYp9mE2KPYrNmH2LLYqSDZiNin2YTYqti52LHZitmB2KfYqiIKIH0sCiB7CiAgImUiOiAiVXNlcnMgJiBEb21haW4iLAogICJhIjogItin2YTZhdiz2KrYrtiv2YXZiNmGINmI2KfZhNiv2YjZhdmK2YYgKEFjdGl2ZSBEaXJlY3RvcnkpIgogfSwKIHsKICAiZSI6ICJNQUlOVEFJTiAmIFBST1RFQ1QiLAogICJhIjogItin2YTYtdmK2KfZhtipINmI2KfZhNit2YXYp9mK2KkiCiB9LAogewogICJlIjogIkNsZWFudXAgJiBSZXBhaXIiLAogICJhIjogItin2YTYqtmG2LjZitmBINmI2KfZhNil2LXZhNin2K0iCiB9LAogewogICJlIjogIlNlY3VyaXR5ICYgRmlyZXdhbGwiLAogICJhIjogItin2YTYo9mF2KfZhiDZiNin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2YoiCiB9LAogewogICJlIjogIklOU1RBTEwiLAogICJhIjogItin2YTYqtir2KjZitiqIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIFR3ZWFrcyIsCiAgImEiOiAi2KrYudiv2YrZhNin2KogV2luZG93cyIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBPcHRpbWl6ZXIiLAogICJhIjogItmF2K3Ys9mR2YYgV2luZG93cyIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbCBQcm9ncmFtcyIsCiAgImEiOiAi2KrYq9io2YrYqiDYp9mE2KjYsdin2YXYrCIKIH0sCiB7CiAgImUiOiAiQ3VzdG9tIENvbW1hbmRzIiwKICAiYSI6ICLYp9mE2KPZiNin2YXYsSDYp9mE2YXYrti12LXYqSIKIH0sCiB7CiAgImUiOiAiU1lTVEVNIiwKICAiYSI6ICLYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIlJlcG9ydHMgJiBMb2dzIiwKICAiYSI6ICLYp9mE2KrZgtin2LHZitixINmI2KfZhNiz2KzZhNin2KoiCiB9LAogewogICJlIjogIlNldHRpbmdzIiwKICAiYSI6ICLYp9mE2KXYudiv2KfYr9in2KoiCiB9LAogewogICJlIjogIklUIFN1cHBvcnQgJiBNYWludGVuYW5jZSBDZW50ZXIiLAogICJhIjogItmF2LHZg9iyINin2YTYr9i52YUg2KfZhNmB2YbZiiDZiNin2YTYtdmK2KfZhtipIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IGFzIEFkbWluaXN0cmF0b3IiLAogICJhIjogItil2LnYp9iv2Kkg2KfZhNiq2LTYutmK2YQg2YPZhdiz2KTZiNmEIgogfSwKIHsKICAiZSI6ICJMaW1pdGVkIG1vZGU6IG1haW50ZW5hbmNlLCBmaXJld2FsbCwgcHJpbnRlci1zcG9vbGVyIGFuZCBhY2NvdW50IGFjdGlvbnMgbmVlZCBBZG1pbmlzdHJhdG9yIHJpZ2h0cy4gUmVhZC1vbmx5IHRvb2xzIHN0aWxsIHdvcmsuIiwKICAiYSI6ICLZiNi22Lkg2YXYrdiv2YjYrzog2KPZiNin2YXYsSDYp9mE2LXZitin2YbYqSDZiNin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2Yog2YjYp9mE2LfYp9io2LnYp9iqINmI2KfZhNit2LPYp9io2KfYqiDYqtit2KrYp9isINi12YTYp9it2YrYp9iqINin2YTZhdiz2KTZiNmELiDYo9iv2YjYp9iqINin2YTZgtix2KfYodipINmB2YLYtyDYqti52YXZhC4iCiB9LAogewogICJlIjogIldlbGNvbWUgdG8gSVQgSGVscCBEZXNrIFBybyIsCiAgImEiOiAi2YXYsdit2KjZi9inINio2YMg2YHZiiBJVCBIZWxwIERlc2sgUHJvIgogfSwKIHsKICAiZSI6ICJZb3VyIGNlbnRyYWxpemVkIElUIHN1cHBvcnQgYW5kIG1haW50ZW5hbmNlIHdvcmtzcGFjZS4iLAogICJhIjogItmF2LPYp9it2Kkg2LnZhdmE2YMg2KfZhNmF2LHZg9iy2YrYqSDZhNmE2K/YudmFINin2YTZgdmG2Yog2YjYp9mE2LXZitin2YbYqS4iCiB9LAogewogICJlIjogIkNPTVBVVEVSIiwKICAiYSI6ICLYp9mE2KzZh9in2LIiCiB9LAogewogICJlIjogIk5vdCBzY2FubmVkIiwKICAiYSI6ICLZhNmFINmK2KrZhSDYp9mE2YHYrdi1IgogfSwKIHsKICAiZSI6ICJXSU5ET1dTIiwKICAiYSI6ICLZiNmK2YbYr9mI2LIiCiB9LAogewogICJlIjogIklOU1RBTExFRCBSQU0iLAogICJhIjogItin2YTYsNin2YPYsdipIChSQU0pIgogfSwKIHsKICAiZSI6ICJTRVJJQUwgTlVNQkVSIiwKICAiYSI6ICLYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YoiCiB9LAogewogICJlIjogIlBST0NFU1NPUiIsCiAgImEiOiAi2KfZhNmF2LnYp9mE2KwiCiB9LAogewogICJlIjogIlVQVElNRSIsCiAgImEiOiAi2YXYr9ipINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJTWVNURU0gRFJJVkUiLAogICJhIjogItmC2LHYtSDYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIklQdjQgQUREUkVTUyIsCiAgImEiOiAi2LnZhtmI2KfZhiBJUHY0IgogfSwKIHsKICAiZSI6ICJQUklWSUxFR0VTIiwKICAiYSI6ICLYp9mE2LXZhNin2K3Zitin2KoiCiB9LAogewogICJlIjogIlN5c3RlbSBPdmVydmlldyIsCiAgImEiOiAi2YXZhNiu2LUg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSdW4gYSBkaWFnbm9zdGljIHNjYW4gdG8gY29sbGVjdCBzeXN0ZW0sIGhhcmR3YXJlLCBkaXNrLCBuZXR3b3JrIGFuZCBoZWFsdGgtZmluZGluZyBpbmZvcm1hdGlvbi4gVGhlIHNjYW4gcnVucyBpbiB0aGUgYmFja2dyb3VuZC4iLAogICJhIjogIti02LrZkdmEINmB2K3YtSDYp9mE2KrYtNiu2YrYtSDZhNis2YXYuSDZhdi52YTZiNmF2KfYqiDYp9mE2YbYuNin2YUg2YjYp9mE2LnYqtin2K8g2YjYp9mE2KPZgtix2KfYtSDZiNin2YTYtNio2YPYqSDZiNmG2KrYp9im2Kwg2KfZhNmB2K3YtSDYp9mE2LXYrdmKLiDYp9mE2YHYrdi1INmK2LnZhdmEINmB2Yog2KfZhNiu2YTZgdmK2KkuIgogfSwKIHsKICAiZSI6ICJSdW4gU3lzdGVtIERpYWdub3N0aWNzIiwKICAiYSI6ICLYqti02LrZitmEINiq2LTYrtmK2LUg2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIFN1bW1hcnkiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNmF2YTYrti1IgogfSwKIHsKICAiZSI6ICJSZXBvcnRzIEZvbGRlciIsCiAgImEiOiAi2YXYrNmE2K8g2KfZhNiq2YLYp9ix2YrYsSIKIH0sCiB7CiAgImUiOiAiQ29weSIsCiAgImEiOiAi2YbYs9iuIgogfSwKIHsKICAiZSI6ICJSdW4gRGlhZ25vc3RpY3MiLAogICJhIjogItiq2LTYutmK2YQg2KfZhNiq2LTYrtmK2LUiCiB9LAogewogICJlIjogIkRpYWdub3N0aWNzIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYqti02K7Ziti1INmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiUGljayB0aGUgcHJvYmxlbSB0aGUgdXNlciByZXBvcnRzIGFuZCBwcmVzcyBSdW4gRml4LiBFYWNoIGZpeCBydW5zIHRoZSB1c3VhbCB0cm91Ymxlc2hvb3Rpbmcgc3RlcHMgZm9yIHlvdSBhbmQgc2hvd3Mgd2hhdCBpdCBmb3VuZC4iLAogICJhIjogItin2K7YqtixINin2YTZhdi02YPZhNipINin2YTYqtmKINmK2LTYqtmD2Yog2YXZhtmH2Kcg2KfZhNmF2LPYqtiu2K/ZhSDZiNin2LbYuti3INiq2LTYutmK2YQg2KfZhNit2YQuINmD2YQg2K3ZhCDZitmG2YHYsCDYrti32YjYp9iqINin2YTZgdit2LUg2KfZhNmF2LnYqtin2K/YqSDZiNmK2LnYsdi2INmF2Kcg2YjYrNiv2YcuIgogfSwKIHsKICAiZSI6ICJQcm9ibGVtIiwKICAiYSI6ICLYp9mE2YXYtNmD2YTYqSIKIH0sCiB7CiAgImUiOiAiV2hhdCB0aGUgZml4IGRvZXMiLAogICJhIjogItmF2KfYsNinINmK2YHYudmEINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJSdW4gRml4IiwKICAiYSI6ICLYqti02LrZitmEINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJBZGQgUmVzdWx0IHRvIFNlcnZpY2UgTG9nIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTZhtiq2YrYrNipINil2YTZiSDYs9is2YQg2KfZhNiu2K/ZhdipIgogfSwKIHsKICAiZSI6ICJDbGVhciBPdXRwdXQiLAogICJhIjogItmF2LPYrSDYp9mE2YbYqtin2KbYrCIKIH0sCiB7CiAgImUiOiAiRml4IHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYrdmEINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiQ2xpZW50IC8gdXNlciIsCiAgImEiOiAi2KfZhNi52YXZitmEIC8g2KfZhNmF2LPYqtiu2K/ZhSIKIH0sCiB7CiAgImUiOiAiRGV2aWNlIiwKICAiYSI6ICLYp9mE2KzZh9in2LIiCiB9LAogewogICJlIjogIlRlY2huaWNpYW4iLAogICJhIjogItin2YTZgdmG2YoiCiB9LAogewogICJlIjogIklzc3VlICh3aGF0IHRoZSB1c2VyIHJlcG9ydGVkKSIsCiAgImEiOiAi2KfZhNmF2LTZg9mE2KkgKNmD2YXYpyDYo9io2YTYuiDYp9mE2YXYs9iq2K7Yr9mFKSIKIH0sCiB7CiAgImUiOiAiQWN0aW9uIHRha2VuIiwKICAiYSI6ICLYp9mE2KXYrNix2KfYoSDYp9mE2YXYqtiu2LAiCiB9LAogewogICJlIjogIlN0YXR1czoiLAogICJhIjogItin2YTYrdin2YTYqToiCiB9LAogewogICJlIjogIkRvbmUiLAogICJhIjogItiq2YUiCiB9LAogewogICJlIjogIlBlbmRpbmciLAogICJhIjogItmF2LnZhNmR2YIiCiB9LAogewogICJlIjogIkVzY2FsYXRlZCIsCiAgImEiOiAi2KrZhSDYp9mE2KrYtdi52YrYryIKIH0sCiB7CiAgImUiOiAiQWRkIEVudHJ5IiwKICAiYSI6ICLYpdi22KfZgdipINiz2KzZhCIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIFNlbGVjdGVkIiwKICAiYSI6ICLYqtit2K/ZitirINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiQ2xlYXIgRm9ybSIsCiAgImEiOiAi2YXYs9itINin2YTZhtmF2YjYsNisIgogfSwKIHsKICAiZSI6ICJEZXZpY2UgSGVhbHRoIFJlcG9ydCIsCiAgImEiOiAi2KrZgtix2YrYsSDYtdit2Kkg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJTZWFyY2g6IiwKICAiYSI6ICLYqNit2Ks6IgogfSwKIHsKICAiZSI6ICJEYXRlIiwKICAiYSI6ICLYp9mE2KrYp9ix2YrYriIKIH0sCiB7CiAgImUiOiAiQ2xpZW50IiwKICAiYSI6ICLYp9mE2LnZhdmK2YQiCiB9LAogewogICJlIjogIklzc3VlIiwKICAiYSI6ICLYp9mE2YXYtNmD2YTYqSIKIH0sCiB7CiAgImUiOiAiQWN0aW9uIiwKICAiYSI6ICLYp9mE2KXYrNix2KfYoSIKIH0sCiB7CiAgImUiOiAiU3RhdHVzIiwKICAiYSI6ICLYp9mE2K3Yp9mE2KkiCiB9LAogewogICJlIjogIlRlY2giLAogICJhIjogItin2YTZgdmG2YoiCiB9LAogewogICJlIjogIkxvYWQgU2VsZWN0ZWQgdG8gRm9ybSIsCiAgImEiOiAi2KrYrdmF2YrZhCDYp9mE2YXYrdiv2K8g2YHZiiDYp9mE2YbZhdmI2LDYrCIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIFNlbGVjdGVkIiwKICAiYSI6ICLYrdiw2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgdG8gQ1NWIiwKICAiYSI6ICLYqti12K/ZitixIENTViIKIH0sCiB7CiAgImUiOiAiUmVwb3J0IGFuZCBleHBvcnQgcmVzdWx0cyB3aWxsIGFwcGVhciBoZXJlLi4uIiwKICAiYSI6ICLYs9iq2LjZh9ixINmG2KrYp9im2Kwg2KfZhNiq2YLYsdmK2LEg2YjYp9mE2KrYtdiv2YrYsSDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIlNjYW4gdGhlIGxvY2FsIG5ldHdvcmsiLAogICJhIjogItmB2K3YtSDYp9mE2LTYqNmD2Kkg2KfZhNmF2K3ZhNmK2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgcmFuZ2UgKHRoZSBmaXJzdCB0aHJlZSBudW1iZXJzIG9mIHRoZSBJUCBhZGRyZXNzOyB0aGUgcmFuZ2UgaXMgZmlsbGVkIGluIGF1dG9tYXRpY2FsbHkpLiIsCiAgImEiOiAi2YbYt9in2YIg2KfZhNi02KjZg9ipICjYo9mI2YQg2KvZhNin2KvYqSDYo9ix2YLYp9mFINmF2YYg2LnZhtmI2KfZhiBJUNibINmK2Y/ZhdmE2KMg2KrZhNmC2KfYptmK2YvYpykuIgogfSwKIHsKICAiZSI6ICJTY2FuIE5ldHdvcmsiLAogICJhIjogItmB2K3YtSDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIlBvcnQgY2hlY2siLAogICJhIjogItmB2K3YtSDYp9mE2YXZhtin2YHYsCIKIH0sCiB7CiAgImUiOiAiSG9zdCBuYW1lIG9yIElQLCBhbmQgdGhlIHBvcnRzIHRvIHRlc3Qgc2VwYXJhdGVkIGJ5IGNvbW1hcyAoODAgd2ViLCA0NDUgZmlsZSBzaGFyaW5nLCAzMzg5IHJlbW90ZSBkZXNrdG9wLCA5MTAwIG5ldHdvcmsgcHJpbnRlcikuIiwKICAiYSI6ICLYp9iz2YUg2KfZhNis2YfYp9iyINij2YggSVDYjCDZiNin2YTZhdmG2KfZgdiwINin2YTZhdix2KfYryDYp9iu2KrYqNin2LHZh9inINmF2YHYtdmI2YTYqSDYqNmB2YjYp9i12YQgKDgwINmI2YrYqNiMIDQ0NSDZhdi02KfYsdmD2Kkg2YXZhNmB2KfYqtiMIDMzODkg2LPYt9itINin2YTZhdmD2KrYqCDYp9mE2KjYudmK2K/YjCA5MTAwINi32KfYqNi52Kkg2LTYqNmD2KkpLiIKIH0sCiB7CiAgImUiOiAiSG9zdDoiLAogICJhIjogItin2YTYrNmH2KfYsjoiCiB9LAogewogICJlIjogIlBvcnRzOiIsCiAgImEiOiAi2KfZhNmF2YbYp9mB2LA6IgogfSwKIHsKICAiZSI6ICJDaGVjayBQb3J0cyIsCiAgImEiOiAi2YHYrdi1INin2YTZhdmG2KfZgdiwIgogfSwKIHsKICAiZSI6ICJJbnRlcm5ldCBzcGVlZCIsCiAgImEiOiAi2LPYsdi52Kkg2KfZhNil2YbYqtix2YbYqiIKIH0sCiB7CiAgImUiOiAiTWVhc3VyZXMgdGhlIGxhdGVuY3kgYW5kIHRoZSBkb3dubG9hZCBzcGVlZCAoZG93bmxvYWRzIGEgMjUgTUIgdGVzdCBmaWxlKS4iLAogICJhIjogItmK2YLZitizINiy2YXZhiDYp9mE2KfYs9iq2KzYp9io2Kkg2YjYs9ix2LnYqSDYp9mE2KrYrdmF2YrZhCAo2YrYrdmF2ZHZhCDZhdmE2YEg2KfYrtiq2KjYp9ixIDI1INmF2YrYrNinKS4iCiB9LAogewogICJlIjogIlJ1biBTcGVlZCBUZXN0IiwKICAiYSI6ICLYp9iu2KrYqNin2LEg2KfZhNiz2LHYudipIgogfSwKIHsKICAiZSI6ICJSZXN1bHRzIiwKICAiYSI6ICLYp9mE2YbYqtin2KbYrCIKIH0sCiB7CiAgImUiOiAiQ2xlYXIiLAogICJhIjogItmF2LPYrSIKIH0sCiB7CiAgImUiOiAiU2NhbiByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYp9mE2YHYrdi1INmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiRHJpdmVycyIsCiAgImEiOiAi2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJGaW5kIFByb2JsZW0gRGV2aWNlcyIsCiAgImEiOiAi2KfZhNio2K3YqyDYudmGINij2KzZh9iy2Kkg2KjZh9inINmF2LTYp9mD2YQiCiB9LAogewogICJlIjogIkJhY2sgVXAgQWxsIERyaXZlcnMiLAogICJhIjogItmG2LPYriDYp9it2KrZitin2LfZiiDZhNmD2YQg2KfZhNiq2LnYsdmK2YHYp9iqIgogfSwKIHsKICAiZSI6ICJPcGVuIEJhY2t1cHMgRm9sZGVyIiwKICAiYSI6ICLZgdiq2K0g2YXYrNmE2K8g2KfZhNmG2LPYriDYp9mE2KfYrdiq2YrYp9i32YrYqSIKIH0sCiB7CiAgImUiOiAiUmVwb3J0cyIsCiAgImEiOiAi2KfZhNiq2YLYp9ix2YrYsSIKIH0sCiB7CiAgImUiOiAiQmF0dGVyeSBSZXBvcnQiLAogICJhIjogItiq2YLYsdmK2LEg2KfZhNio2LfYp9ix2YrYqSIKIH0sCiB7CiAgImUiOiAiSW5zdGFsbGVkIFByb2dyYW1zIChDU1YpIiwKICAiYSI6ICLYp9mE2KjYsdin2YXYrCDYp9mE2YXYq9io2KrYqSAoQ1NWKSIKIH0sCiB7CiAgImUiOiAiRnVsbCBEZXZpY2UgSW52ZW50b3J5IiwKICAiYSI6ICLYrNix2K8g2KfZhNis2YfYp9iyINin2YTZg9in2YXZhCIKIH0sCiB7CiAgImUiOiAiT25lIGNsaWNrIHJlYWRzIHRoaXMgUEM6IHNlcmlhbHMsIHNwZWNzLCBSQU0sIGRpc2tzLCBncmFwaGljcywgZXZlcnkgbW9uaXRvciAobW9kZWwgYW5kIHNlcmlhbCksIHBvcnRzIGFuZCBjb25uZWN0aW9ucywgYW5kIGFsbCBpbnN0YWxsZWQgc29mdHdhcmUuIEl0IG9wZW5zIGFuIEhUTUwgcmVwb3J0IChwcmludCBpdCB0byBQREYpIGFuZCBhbHNvIHNhdmVzIGFuIG9yZ2FuaXNlZCBFeGNlbCBmaWxlIGFuZCBhIG9uZS1yb3cgQ1NWIGZvciB5b3VyIGludmVudG9yeSBzaGVldC4iLAogICJhIjogItio2LbYuti32Kkg2YjYp9it2K/YqSDZitmC2LHYoyDZh9iw2Kcg2KfZhNis2YfYp9iyOiDYp9mE2KPYsdmC2KfZhSDYp9mE2KrYs9mE2LPZhNmK2Kkg2YjYp9mE2YXZiNin2LXZgdin2Kog2YjYp9mE2LDYp9mD2LHYqSDZiNin2YTYo9mC2LHYp9i1INmI2KfZhNmD2LHYqiDYp9mE2LHYs9mI2YXZiiDZiNmD2YQg2LTYp9i02KkgKNin2YTYt9ix2KfYsiDZiNin2YTYsdmC2YUg2KfZhNiq2LPZhNiz2YTZiikg2YjYp9mE2YXZhtin2YHYsCDZiNin2YTYp9iq2LXYp9mE2KfYqiDZiNmD2YQg2KfZhNio2LHYp9mF2Kwg2KfZhNmF2KvYqNiq2KkuINmK2YHYqtitINiq2YLYsdmK2LEgSFRNTCAo2KfYt9io2LnZhyBQREYpINmI2YrYrdmB2Lgg2KPZiti22Kcg2YXZhNmBIEV4Y2VsINmF2YbYuNmFINmI2LPYt9ixIENTViDZhNis2K/ZiNmEINin2YTYrNix2K8uIgogfSwKIHsKICAiZSI6ICJDcmVhdGUgRnVsbCBJbnZlbnRvcnkgUmVwb3J0IiwKICAiYSI6ICLYpdmG2LTYp9ihINiq2YLYsdmK2LEg2KfZhNis2LHYryDYp9mE2YPYp9mF2YQiCiB9LAogewogICJlIjogIlVzZXIgbmFtZSBmb3IgdGhpcyByZXBvcnQgKGZyb20gdGhlIFdpbmRvd3MgcHJvZmlsZSwgeW91IGNhbiBlZGl0IGl0KS4gVGhlIGZpbGVzIGFyZSBzYXZlZCB3aXRoIHRoaXMgbmFtZSBpbiB0aGUgSW52ZW50b3J5IGRhdGEgZm9sZGVyLiIsCiAgImEiOiAi2KfYs9mFINin2YTZhdiz2KrYrtiv2YUg2YTZh9iw2Kcg2KfZhNiq2YLYsdmK2LEgKNmK2KTYrtiwINmF2YYg2YXZhNmBINmI2YrZhtiv2YjYsiDZiNmK2YXZg9mG2YMg2KrYudiv2YrZhNmHKS4g2KrZj9it2YHYuCDYp9mE2YXZhNmB2KfYqiDYqNmH2LDYpyDYp9mE2KfYs9mFINmB2Yog2YXYrNmE2K8g2KjZitin2YbYp9iqINin2YTYrNix2K8uIgogfSwKIHsKICAiZSI6ICJNb25pdG9ycyAoTW9kZWwgYW5kIFNlcmlhbCkiLAogICJhIjogItin2YTYtNin2LTYp9iqICjYp9mE2LfYsdin2LIg2YjYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YopIgogfSwKIHsKICAiZSI6ICJNT05JVE9SIChNT0RFTCBBTkQgU0VSSUFMKSIsCiAgImEiOiAi2KfZhNi02KfYtNipICjYp9mE2LfYsdin2LIg2YjYp9mE2LHZgtmFINin2YTYqtiz2YTYs9mE2YopIgogfSwKIHsKICAiZSI6ICJSZWNlbnQgU3lzdGVtIEVycm9ycyIsCiAgImEiOiAi2KPYrdiv2Ksg2KPYrti32KfYoSDYp9mE2YbYuNin2YUiCiB9LAogewogICJlIjogIlJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDYp9mE2YbYqtin2KbYrCDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIlRlc3QgQ29ubmVjdGlvbiIsCiAgImEiOiAi2KfYrtiq2KjYp9ixINin2YTYp9iq2LXYp9mEIgogfSwKIHsKICAiZSI6ICJTeXN0ZW0gSW5mbyIsCiAgImEiOiAi2YXYudmE2YjZhdin2Kog2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJTaWduZWQtaW4gVXNlcnMiLAogICJhIjogItin2YTZhdiz2KrYrtiv2YXZiNmGINin2YTZhdiq2LXZhNmI2YYiCiB9LAogewogICJlIjogIlVwZGF0ZSBHcm91cCBQb2xpY3kiLAogICJhIjogItiq2K3Yr9mK2Ksg2LPZitin2LPYp9iqINin2YTZhdis2YXZiNi52KkiCiB9LAogewogICJlIjogIk9wZW4iLAogICJhIjogItmB2KrYrSIKIH0sCiB7CiAgImUiOiAiUmVtb3RlIERlc2t0b3AiLAogICJhIjogItiz2LfYrSDYp9mE2YXZg9iq2Kgg2KfZhNio2LnZitivIgogfSwKIHsKICAiZSI6ICJSZW1vdGUgQXNzaXN0YW5jZSIsCiAgImEiOiAi2KfZhNmF2LPYp9i52K/YqSDYudmGINio2LnYryIKIH0sCiB7CiAgImUiOiAiT3BlbiBDJCBTaGFyZSIsCiAgImEiOiAi2YHYqtitINin2YTZhdi02KfYsdmD2KkgQyQiCiB9LAogewogICJlIjogIlBvd2VyIiwKICAiYSI6ICLYp9mE2LfYp9mC2KkiCiB9LAogewogICJlIjogIlJlc3RhcnQgYW5kIHNodXRkb3duIHN0YXJ0IGEgMzAgc2Vjb25kIGNvdW50ZG93biwgc28gdGhlIHVzZXIgc2VlcyBhIHdhcm5pbmcuIFlvdSBjYW4gY2FuY2VsIGl0LiIsCiAgImEiOiAi2KXYudin2K/YqSDYp9mE2KrYtNi62YrZhCDZiNin2YTYpdmK2YLYp9mBINmK2KjYr9ii2YYg2LnYr9mL2ZHYpyDYqtmG2KfYstmE2YrZi9inIDMwINir2KfZhtmK2Kkg2YTZitix2Ykg2KfZhNmF2LPYqtiu2K/ZhSDYqtit2LDZitix2YvYpy4g2YrZhdmD2YbZgyDYpdmE2LrYp9ik2YcuIgogfSwKIHsKICAiZSI6ICJSZXN0YXJ0IiwKICAiYSI6ICLYpdi52KfYr9ipINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJTaHV0IERvd24iLAogICJhIjogItil2YrZgtin2YEg2KfZhNiq2LTYutmK2YQiCiB9LAogewogICJlIjogIkNhbmNlbCBTaHV0ZG93biIsCiAgImEiOiAi2KXZhNi62KfYoSDYp9mE2KXZitmC2KfZgSIKIH0sCiB7CiAgImUiOiAiUnVuIGEgUG93ZXJTaGVsbCBjb21tYW5kIG9uIHRoZSByZW1vdGUgUEMiLAogICJhIjogItiq2LTYutmK2YQg2KPZhdixIFBvd2VyU2hlbGwg2LnZhNmJINin2YTYrNmH2KfYsiDYp9mE2KjYudmK2K8iCiB9LAogewogICJlIjogIlJ1biBDb21tYW5kIiwKICAiYSI6ICLYqti02LrZitmEINin2YTYo9mF2LEiCiB9LAogewogICJlIjogIlJlbW90aW5nIHNldHVwIiwKICAiYSI6ICLYpdi52K/Yp9ivINin2YTYqtit2YPZhSDYudmGINio2LnYryIKIH0sCiB7CiAgImUiOiAiRW5hYmxlIFJlbW90aW5nIG9uIFRoaXMgUEMiLAogICJhIjogItiq2YHYudmK2YQg2KfZhNiq2K3Zg9mFINi52YYg2KjYudivINi52YTZiSDZh9iw2Kcg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJBZGQgQ29tcHV0ZXIgdG8gVHJ1c3RlZEhvc3RzIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTYrNmH2KfYsiDYpdmE2YkgVHJ1c3RlZEhvc3RzIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIGFkYXB0ZXIgaW5mb3JtYXRpb24gYW5kIGNvbm5lY3Rpdml0eSB0cm91Ymxlc2hvb3RpbmcuIiwKICAiYSI6ICLZhdi52YTZiNmF2KfYqiDZg9ix2YjYqiDYp9mE2LTYqNmD2Kkg2YjYp9iz2KrZg9i02KfZgSDZhdi02KfZg9mEINin2YTYp9iq2LXYp9mELiIKIH0sCiB7CiAgImUiOiAiTmV0d29yayBBZGFwdGVycyIsCiAgImEiOiAi2YPYsdmI2Kog2KfZhNi02KjZg9ipIgogfSwKIHsKICAiZSI6ICJSZWZyZXNoIEFkYXB0ZXJzIiwKICAiYSI6ICLYqtit2K/ZitirINin2YTZg9ix2YjYqiIKIH0sCiB7CiAgImUiOiAiQ2xpY2sgUmVmcmVzaCBBZGFwdGVycyB0byBsb2FkIG5ldHdvcmsgaW5mb3JtYXRpb24uIiwKICAiYSI6ICLYp9i22LrYtyDYqtit2K/ZitirINin2YTZg9ix2YjYqiDZhNi52LHYtiDZhdi52YTZiNmF2KfYqiDYp9mE2LTYqNmD2KkuIgogfSwKIHsKICAiZSI6ICJDb25uZWN0aXZpdHkgVGVzdCIsCiAgImEiOiAi2KfYrtiq2KjYp9ixINin2YTYp9iq2LXYp9mEIgogfSwKIHsKICAiZSI6ICJSdW4gVGVzdCIsCiAgImEiOiAi2KrYtNi62YrZhCDYp9mE2KfYrtiq2KjYp9ixIgogfSwKIHsKICAiZSI6ICJDaGVja3Mgc3RlcCBieSBzdGVwOiBkZWZhdWx0IGdhdGV3YXksIEROUyByZXNvbHV0aW9uLCB0aGVuIGludGVybmV0IGFjY2Vzcy4iLAogICJhIjogItmK2YHYrdi1INiu2LfZiNipINio2K7Yt9mI2Kk6INin2YTYqNmI2KfYqNipINin2YTYp9mB2KrYsdin2LbZitip2Iwg2KvZhSBETlPYjCDYq9mFINin2YTYpdmG2KrYsdmG2KouIgogfSwKIHsKICAiZSI6ICJQaW5nIFRlc3QiLAogICJhIjogItin2K7Yqtio2KfYsSBQaW5nIgogfSwKIHsKICAiZSI6ICJFbnRlciBhIGhvc3RuYW1lIG9yIElQIGFkZHJlc3M6IiwKICAiYSI6ICLYo9iv2K7ZhCDYp9iz2YUg2KfZhNis2YfYp9iyINij2Ygg2LnZhtmI2KfZhiBJUDoiCiB9LAogewogICJlIjogIlJ1biBQaW5nIiwKICAiYSI6ICLYqti02LrZitmEIFBpbmciCiB9LAogewogICJlIjogIkROUyBMb29rdXAiLAogICJhIjogItin2LPYqti52YTYp9mFIEROUyIKIH0sCiB7CiAgImUiOiAiRW50ZXIgYSBob3N0bmFtZToiLAogICJhIjogItij2K/YrtmEINin2LPZhSDYp9mE2YXZiNmC2Lk6IgogfSwKIHsKICAiZSI6ICJMb29rdXAgRE5TIiwKICAiYSI6ICLYp9iz2KrYudmE2KfZhSIKIH0sCiB7CiAgImUiOiAiRE5TIFNldHRpbmdzIiwKICAiYSI6ICLYpdi52K/Yp9iv2KfYqiBETlMiCiB9LAogewogICJlIjogIkNoYW5nZSB0aGUgRE5TIHNlcnZlcnMgb2YgYWxsIGNvbm5lY3RlZCBwaHlzaWNhbCBhZGFwdGVycywgb3IgY2xlYXIgdGhlIGxvY2FsIHJlc29sdmVyIGNhY2hlLiBSZXF1aXJlcyBBZG1pbmlzdHJhdG9yLiIsCiAgImEiOiAi2LrZitmR2LEg2K7ZiNin2K/ZhSBETlMg2YTZg9mEINmD2LHZiNiqINin2YTYtNio2YPYqSDYp9mE2YXYqti12YTYqdiMINij2Ygg2KfZhdiz2K0g2LDYp9mD2LHYqSBETlMg2KfZhNmF2KTZgtiq2KkuINmK2KrYt9mE2Kgg2LXZhNin2K3Zitin2Kog2KfZhNmF2LPYpNmI2YQuIgogfSwKIHsKICAiZSI6ICJVc2UgQ2xvdWRmbGFyZSAoMS4xLjEuMSkiLAogICJhIjogItin2LPYqtiu2K/Yp9mFIENsb3VkZmxhcmUgKDEuMS4xLjEpIgogfSwKIHsKICAiZSI6ICJVc2UgR29vZ2xlICg4LjguOC44KSIsCiAgImEiOiAi2KfYs9iq2K7Yr9in2YUgR29vZ2xlICg4LjguOC44KSIKIH0sCiB7CiAgImUiOiAiQXV0b21hdGljIChESENQKSIsCiAgImEiOiAi2KrZhNmC2KfYptmKIChESENQKSIKIH0sCiB7CiAgImUiOiAiRmx1c2ggRE5TIENhY2hlIiwKICAiYSI6ICLZhdiz2K0g2LDYp9mD2LHYqSBETlMiCiB9LAogewogICJlIjogIkROUyBQcm92aWRlcnMiLAogICJhIjogItmF2LLZiNiv2YggRE5TIgogfSwKIHsKICAiZSI6ICJTZWxlY3QgYSBwcm92aWRlciBhbmQgcHJlc3MgQXBwbHkuIEFwcGxpZXMgdG8gYWxsIGNvbm5lY3RlZCBwaHlzaWNhbCBhZGFwdGVycy4gUmVxdWlyZXMgQWRtaW5pc3RyYXRvci4iLAogICJhIjogItin2K7YqtixINin2YTZhdiy2YjYryDZiNin2LbYuti3INiq2LfYqNmK2YIuINmK2Y/Yt9io2Y7ZkdmCINi52YTZiSDZg9mEINmD2LHZiNiqINin2YTYtNio2YPYqSDYp9mE2YXYqti12YTYqS4g2YrYqti32YTYqCDYtdmE2KfYrdmK2KfYqiDYp9mE2YXYs9ik2YjZhC4iCiB9LAogewogICJlIjogIlByb3ZpZGVyIiwKICAiYSI6ICLYp9mE2YXYstmI2K8iCiB9LAogewogICJlIjogIlByaW1hcnkiLAogICJhIjogItin2YTYo9iz2KfYs9mKIgogfSwKIHsKICAiZSI6ICJTZWNvbmRhcnkiLAogICJhIjogItin2YTYq9in2YbZiNmKIgogfSwKIHsKICAiZSI6ICJBcHBseSBTZWxlY3RlZCBQcm92aWRlciIsCiAgImEiOiAi2KrYt9io2YrZgiDYp9mE2YXYstmI2K8g2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJRdWljayBOZXR3b3JrIENvbW1hbmRzIiwKICAiYSI6ICLYo9mI2KfZhdixINi02KjZg9ipINiz2LHZiti52KkiCiB9LAogewogICJlIjogIkVhY2ggY29tbWFuZCBydW5zIG9uIGl0cyBvd24gYW5kIGl0cyByZXN1bHQgYXBwZWFycyBpbiB0aGUgcmVzdWx0cyBib3ggYmVsb3cuIiwKICAiYSI6ICLZg9mEINij2YXYsSDZiti52YXZhCDYqNmF2YHYsdiv2Ycg2YjYqti42YfYsSDZhtiq2YrYrNiq2Ycg2YHZiiDYp9mE2YXYsdio2Lkg2KjYp9mE2KPYs9mB2YQuIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIE9wZXJhdGlvbiBSZXN1bHRzIiwKICAiYSI6ICLZhtiq2KfYptisINi52YXZhNmK2KfYqiDYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIk5ldHdvcmsgdG9vbCByZXN1bHRzIHdpbGwgYXBwZWFyIGhlcmUuLi4iLAogICJhIjogItiz2KrYuNmH2LEg2YbYqtin2KbYrCDYo9iv2YjYp9iqINin2YTYtNio2YPYqSDZh9mG2KcuLi4iCiB9LAogewogICJlIjogIkNsZWFudXAiLAogICJhIjogItin2YTYqtmG2LjZitmBIgogfSwKIHsKICAiZSI6ICJQcmV2aWV3IG9ubHkgKGRvIG5vdCBkZWxldGUgYW55dGhpbmcpIiwKICAiYSI6ICLZhdi52KfZitmG2Kkg2YHZgti3ICjYqNiv2YjZhiDYrdiw2YEg2KPZiiDYtNmK2KEpIgogfSwKIHsKICAiZSI6ICJDbGVhbiBUZW1wIEZpbGVzIiwKICAiYSI6ICLYrdiw2YEg2KfZhNmF2YTZgdin2Kog2KfZhNmF2KTZgtiq2KkiCiB9LAogewogICJlIjogIkVtcHR5IFJlY3ljbGUgQmluIiwKICAiYSI6ICLYpdmB2LHYp9i6INiz2YTYqSDYp9mE2YXYrdiw2YjZgdin2KoiCiB9LAogewogICJlIjogIkNsZWFyIEJyb3dzZXIgQ2FjaGUiLAogICJhIjogItmF2LPYrSDYsNin2YPYsdipINin2YTZhdiq2LXZgdit2KfYqiIKIH0sCiB7CiAgImUiOiAiQ2xlYXIgV2luZG93cyBVcGRhdGUgQ2FjaGUiLAogICJhIjogItmF2LPYrSDYsNin2YPYsdipIFdpbmRvd3MgVXBkYXRlIgogfSwKIHsKICAiZSI6ICJSZXBhaXIiLAogICJhIjogItin2YTYpdi12YTYp9itIgogfSwKIHsKICAiZSI6ICJGdWxsIFJlcGFpciAoRElTTSArIFNGQykiLAogICJhIjogItil2LXZhNin2K0g2LTYp9mF2YQgKERJU00gKyBTRkMpIgogfSwKIHsKICAiZSI6ICJESVNNIFJlc3RvcmVIZWFsdGgiLAogICJhIjogIkRJU00gUmVzdG9yZUhlYWx0aCIKIH0sCiB7CiAgImUiOiAiU0ZDIFNjYW4iLAogICJhIjogItmB2K3YtSBTRkMiCiB9LAogewogICJlIjogIlJlc2V0IFdpbnNvY2siLAogICJhIjogItil2LnYp9iv2Kkg2LbYqNi3IFdpbnNvY2siCiB9LAogewogICJlIjogIlJlc2V0IFRDUC9JUCIsCiAgImEiOiAi2KXYudin2K/YqSDYttio2LcgVENQL0lQIgogfSwKIHsKICAiZSI6ICJSZXNldCBXaW5kb3dzIFVwZGF0ZSIsCiAgImEiOiAi2KXYudin2K/YqSDYttio2LcgV2luZG93cyBVcGRhdGUiCiB9LAogewogICJlIjogIkluZm9ybWF0aW9uIiwKICAiYSI6ICLZhdi52YTZiNmF2KfYqiIKIH0sCiB7CiAgImUiOiAiRGlzayBTcGFjZSBSZXBvcnQiLAogICJhIjogItiq2YLYsdmK2LEg2YXYs9in2K3YqSDYp9mE2KPZgtix2KfYtSIKIH0sCiB7CiAgImUiOiAiU3RhcnR1cCBQcm9ncmFtcyIsCiAgImEiOiAi2KjYsdin2YXYrCDYqNiv2KEg2KfZhNiq2LTYutmK2YQiCiB9LAogewogICJlIjogIkNyZWF0ZSBSZXN0b3JlIFBvaW50IiwKICAiYSI6ICLYpdmG2LTYp9ihINmG2YLYt9ipINin2LPYqti52KfYr9ipIgogfSwKIHsKICAiZSI6ICJNYWludGVuYW5jZSBPdXRwdXQiLAogICJhIjogItmG2KrYp9im2Kwg2KfZhNi12YrYp9mG2KkiCiB9LAogewogICJlIjogIk1haW50ZW5hbmNlIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYtdmK2KfZhtipINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiRmlyZXdhbGwgc3RhdHVzLCBEZWZlbmRlciwgc2VjdXJpdHkgaGVhbHRoIGNoZWNrIGFuZCBwZXItYXBwbGljYXRpb24gaW50ZXJuZXQgYmxvY2tpbmcuIiwKICAiYSI6ICLYrdin2YTYqSDYp9mE2KzYr9in2LEg2KfZhNmG2KfYsdmKINmIIERlZmVuZGVyINmI2YHYrdi1INin2YTYo9mF2KfZhiDZiNit2LjYsSDYp9mE2KXZhtiq2LHZhtiqINmE2YPZhCDYqNix2YbYp9mF2KwuIgogfSwKIHsKICAiZSI6ICJTZWN1cml0eSBPdmVydmlldyIsCiAgImEiOiAi2YXZhNiu2LUg2KfZhNij2YXYp9mGIgogfSwKIHsKICAiZSI6ICJSdW4gU2VjdXJpdHkgQ2hlY2siLAogICJhIjogItiq2LTYutmK2YQg2YHYrdi1INin2YTYo9mF2KfZhiIKIH0sCiB7CiAgImUiOiAiRW5hYmxlIEZpcmV3YWxsIChhbGwgcHJvZmlsZXMpIiwKICAiYSI6ICLYqtmB2LnZitmEINin2YTYrNiv2KfYsSDYp9mE2YbYp9ix2YogKNmD2YQg2KfZhNmF2YTZgdin2KopIgogfSwKIHsKICAiZSI6ICJVcGRhdGUgRGVmZW5kZXIgU2lnbmF0dXJlcyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYqti52LHZitmB2KfYqiBEZWZlbmRlciIKIH0sCiB7CiAgImUiOiAiRGVmZW5kZXIgUXVpY2sgU2NhbiIsCiAgImEiOiAi2YHYrdi1IERlZmVuZGVyINin2YTYs9ix2YrYuSIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgSG9zdHMgRmlsZSIsCiAgImEiOiAi2YHYrdi1INmF2YTZgSBIb3N0cyIKIH0sCiB7CiAgImUiOiAiQmxvY2sgQXBwbGljYXRpb25zIGZyb20gdGhlIEludGVybmV0IiwKICAiYSI6ICLYrdi42LEg2KfZhNio2LHYp9mF2Kwg2YXZhiDYp9mE2KXZhtiq2LHZhtiqIgogfSwKIHsKICAiZSI6ICJDcmVhdGVzIGluYm91bmQgKyBvdXRib3VuZCBibG9jayBydWxlcyBmb3IgZXZlcnkgLmV4ZSBmb3VuZCB1bmRlciB0aGUgc2VsZWN0ZWQgZm9sZGVyLiBTeXN0ZW0gZm9sZGVycyBhcmUgcHJvdGVjdGVkIGFuZCByZWZ1c2VkLiIsCiAgImEiOiAi2YrZhti02KYg2YLZiNin2LnYryDYrdi42LEg2YTZhNiv2K7ZiNmEINmI2KfZhNiu2LHZiNisINmE2YPZhCDZhdmE2YEgLmV4ZSDYr9in2K7ZhCDYp9mE2YXYrNmE2K8g2KfZhNmF2K3Yr9ivLiDZhdis2YTYr9in2Kog2KfZhNmG2LjYp9mFINmF2K3ZhdmK2Kkg2YjZhdix2YHZiNi22KkuIgogfSwKIHsKICAiZSI6ICJCcm93c2UuLi4iLAogICJhIjogItin2LPYqti52LHYp9i2Li4uIgogfSwKIHsKICAiZSI6ICJTY2FuIEZvbGRlciBTdGF0dXMiLAogICJhIjogItit2KfZhNipINin2YTZhdis2YTYryIKIH0sCiB7CiAgImUiOiAiQmxvY2sgQWxsIEVYRSIsCiAgImEiOiAi2K3YuNixINmD2YQg2YXZhNmB2KfYqiBFWEUiCiB9LAogewogICJlIjogIlVuYmxvY2sgQWxsIEVYRSIsCiAgImEiOiAi2KXZhNi62KfYoSDYrdi42LEg2YPZhCDZhdmE2YHYp9iqIEVYRSIKIH0sCiB7CiAgImUiOiAiTGlzdCBBbGwgQmxvY2sgUnVsZXMiLAogICJhIjogIti52LHYtiDZg9mEINmC2YjYp9i52K8g2KfZhNit2LjYsSIKIH0sCiB7CiAgImUiOiAiU2VjdXJpdHkgT3V0cHV0IiwKICAiYSI6ICLZhtiq2KfYptisINin2YTYo9mF2KfZhiIKIH0sCiB7CiAgImUiOiAiU2VjdXJpdHkgcmVzdWx0cyB3aWxsIGFwcGVhciBoZXJlLi4uIiwKICAiYSI6ICLYs9iq2LjZh9ixINmG2KrYp9im2Kwg2KfZhNij2YXYp9mGINmH2YbYpy4uLiIKIH0sCiB7CiAgImUiOiAiUHJpbnRlciBkaXNjb3ZlcnksIHF1ZXVlIGFuZCBzcG9vbGVyIG1hbmFnZW1lbnQuIiwKICAiYSI6ICLYp9mD2KrYtNin2YEg2KfZhNi32KfYqNi52KfYqiDZiNil2K/Yp9ix2Kkg2YLYp9im2YXYqSDYp9mE2LfYqNin2LnYqSDZiNin2YTZgCBTcG9vbGVyLiIKIH0sCiB7CiAgImUiOiAiUmVmcmVzaCBQcmludGVycyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYp9mE2LfYp9io2LnYp9iqIgogfSwKIHsKICAiZSI6ICJTZXQgYXMgRGVmYXVsdCIsCiAgImEiOiAi2KrYudmK2YrZhiDZg9in2YHYqtix2KfYttmK2KkiCiB9LAogewogICJlIjogIlByaW50IFRlc3QgUGFnZSIsCiAgImEiOiAi2LfYqNin2LnYqSDYtdmB2K3YqSDYp9iu2KrYqNin2LEiCiB9LAogewogICJlIjogIlJlc3RhcnQgU3Bvb2xlciIsCiAgImEiOiAi2KXYudin2K/YqSDYqti02LrZitmEIFNwb29sZXIiCiB9LAogewogICJlIjogIkNsZWFyIFByaW50IFF1ZXVlIiwKICAiYSI6ICLZhdiz2K0g2YLYp9im2YXYqSDYp9mE2LfYqNin2LnYqSIKIH0sCiB7CiAgImUiOiAiRml4IEVycm9yIDB4MDAwMDAxMWIiLAogICJhIjogItil2LXZhNin2K0g2KfZhNiu2LfYoyAweDAwMDAwMTFiIgogfSwKIHsKICAiZSI6ICJQcmludGVyIiwKICAiYSI6ICLYp9mE2LfYp9io2LnYqSIKIH0sCiB7CiAgImUiOiAiRHJpdmVyIiwKICAiYSI6ICLYp9mE2KrYudix2YrZgSIKIH0sCiB7CiAgImUiOiAiUG9ydCIsCiAgImEiOiAi2KfZhNmF2YbZgdiwIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0IiwKICAiYSI6ICLYp9mB2KrYsdin2LbZitipIgogfSwKIHsKICAiZSI6ICJKb2JzIiwKICAiYSI6ICLYp9mE2YXZh9in2YUiCiB9LAogewogICJlIjogIkJhY2t1cCAmIFJlc3RvcmUgUHJpbnRlcnMiLAogICJhIjogItmG2LPYriDZiNin2LPYqtix2KzYp9i5INin2YTYt9in2KjYudin2KoiCiB9LAogewogICJlIjogIkJhY2t1cCBTZWxlY3RlZCBQcmludGVycyIsCiAgImEiOiAi2YbYs9iuINin2K3YqtmK2KfYt9mKINmE2YTYt9in2KjYudin2Kog2KfZhNmF2K3Yr9iv2KkiCiB9LAogewogICJlIjogIkZ1bGwgQmFja3VwIChQcmludEJybSkiLAogICJhIjogItmG2LPYriDYp9it2KrZitin2LfZiiDZg9in2YXZhCAoUHJpbnRCcm0pIgogfSwKIHsKICAiZSI6ICJSZXN0b3JlIFNlbGVjdGVkIEJhY2t1cCIsCiAgImEiOiAi2KfYs9iq2LHYrNin2Lkg2KfZhNmG2LPYrtipINin2YTZhdit2K/Yr9ipIgogfSwKIHsKICAiZSI6ICJSZXN0b3JlIEZyb20gRmlsZS4uLiIsCiAgImEiOiAi2KfYs9iq2LHYrNin2Lkg2YXZhiDZhdmE2YEuLi4iCiB9LAogewogICJlIjogIkRlbGV0ZSBCYWNrdXAiLAogICJhIjogItit2LDZgSDYp9mE2YbYs9iu2KkiCiB9LAogewogICJlIjogIkJhY2t1cCIsCiAgImEiOiAi2KfZhNmG2LPYrtipIgogfSwKIHsKICAiZSI6ICJUeXBlIiwKICAiYSI6ICLYp9mE2YbZiNi5IgogfSwKIHsKICAiZSI6ICJEZXRhaWxzIiwKICAiYSI6ICLYp9mE2KrZgdin2LXZitmEIgogfSwKIHsKICAiZSI6ICJBZGQgYSBOZXcgUHJpbnRlciIsCiAgImEiOiAi2KXYttin2YHYqSDYt9in2KjYudipINis2K/Zitiv2KkiCiB9LAogewogICJlIjogIlByaW50ZXIgbmFtZSAob3B0aW9uYWwpIiwKICAiYSI6ICLYp9iz2YUg2KfZhNi32KfYqNi52KkgKNin2K7YqtmK2KfYsdmKKSIKIH0sCiB7CiAgImUiOiAiSVAgYWRkcmVzcyBvciBob3N0IG5hbWUiLAogICJhIjogIti52YbZiNin2YYgSVAg2KPZiCDYp9iz2YUg2KfZhNis2YfYp9iyIgogfSwKIHsKICAiZSI6ICJJbnN0YWxsZWQgZHJpdmVycyAoc2VsZWN0IG9uZSkiLAogICJhIjogItin2YTYqti52LHZitmB2KfYqiDYp9mE2YXYq9io2KrYqSAo2KfYrtiq2LEg2YjYp9it2K/Zi9inKSIKIH0sCiB7CiAgImUiOiAiU291cmNlIiwKICAiYSI6ICLYp9mE2YXYtdiv2LEiCiB9LAogewogICJlIjogIlJlZnJlc2ggRHJpdmVycyIsCiAgImEiOiAi2KrYrdiv2YrYqyDYp9mE2KrYudix2YrZgdin2KoiCiB9LAogewogICJlIjogIkluc3RhbGwgRHJpdmVyIEZyb20gLmluZi4uLiIsCiAgImEiOiAi2KrYq9io2YrYqiDYqti52LHZitmBINmF2YYg2YXZhNmBIC5pbmYuLi4iCiB9LAogewogICJlIjogIkFkZCBQcmludGVyIiwKICAiYSI6ICLYpdi22KfZgdipINin2YTYt9in2KjYudipIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIEFkZCBQcmludGVyIFdpemFyZCIsCiAgImEiOiAi2YXYudin2YTYrCDYpdi22KfZgdipINi32KfYqNi52Kkg2YHZiiBXaW5kb3dzIgogfSwKIHsKICAiZSI6ICJQcmludGVyIE91dHB1dCIsCiAgImEiOiAi2YbYqtin2KbYrCDYp9mE2LfYp9io2LnYp9iqIgogfSwKIHsKICAiZSI6ICJQcmludGVyIHJlc3VsdHMgd2lsbCBhcHBlYXIgaGVyZS4uLiIsCiAgImEiOiAi2LPYqti42YfYsSDZhtiq2KfYptisINin2YTYt9in2KjYudin2Kog2YfZhtinLi4uIgogfSwKIHsKICAiZSI6ICJEb21haW4gLyB3b3JrZ3JvdXAgc3RhdHVzLCBHcm91cCBQb2xpY3kgdG9vbHMsIGRpcmVjdG9yeSB1c2VyIGxvb2t1cCBhbmQgbG9jYWwgYWNjb3VudCBtYW5hZ2VtZW50LiIsCiAgImEiOiAi2K3Yp9mE2Kkg2KfZhNiv2YjZhdmK2YYgLyDZhdis2YXZiNi52Kkg2KfZhNi52YXZhCDZiNij2K/ZiNin2Kog2LPZitin2LPYp9iqINin2YTZhdis2YXZiNi52Kkg2YjYp9mE2KjYrdirINi52YYg2KfZhNmF2LPYqtiu2K/ZhdmK2YYg2YjYpdiv2KfYsdipINin2YTYrdiz2KfYqNin2Kog2KfZhNmF2K3ZhNmK2KkuIgogfSwKIHsKICAiZSI6ICJEb21haW4gLyBXb3JrZ3JvdXAiLAogICJhIjogItin2YTYr9mI2YXZitmGIC8g2YXYrNmF2YjYudipINin2YTYudmF2YQiCiB9LAogewogICJlIjogIkNsaWNrIFJlZnJlc2ggdG8gbG9hZCBkb21haW4gaW5mb3JtYXRpb24uIiwKICAiYSI6ICLYp9i22LrYtyDYqtit2K/ZitirINmE2LnYsdi2INmF2LnZhNmI2YXYp9iqINin2YTYr9mI2YXZitmGLiIKIH0sCiB7CiAgImUiOiAiUmVmcmVzaCIsCiAgImEiOiAi2KrYrdiv2YrYqyIKIH0sCiB7CiAgImUiOiAiQ3VycmVudCBVc2VyICYgR3JvdXBzIiwKICAiYSI6ICLYp9mE2YXYs9iq2K7Yr9mFINin2YTYrdin2YTZiiDZiNmF2KzZhdmI2LnYp9iq2YciCiB9LAogewogICJlIjogIkdQVXBkYXRlIC9mb3JjZSIsCiAgImEiOiAiR1BVcGRhdGUgL2ZvcmNlIgogfSwKIHsKICAiZSI6ICJHUFJlc3VsdCBTdW1tYXJ5IiwKICAiYSI6ICLZhdmE2K7YtSBHUFJlc3VsdCIKIH0sCiB7CiAgImUiOiAiVGVzdCBTZWN1cmUgQ2hhbm5lbCIsCiAgImEiOiAi2KfYrtiq2KjYp9ixINin2YTZgtmG2KfYqSDYp9mE2KLZhdmG2KkiCiB9LAogewogICJlIjogIkRpcmVjdG9yeSBVc2VyIExvb2t1cCAoZG9tYWluLWpvaW5lZCBQQ3MpIiwKICAiYSI6ICLYp9mE2KjYrdirINi52YYg2YXYs9iq2K7Yr9mFINmB2Yog2KfZhNiv2YTZitmEICjYo9is2YfYstipINin2YTYr9mI2YXZitmGKSIKIH0sCiB7CiAgImUiOiAiTG9va3VwIiwKICAiYSI6ICLYqNit2KsiCiB9LAogewogICJlIjogIkVudGVyIGEgc0FNQWNjb3VudE5hbWUuIFJlYWQtb25seTogc2hvd3MgZW5hYmxlZCAvIGxvY2tlZCBzdGF0ZSwgcGFzc3dvcmQgYWdlIGFuZCBncm91cCBjb3VudC4iLAogICJhIjogItij2K/YrtmEIHNBTUFjY291bnROYW1lLiDZhNmE2YLYsdin2KHYqSDZgdmC2Lc6INmK2LnYsdi2INit2KfZhNipINin2YTYqtmB2LnZitmEINmI2KfZhNmC2YHZhCDZiNi52YXYsSDZg9mE2YXYqSDYp9mE2YXYsdmI2LEg2YjYudiv2K8g2KfZhNmF2KzZhdmI2LnYp9iqLiIKIH0sCiB7CiAgImUiOiAiTG9jYWwgQWNjb3VudHMiLAogICJhIjogItin2YTYrdiz2KfYqNin2Kog2KfZhNmF2K3ZhNmK2KkiCiB9LAogewogICJlIjogIlJlZnJlc2ggVXNlcnMiLAogICJhIjogItiq2K3Yr9mK2Ksg2KfZhNmF2LPYqtiu2K/ZhdmK2YYiCiB9LAogewogICJlIjogIkVuYWJsZSAvIERpc2FibGUgU2VsZWN0ZWQiLAogICJhIjogItiq2YHYudmK2YQgLyDYqti52LfZitmEINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiUmVzZXQgUGFzc3dvcmQiLAogICJhIjogItil2LnYp9iv2Kkg2KrYudmK2YrZhiDZg9mE2YXYqSDYp9mE2YXYsdmI2LEiCiB9LAogewogICJlIjogIlVzZXIiLAogICJhIjogItin2YTZhdiz2KrYrtiv2YUiCiB9LAogewogICJlIjogIkVuYWJsZWQiLAogICJhIjogItmF2YHYudmR2YQiCiB9LAogewogICJlIjogIkxhc3QgTG9nb24iLAogICJhIjogItii2K7YsSDYr9iu2YjZhCIKIH0sCiB7CiAgImUiOiAiUGFzc3dvcmQgU2V0IiwKICAiYSI6ICLYqtin2LHZitiuINmD2YTZhdipINin2YTZhdix2YjYsSIKIH0sCiB7CiAgImUiOiAiRGVzY3JpcHRpb24iLAogICJhIjogItin2YTZiNi12YEiCiB9LAogewogICJlIjogIkFjY291bnQgT3V0cHV0IiwKICAiYSI6ICLZhtiq2KfYptisINin2YTYrdiz2KfYqNin2KoiCiB9LAogewogICJlIjogIlF1aWNrIGZpeGVzIGZvciBjb21tb24gdXNlciByZXF1ZXN0cy4gRWFjaCBjaGFuZ2UgYXNrcyBmb3IgY29uZmlybWF0aW9uIGZpcnN0LiIsCiAgImEiOiAi2K3ZhNmI2YQg2LPYsdmK2LnYqSDZhNi32YTYqNin2Kog2KfZhNmF2LPYqtiu2K/ZhdmK2YYg2KfZhNi02KfYpti52KkuINmD2YQg2KrYutmK2YrYsSDZiti32YTYqCDYqtij2YPZitiv2YvYpyDYo9mI2YTZi9inLiIKIH0sCiB7CiAgImUiOiAiS2V5Ym9hcmQgbGFuZ3VhZ2Ugc3dpdGNoIChBbHQgKyBTaGlmdCkiLAogICJhIjogItiq2KjYr9mK2YQg2YTYutipINin2YTZg9mK2KjZiNix2K8gKEFsdCArIFNoaWZ0KSIKIH0sCiB7CiAgImUiOiAiQXBwbHkgRml4IiwKICAiYSI6ICLYqti32KjZitmCINin2YTYrdmEIgogfSwKIHsKICAiZSI6ICJSZXZlcnQgdG8gRGVmYXVsdCIsCiAgImEiOiAi2KfZhNix2KzZiNi5INmE2YTZiNi22Lkg2KfZhNin2YHYqtix2KfYttmKIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIGVkaXRpb246IHN3aXRjaCB0byBQcm8iLAogICJhIjogItil2LXYr9in2LEgV2luZG93czog2KfZhNiq2K3ZiNmK2YQg2KXZhNmJIFBybyIKIH0sCiB7CiAgImUiOiAiU2hvdyBDdXJyZW50IEVkaXRpb24iLAogICJhIjogIti52LHYtiDYp9mE2KXYtdiv2KfYsSDYp9mE2K3Yp9mE2YoiCiB9LAogewogICJlIjogIlN3aXRjaCB0byBQcm8iLAogICJhIjogItin2YTYqtit2YjZitmEINil2YTZiSBQcm8iCiB9LAogewogICJlIjogIk9mZmljZTogZml4IHVwZGF0ZS1jaGFubmVsIHBvbGljeSBibG9ja2luZyBpbnN0YWxsIiwKICAiYSI6ICJPZmZpY2U6INil2LXZhNin2K0g2LPZitin2LPYqSDZgtmG2KfYqSDYp9mE2KrYrdiv2YrYqyDYp9mE2KrZiiDYqtmF2YbYuSDYp9mE2KrYq9io2YrYqiIKIH0sCiB7CiAgImUiOiAiRml4IE9mZmljZSBVcGRhdGUgQ2hhbm5lbCIsCiAgImEiOiAi2KXYtdmE2KfYrSDZgtmG2KfYqSDYqtit2K/ZitirIE9mZmljZSIKIH0sCiB7CiAgImUiOiAiT3V0bG9vazogc2V0IE9TVCAvIFBTVCBzaXplIGxpbWl0IiwKICAiYSI6ICJPdXRsb29rOiDYqtit2K/ZitivINit2KzZhSDZhdmE2YEgT1NUIC8gUFNUIgogfSwKIHsKICAiZSI6ICJTaXplIChHQik6IiwKICAiYSI6ICLYp9mE2K3YrNmFICjYrNmK2KzYpyk6IgogfSwKIHsKICAiZSI6ICJBcHBseSBTaXplIExpbWl0IiwKICAiYSI6ICLYqti32KjZitmCINin2YTYrdivIgogfSwKIHsKICAiZSI6ICJTeXN0ZW0gdG9vbHMgYW5kIGZpeGVzIiwKICAiYSI6ICLYo9iv2YjYp9iqINmI2KXYtdmE2KfYrdin2Kog2KfZhNmG2LjYp9mFIgogfSwKIHsKICAiZSI6ICJXaW5kb3dzIGFjdGl2YXRpb24gc3RhdHVzIChyZWFkIG9ubHkpLCBXTUkgcmVwYWlyLCB0aW1lIHNlcnZlciBmaXggYW5kIHBvd2VyIHBsYW5zLiIsCiAgImEiOiAi2K3Yp9mE2Kkg2KrZhti02YrYtyBXaW5kb3dzICjZhNmE2YLYsdin2KHYqSDZgdmC2Lcp2Iwg2YjYpdi12YTYp9itIFdNSdiMINmI2LPZitix2YHYsSDYp9mE2YjZgtiq2Iwg2YjYrti32Lcg2KfZhNi32KfZgtipLiIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgQWN0aXZhdGlvbiBTdGF0dXMiLAogICJhIjogItmB2K3YtSDYrdin2YTYqSDYp9mE2KrZhti02YrYtyIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgLyBSZXBhaXIgV01JIiwKICAiYSI6ICLZgdit2LUgLyDYpdi12YTYp9itIFdNSSIKIH0sCiB7CiAgImUiOiAiVGltZSBTZXJ2ZXI6IHBvb2wubnRwLm9yZyIsCiAgImEiOiAi2LPZitix2YHYsSDYp9mE2YjZgtiqOiBwb29sLm50cC5vcmciCiB9LAogewogICJlIjogIlVsdGltYXRlIFBlcmZvcm1hbmNlOiBPbiIsCiAgImEiOiAi2KfZhNij2K/Yp9ihINin2YTYo9mC2LXZiTog2KrYtNi62YrZhCIKIH0sCiB7CiAgImUiOiAiUmVzZXQgUG93ZXIgUGxhbnMiLAogICJhIjogItil2LnYp9iv2Kkg2LbYqNi3INiu2LfYtyDYp9mE2LfYp9mC2KkiCiB9LAogewogICJlIjogIk9wZW4gV2luZG93cyBwYW5lbHMiLAogICJhIjogItmB2KrYrSDZhNmI2K3Yp9iqIFdpbmRvd3MiCiB9LAogewogICJlIjogIk15IENvbW1hbmRzIiwKICAiYSI6ICLYo9mI2KfZhdix2YoiCiB9LAogewogICJlIjogIkV2ZXJ5IGNvbW1hbmQgeW91IHNhdmUgaW4gQ3VzdG9tIENvbW1hbmRzIGFwcGVhcnMgaGVyZSBhdXRvbWF0aWNhbGx5IGFzIGEgYnV0dG9uLiBDbGljayBhIGJ1dHRvbiB0byBydW4gaXQgKHlvdSBjb25maXJtIGZpcnN0KS4iLAogICJhIjogItmD2YQg2KPZhdixINiq2K3Zgdi42Ycg2YHZiiDYp9mE2KPZiNin2YXYsSDYp9mE2YXYrti12LXYqSDZiti42YfYsSDZh9mG2Kcg2YPYstixLiDYp9i22LrYtyDYp9mE2LLYsSDZhNiq2LTYutmK2YTZhyAo2YXYuSDYqtij2YPZitivINmC2KjZhCDYp9mE2KrZhtmB2YrYsCkuIgogfSwKIHsKICAiZSI6ICJDb21tYW5kIG5hbWUiLAogICJhIjogItin2LPZhSDYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJQb3dlclNoZWxsIGNvZGUiLAogICJhIjogItmD2YjYryBQb3dlclNoZWxsIgogfSwKIHsKICAiZSI6ICJTYXZlIENvbW1hbmQiLAogICJhIjogItit2YHYuCDYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJSdW4gV2l0aG91dCBTYXZpbmciLAogICJhIjogItiq2LTYutmK2YQg2KjYr9mI2YYg2K3Zgdi4IgogfSwKIHsKICAiZSI6ICJOZXcgLyBDbGVhciBGaWVsZHMiLAogICJhIjogItis2K/ZitivIC8g2YXYs9itINin2YTYrdmC2YjZhCIKIH0sCiB7CiAgImUiOiAiU2F2ZWQgY29tbWFuZHMiLAogICJhIjogItin2YTYo9mI2KfZhdixINin2YTZhdit2YHZiNi42KkiCiB9LAogewogICJlIjogIlJ1biBTZWxlY3RlZCIsCiAgImEiOiAi2KrYtNi62YrZhCDYp9mE2YXYrdiv2K8iCiB9LAogewogICJlIjogIkVkaXQgU2VsZWN0ZWQiLAogICJhIjogItiq2LnYr9mK2YQg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgQmFja3VwIiwKICAiYSI6ICLYqti12K/ZitixINmG2LPYrtipINin2K3YqtmK2KfYt9mK2KkiCiB9LAogewogICJlIjogIkltcG9ydCIsCiAgImEiOiAi2KfYs9iq2YrYsdin2K8iCiB9LAogewogICJlIjogIk9wZW4gRm9sZGVyIiwKICAiYSI6ICLZgdiq2K0g2KfZhNmF2KzZhNivIgogfSwKIHsKICAiZSI6ICJOYW1lIiwKICAiYSI6ICLYp9mE2KfYs9mFIgogfSwKIHsKICAiZSI6ICJDb21tYW5kIiwKICAiYSI6ICLYp9mE2KPZhdixIgogfSwKIHsKICAiZSI6ICJTYXZlZCIsCiAgImEiOiAi2KrYp9ix2YrYriDYp9mE2K3Zgdi4IgogfSwKIHsKICAiZSI6ICJFc3NlbnRpYWwiLAogICJhIjogItij2LPYp9iz2YrYqSIKIH0sCiB7CiAgImUiOiAiUHJlZmVyZW5jZXMiLAogICJhIjogItin2YTYqtmB2LbZitmE2KfYqiIKIH0sCiB7CiAgImUiOiAiQWR2YW5jZWQgKGNhdXRpb24pIiwKICAiYSI6ICLZhdiq2YLYr9mF2KkgKNio2K3YsNixKSIKIH0sCiB7CiAgImUiOiAiV2luZG93cyBGZWF0dXJlcyIsCiAgImEiOiAi2YXZitiy2KfYqiBXaW5kb3dzIgogfSwKIHsKICAiZSI6ICJSZW1vdmUgQnVpbHQtaW4gQXBwcyIsCiAgImEiOiAi2KXYstin2YTYqSDYp9mE2KjYsdin2YXYrCDYp9mE2YXYr9mF2KzYqSIKIH0sCiB7CiAgImUiOiAiQXBwbHkgU2VsZWN0ZWQiLAogICJhIjogItiq2LfYqNmK2YIg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJVbmRvIFNlbGVjdGVkIiwKICAiYSI6ICLYp9mE2KrYsdin2KzYuSDYudmGINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgU3RhdHVzIiwKICAiYSI6ICLZgdit2LUg2KfZhNit2KfZhNipIgogfSwKIHsKICAiZSI6ICJTZWxlY3Q6IFN0YW5kYXJkIiwKICAiYSI6ICLYqtit2K/ZitivOiDZgtmK2KfYs9mKIgogfSwKIHsKICAiZSI6ICJTZWxlY3Q6IE1pbmltYWwiLAogICJhIjogItiq2K3Yr9mK2K86INij2K/ZhtmJIgogfSwKIHsKICAiZSI6ICJTZWxlY3Q6IEFkdmFuY2VkIiwKICAiYSI6ICLYqtit2K/ZitivOiDZhdiq2YLYr9mFIgogfSwKIHsKICAiZSI6ICJDbGVhciBTZWxlY3Rpb24iLAogICJhIjogItmF2LPYrSDYp9mE2KrYrdiv2YrYryIKIH0sCiB7CiAgImUiOiAiSXRlbSIsCiAgImEiOiAi2KfZhNi52YbYtdixIgogfSwKIHsKICAiZSI6ICJJbnN0YWxsIFNlbGVjdGVkIiwKICAiYSI6ICLYqtir2KjZitiqINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiVW5pbnN0YWxsIFNlbGVjdGVkIiwKICAiYSI6ICLYpdiy2KfZhNipINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIEFsbCBQcm9ncmFtcyIsCiAgImEiOiAi2KrYrdiv2YrYqyDZg9mEINin2YTYqNix2KfZhdisIgogfSwKIHsKICAiZSI6ICJQcm9ncmFtIiwKICAiYSI6ICLYp9mE2KjYsdmG2KfZhdisIgogfSwKIHsKICAiZSI6ICJDYXRlZ29yeSIsCiAgImEiOiAi2KfZhNmB2KbYqSIKIH0sCiB7CiAgImUiOiAiTG9ncyIsCiAgImEiOiAi2KfZhNiz2KzZhNin2KoiCiB9LAogewogICJlIjogIk5ldyBEZXZpY2UgUmVwb3J0IiwKICAiYSI6ICLYqtmC2LHZitixINis2YfYp9iyINis2K/ZitivIgogfSwKIHsKICAiZSI6ICJPcGVuIEV4dGVybmFsbHkiLAogICJhIjogItmB2KrYrSDYrtin2LHYrNmK2YvYpyIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIE9sZCBGaWxlcyIsCiAgImEiOiAi2K3YsNmBINin2YTZhdmE2YHYp9iqINin2YTZgtiv2YrZhdipIgogfSwKIHsKICAiZSI6ICJGaWxlIiwKICAiYSI6ICLYp9mE2YXZhNmBIgogfSwKIHsKICAiZSI6ICJNb2RpZmllZCIsCiAgImEiOiAi2KLYrtixINiq2LnYr9mK2YQiCiB9LAogewogICJlIjogIlNpemUiLAogICJhIjogItin2YTYrdis2YUiCiB9LAogewogICJlIjogIlNlbGVjdCBhIGZpbGUgdG8gcHJldmlldyBpdCBoZXJlLiIsCiAgImEiOiAi2KfYrtiq2LEg2YXZhNmB2YvYpyDZhNmF2LnYp9mK2YbYqtmHINmH2YbYpy4iCiB9LAogewogICJlIjogIkFwcGxpY2F0aW9uIHByZWZlcmVuY2VzIGFuZCBzdG9yYWdlIHNldHRpbmdzLiIsCiAgImEiOiAi2KrZgdi22YrZhNin2Kog2KfZhNio2LHZhtin2YXYrCDZiNil2LnYr9in2K/Yp9iqINin2YTYqtiu2LLZitmGLiIKIH0sCiB7CiAgImUiOiAiQmVoYXZpb3IiLAogICJhIjogItin2YTYs9mE2YjZgyIKIH0sCiB7CiAgImUiOiAiQXNrIGZvciBjb25maXJtYXRpb24gYmVmb3JlIG1ha2luZyBjaGFuZ2VzIiwKICAiYSI6ICLYp9i32YTYqCDYqtij2YPZitiv2YvYpyDZgtio2YQg2KXYrNix2KfYoSDYp9mE2KrYutmK2YrYsdin2KoiCiB9LAogewogICJlIjogIkNyZWF0ZSBhIHJlc3RvcmUgcG9pbnQgYmVmb3JlIHJpc2t5IGFjdGlvbnMgKFdpbnNvY2sgLyBUQ1AtSVAgLyBXaW5kb3dzIFVwZGF0ZSByZXNldHMsIHByaW50ZXIgUlBDIGZpeCkiLAogICJhIjogItil2YbYtNin2KEg2YbZgti32Kkg2KfYs9iq2LnYp9iv2Kkg2YLYqNmEINin2YTYpdis2LHYp9ih2KfYqiDYp9mE2K7Yt9ix2KkgKFdpbnNvY2sgLyBUQ1AtSVAgLyBXaW5kb3dzIFVwZGF0ZSAvINil2LXZhNin2K0gUlBDINmE2YTYt9in2KjYudipKSIKIH0sCiB7CiAgImUiOiAiU2NhbiB0aGUgZGFzaGJvYXJkIHN1bW1hcnkgYXV0b21hdGljYWxseSBhdCBzdGFydHVwIiwKICAiYSI6ICLZgdit2LUg2YXZhNiu2LUg2YTZiNit2Kkg2KfZhNiq2K3Zg9mFINiq2YTZgtin2KbZitmL2Kcg2LnZhtivINin2YTYqti02LrZitmEIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0cyIsCiAgImEiOiAi2KfZhNmC2YrZhSDYp9mE2KfZgdiq2LHYp9i22YrYqSIKIH0sCiB7CiAgImUiOiAiRGVmYXVsdCBwaW5nIGhvc3QiLAogICJhIjogIti52YbZiNin2YYgUGluZyDYp9mE2KfZgdiq2LHYp9i22YoiCiB9LAogewogICJlIjogIkRlZmF1bHQgRE5TIGxvb2t1cCBob3N0IiwKICAiYSI6ICLZhdmI2YLYuSBETlMg2KfZhNin2YHYqtix2KfYttmKIgogfSwKIHsKICAiZSI6ICJSZXRlbnRpb24iLAogICJhIjogItmF2K/YqSDYp9mE2KfYrdiq2YHYp9i4IgogfSwKIHsKICAiZSI6ICJEZWxldGUgbG9nIGZpbGVzIG9sZGVyIHRoYW4gKGRheXMsIDEtMzY1MCkiLAogICJhIjogItit2LDZgSDZhdmE2YHYp9iqINin2YTYs9is2YQg2KfZhNij2YLYr9mFINmF2YYgKNij2YrYp9mF2IwgMS0zNjUwKSIKIH0sCiB7CiAgImUiOiAiRGVsZXRlIHJlcG9ydCBmaWxlcyBvbGRlciB0aGFuIChkYXlzLCAxLTM2NTApIiwKICAiYSI6ICLYrdiw2YEg2YXZhNmB2KfYqiDYp9mE2KrZgtin2LHZitixINin2YTYo9mC2K/ZhSDZhdmGICjYo9mK2KfZhdiMIDEtMzY1MCkiCiB9LAogewogICJlIjogIkxhbmd1YWdlIiwKICAiYSI6ICLYp9mE2YTYutipIgogfSwKIHsKICAiZSI6ICJNZW51cywgdGl0bGVzIGFuZCBidXR0b25zLiBNZXNzYWdlcyBhbmQgcmVwb3J0cyBzdGF5IGluIEVuZ2xpc2guIiwKICAiYSI6ICLYp9mE2YLZiNin2KbZhSDZiNin2YTYudmG2KfZiNmK2YYg2YjYp9mE2KPYstix2KfYsS4g2KfZhNix2LPYp9im2YQg2YjYp9mE2KrZgtin2LHZitixINiq2KjZgtmJINio2KfZhNil2YbYrNmE2YrYstmK2KkuIgogfSwKIHsKICAiZSI6ICJVcGRhdGVzIiwKICAiYSI6ICLYp9mE2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIlVwZGF0ZSBmb2xkZXIgKGEgc2hhcmVkIGZvbGRlciB3aXRoIHZlcnNpb24udHh0IGFuZCB0aGUgbmV3IGV4ZSkiLAogICJhIjogItmF2KzZhNivINin2YTYqtit2K/ZitirICjZhdis2YTYryDZhdi02KrYsdmDINmB2YrZhyB2ZXJzaW9uLnR4dCDZiNin2YTZgCBleGUg2KfZhNis2K/ZitivKSIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgZm9yIHVwZGF0ZXMgd2hlbiB0aGUgcHJvZ3JhbSBzdGFydHMiLAogICJhIjogItmB2K3YtSDYp9mE2KrYrdiv2YrYq9in2Kog2LnZhtivINiq2LTYutmK2YQg2KfZhNio2LHZhtin2YXYrCIKIH0sCiB7CiAgImUiOiAiQ2hlY2sgZm9yIFVwZGF0ZXMiLAogICJhIjogItmB2K3YtSDYp9mE2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIlNhdmUgU2V0dGluZ3MiLAogICJhIjogItit2YHYuCDYp9mE2KXYudiv2KfYr9in2KoiCiB9LAogewogICJlIjogIlJlc3RvcmUgRGVmYXVsdHMiLAogICJhIjogItin2LPYqti52KfYr9ipINin2YTYp9mB2KrYsdin2LbZiiIKIH0sCiB7CiAgImUiOiAiU3RvcmFnZSIsCiAgImEiOiAi2KfZhNiq2K7YstmK2YYiCiB9LAogewogICJlIjogIk9wZW4gRGF0YSBGb2xkZXIiLAogICJhIjogItmB2KrYrSDZhdis2YTYryDYp9mE2KjZitin2YbYp9iqIgogfSwKIHsKICAiZSI6ICJBYm91dCIsCiAgImEiOiAi2K3ZiNmEINin2YTYqNix2YbYp9mF2KwiCiB9LAogewogICJlIjogIkFkZCBMb2NhbCBQcm9ncmFtLi4uIiwKICAiYSI6ICLYpdi22KfZgdipINio2LHZhtin2YXYrCDZhdit2YTZii4uLiIKIH0sCiB7CiAgImUiOiAiUmVtb3ZlIExvY2FsIFByb2dyYW0iLAogICJhIjogItit2LDZgSDYqNix2YbYp9mF2Kwg2YXYrdmE2YoiCiB9LAogewogICJlIjogIk15IFByb2dyYW1zIiwKICAiYSI6ICLYqNix2KfZhdis2YoiCiB9LAogewogICJlIjogIlNhZmUgbW9kZTogaGlkZSBXaW5kb3dzIFR3ZWFrcywgT3B0aW1pemVyIGFuZCBDdXN0b20gQ29tbWFuZHMiLAogICJhIjogItin2YTZiNi22Lkg2KfZhNii2YXZhjog2KXYrtmB2KfYoSDYqti52K/ZitmE2KfYqiDZiNmK2YbYr9mI2LIg2YjYp9mE2YXYrdiz2ZHZhiDZiNin2YTYo9mI2KfZhdixINin2YTZhdiu2LXYtdipIgogfSwKIHsKICAiZSI6ICJBRFZBTkNFRCAoQURNSU4pIiwKICAiYSI6ICLZhdiq2YLYr9mFICjZhNmE2YXYs9ik2YjZhCkiCiB9LAogewogICJlIjogIkZhdm9yaXRlIEZpeGVzIiwKICAiYSI6ICLYp9mE2K3ZhNmI2YQg2KfZhNmF2YHYttmE2KkiCiB9LAogewogICJlIjogIk9uZS1jbGljayBzaG9ydGN1dHMgdG8geW91ciBtb3N0IHVzZWQgcXVpY2sgZml4ZXMuIFBpbiBvciB1bnBpbiBmcm9tIHRoZSBRdWljayBGaXhlcyBwYWdlLiIsCiAgImEiOiAi2KfYrtiq2LXYp9ix2KfYqiDYqNi22LrYt9ipINmI2KfYrdiv2Kkg2YTYo9mD2KvYsSDYp9mE2K3ZhNmI2YQg2KfZhNiz2LHZiti52Kkg2KfYs9iq2K7Yr9in2YXYp9mLLiDYq9io2ZHYqiDYo9mIINij2YTYutmQINin2YTYqtir2KjZitiqINmF2YYg2LXZgdit2Kkg2KfZhNit2YTZiNmEINin2YTYs9ix2YrYudipLiIKIH0sCiB7CiAgImUiOiAiUGluIC8gVW5waW4gb24gRGFzaGJvYXJkIiwKICAiYSI6ICLYqtir2KjZitiqIC8g2KXZhNi62KfYoSDYp9mE2KrYq9io2YrYqiDZgdmKINmE2YjYrdipINin2YTYqtit2YPZhSIKIH0sCiB7CiAgImUiOiAiQ29weSBUaWNrZXQgVGV4dCIsCiAgImEiOiAi2YbYs9iuINmG2LUg2KfZhNiq2LDZg9ix2KkiCiB9LAogewogICJlIjogIkNoZWNrIFVwZGF0ZSBGb2xkZXIgU2VjdXJpdHkiLAogICJhIjogItmB2K3YtSDYo9mF2KfZhiDZgdmI2YTYr9ixINin2YTYqtit2K/Zitir2KfYqiIKIH0sCiB7CiAgImUiOiAiRXhwb3J0IFNldHRpbmdzIiwKICAiYSI6ICLYqti12K/ZitixINin2YTYpdi52K/Yp9iv2KfYqiIKIH0sCiB7CiAgImUiOiAiRXhwb3J0IGFzIEJ1aWx0LWluIFNldCIsCiAgImEiOiAi2KrYtdiv2YrYsSDZg9mF2KzZhdmI2LnYqSDZhdiv2YXYrNipIgogfSwKIHsKICAiZSI6ICJOZXR3b3JrIiwKICAiYSI6ICLYp9mE2LTYqNmD2KkiCiB9LAogewogICJlIjogIkFjY2VzcyBwcm9maWxlcyIsCiAgImEiOiAi2YXZhNmB2KfYqiDYp9mE2LXZhNin2K3Zitin2KoiCiB9LAogewogICJlIjogIkFjdGl2ZSBwcm9maWxlIG9uIHRoaXMgcHJvZ3JhbTogUHJvZmVzc2lvbmFsIiwKICAiYSI6ICLYp9mE2YXZhNmBINin2YTZhdmB2LnZkdmEINmB2Yog2YfYsNinINin2YTYqNix2YbYp9mF2Kw6IFByb2Zlc3Npb25hbCIKIH0sCiB7CiAgImUiOiAiQWRtaW4gJiBBY2Nlc3MiLAogICJhIjogItin2YTYpdiv2KfYsdipINmI2KfZhNi12YTYp9it2YrYp9iqIgogfSwKIHsKICAiZSI6ICJDaGFuZ2UgT3duZXIgUGFzc3dvcmQiLAogICJhIjogItiq2LrZitmK2LEg2YPZhNmF2Kkg2YXYsdmI2LEg2KfZhNmF2KfZhNmDIgogfSwKIHsKICAiZSI6ICJEZWxldGUgU2VsZWN0ZWQgUHJvZmlsZSIsCiAgImEiOiAi2K3YsNmBINin2YTZhdmE2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJFeHBvcnQgUG9saWN5IGZvciBCdWlsZCIsCiAgImEiOiAi2KrYtdiv2YrYsSDYp9mE2LPZitin2LPYqSDZhNmE2KjZhtin2KEiCiB9LAogewogICJlIjogIkxvY2sgTm93IiwKICAiYSI6ICLZgtmB2YQg2KfZhNii2YYiCiB9LAogewogICJlIjogIk93bmVyIG9ubHkuIENob29zZSB3aGljaCBwYWdlcyBlYWNoIGtpbmQgb2YgdXNlciBjYW4gc2VlLiBUaGUgcHJvZ3JhbSBzdGFydHMgd2l0aCB0aGUgYWN0aXZlIHByb2ZpbGUuIExlYXZpbmcgdGhpcyBwYWdlIGxvY2tzIGl0IGFnYWluLiIsCiAgImEiOiAi2YTZhNmF2KfZhNmDINmB2YLYty4g2KfYrtiq2LEg2KfZhNi12YHYrdin2Kog2KfZhNiq2Yog2YrYsdin2YfYpyDZg9mEINmG2YjYuSDZhdmGINin2YTZhdiz2KrYrtiv2YXZitmGLiDZitio2K/YoyDYp9mE2KjYsdmG2KfZhdisINio2KfZhNmF2YTZgSDYp9mE2YXZgdi52ZHZhC4g2YXYutin2K/YsdipINmH2LDZhyDYp9mE2LXZgdit2Kkg2KrZgtmB2YTZh9inINmF2YYg2KzYr9mK2K8uIgogfSwKIHsKICAiZSI6ICJPd25lciBwYXNzd29yZCBhbmQgZGlzdHJpYnV0aW9uIiwKICAiYSI6ICLZg9mE2YXYqSDZhdix2YjYsSDYp9mE2YXYp9mE2YMg2YjYp9mE2KrZiNiy2YrYuSIKIH0sCiB7CiAgImUiOiAiUGFnZXMiLAogICJhIjogItin2YTYtdmB2K3Yp9iqIgogfSwKIHsKICAiZSI6ICJQYWdlcyBpbiB0aGUgc2VsZWN0ZWQgcHJvZmlsZSIsCiAgImEiOiAi2LXZgdit2KfYqiDYp9mE2YXZhNmBINin2YTZhdit2K/YryIKIH0sCiB7CiAgImUiOiAiUHJvZmlsZSIsCiAgImEiOiAi2KfZhNmF2YTZgSIKIH0sCiB7CiAgImUiOiAiU2F2ZSBDaGFuZ2VzIHRvIFByb2ZpbGUiLAogICJhIjogItit2YHYuCDYp9mE2KrYutmK2YrYsdin2Kog2YHZiiDYp9mE2YXZhNmBIgogfSwKIHsKICAiZSI6ICJTYXZlIGFzIE5ldyBQcm9maWxlIiwKICAiYSI6ICLYrdmB2Lgg2YPZhdmE2YEg2KzYr9mK2K8iCiB9LAogewogICJlIjogIlNlbGVjdCBhIHByb2ZpbGUgYWJvdmUsIHRpY2sgdGhlIHBhZ2VzIGl0IG1heSBvcGVuLCB0aGVuIFNhdmUgQ2hhbmdlcy4gRGFzaGJvYXJkIGlzIGFsd2F5cyB2aXNpYmxlLiBTYWZlIG1vZGUgc3RpbGwgaGlkZXMgaXRzIHBhZ2VzIG9uIHRvcCBvZiB0aGUgcHJvZmlsZS4iLAogICJhIjogItin2K7YqtixINmF2YTZgdin2Ysg2YXZhiDYp9mE2KPYudmE2YnYjCDYudmE2ZHZhSDYp9mE2LXZgdit2KfYqiDYp9mE2YXYs9mF2YjYrdipINir2YUg2KfYrdmB2LguINmE2YjYrdipINin2YTZhdi52YTZiNmF2KfYqiDYqti42YfYsSDYr9in2KbZhdin2YsuINin2YTZiNi22Lkg2KfZhNii2YXZhiDZitiu2YHZiiDYtdmB2K3Yp9iq2Ycg2YHZiNmCINin2YTZhdmE2YEuIgogfSwKIHsKICAiZSI6ICJUbyBsb2NrIGEgY29weSB5b3UgZ2l2ZSB0byBvdGhlcnM6IEV4cG9ydCBQb2xpY3ksIHNhdmUgaXQgYXMgQ29yZVxcQWNjZXNzUG9saWN5Lmpzb24sIHJlYnVpbGQgdGhlIGV4ZS4gVGhlIGV4ZSB0aGVuIGNhcnJpZXMgeW91ciBwYXNzd29yZCBoYXNoIGFuZCBwcm9maWxlcyBhbmQgbm9ib2R5IGVsc2UgY2FuIHNldCBhIHBhc3N3b3JkLiBHaXZlIHBlb3BsZSBvbmx5IHRoZSBjb21waWxlZCBleGUsIG5vdCB0aGUgc291cmNlIGZvbGRlci4gVGhpcyBpcyBhIGNvbnZlbmllbmNlIGxvY2s6IGEgcGVyc29uIHdpdGggQWRtaW5pc3RyYXRvciByaWdodHMgb24gYSBQQyBjYW4gc3RpbGwgZWRpdCBvciBkZWxldGUgZmlsZXMgaW4gdGhlIERhdGEgZm9sZGVyLiIsCiAgImEiOiAi2YTZgtmB2YQg2YbYs9iu2Kkg2KrYudi32YrZh9inINmE2LrZitix2YM6INi12K/ZkdixINin2YTYs9mK2KfYs9ipINmI2KfYrdmB2LjZh9inINio2KfYs9mFIENvcmVcXEFjY2Vzc1BvbGljeS5qc29uINir2YUg2KPYudivINio2YbYp9ihINin2YTZgCBleGUuINmK2K3ZhdmEINin2YTZgCBleGUg2KjYtdmF2Kkg2YPZhNmF2Kkg2YXYsdmI2LHZgyDZiNin2YTZhdmE2YHYp9iqINmI2YTYpyDZitiz2KrYt9mK2Lkg2KPYrdivINiq2LnZitmK2YYg2YPZhNmF2Kkg2KPYrtix2YkuINij2LnYt9mQINin2YTZhtin2LMg2YXZhNmBINin2YTZgCBleGUg2YHZgti3INmI2YTZitizINmF2KzZhNivINin2YTZhdi12K/YsS4g2YfYsNinINmC2YHZhCDZhNmE2KrZhti42YrZhSDZiNmE2YrYsyDYrdmF2KfZitipINmF2LfZhNmC2Kk6INmF2YYg2YTYr9mK2Ycg2LXZhNin2K3Zitin2Kog2YXYr9mK2LEg2LnZhNmJINin2YTYrNmH2KfYsiDZitiz2KrYt9mK2Lkg2KrYudiv2YrZhCDZhdmE2YHYp9iqIERhdGEg2KPZiCDYrdiw2YHZh9inLiIKIH0sCiB7CiAgImUiOiAiVXNlIFNlbGVjdGVkIFByb2ZpbGUiLAogICJhIjogItin2LPYqtiu2K/Yp9mFINin2YTZhdmE2YEg2KfZhNmF2K3Yr9ivIgogfSwKIHsKICAiZSI6ICJPV05FUiIsCiAgImEiOiAi2KfZhNmF2KfZhNmDIgogfSwKIHsKICAiZSI6ICJTaW1wbGUgc2V0dGluZ3MgaW4gZ3JvdXBzLiBQcmVzcyBTYXZlIFNldHRpbmdzIHRvIGtlZXAgeW91ciBjaGFuZ2VzLiIsCiAgImEiOiAi2KXYudiv2KfYr9in2Kog2KjYs9mK2LfYqSDZgdmKINmF2KzZhdmI2LnYp9iqLiDYp9i22LrYtyDYrdmB2Lgg2KfZhNil2LnYr9in2K/Yp9iqINmE2KrYq9io2YrYqiDYqti62YrZitix2KfYqtmDLiIKIH0sCiB7CiAgImUiOiAiQnJhbmRpbmciLAogICJhIjogItin2YTZh9mI2YrYqSDZiNin2YTYtNi52KfYsSIKIH0sCiB7CiAgImUiOiAiTmFtZSBzaG93biBpbiB0aGUgcHJvZ3JhbSAoY29tcGFueSwgcGVyc29uIG9yIG9yZ2FuaXphdGlvbikiLAogICJhIjogItin2YTYp9iz2YUg2KfZhNi42KfZh9ixINmB2Yog2KfZhNio2LHZhtin2YXYrCAo2LTYsdmD2Kkg2KPZiCDYtNiu2LUg2KPZiCDZhdik2LPYs9ipKSIKIH0sCiB7CiAgImUiOiAiTG9nbyBzaG93biBpbiB0aGUgcHJvZ3JhbSIsCiAgImEiOiAi2KfZhNi02LnYp9ixINin2YTYuNin2YfYsSDZgdmKINin2YTYqNix2YbYp9mF2KwiCiB9LAogewogICJlIjogIkNob29zZSBMb2dvLi4uIiwKICAiYSI6ICLYp9iu2KrZitin2LEg2LTYudin2LEuLi4iCiB9LAogewogICJlIjogIlVzZSBEZWZhdWx0IExvZ28iLAogICJhIjogItin2LPYqtiu2K/Yp9mFINin2YTYtNi52KfYsSDYp9mE2KfZgdiq2LHYp9i22YoiCiB9LAogewogICJlIjogIlBpY3R1cmUgZmlsZXMgb25seSAocG5nLCBqcGcsIGJtcCwgZ2lmLCBpY28pLCB1cCB0byA4IE1CLiBFbXB0eSBuYW1lID0gZGVmYXVsdCBuYW1lLiIsCiAgImEiOiAi2YXZhNmB2KfYqiDYtdmI2LEg2YHZgti3IChwbmcsIGpwZywgYm1wLCBnaWYsIGljbykg2K3YqtmJIDgg2YXZitis2KcuINin2YTYp9iz2YUg2KfZhNmB2KfYsdi6ID0g2KfZhNin2LPZhSDYp9mE2KfZgdiq2LHYp9i22YouIgogfSwKIHsKICAiZSI6ICJMYW5ndWFnZSBhbmQgc3RhcnQiLAogICJhIjogItin2YTZhNi62Kkg2YjYp9mE2KjYr9ihIgogfSwKIHsKICAiZSI6ICJQYWdlIHRvIG9wZW4gd2hlbiB0aGUgcHJvZ3JhbSBzdGFydHMiLAogICJhIjogItin2YTYtdmB2K3YqSDYp9mE2KrZiiDYqtmB2KrYrSDYudmG2K8g2KrYtNi62YrZhCDYp9mE2KjYsdmG2KfZhdisIgogfSwKIHsKICAiZSI6ICJDcmVhdGUgYSByZXN0b3JlIHBvaW50IGJlZm9yZSByaXNreSBhY3Rpb25zIiwKICAiYSI6ICLYpdmG2LTYp9ihINmG2YLYt9ipINin2LPYqti52KfYr9ipINmC2KjZhCDYp9mE2KXYrNix2KfYodin2Kog2KfZhNiu2LfYsdipIgogfSwKIHsKICAiZSI6ICJEZWZhdWx0cyBhbmQgY2xlYW51cCIsCiAgImEiOiAi2KfZhNin2YHYqtix2KfYttmK2KfYqiDZiNin2YTYqtmG2LjZitmBIgogfSwKIHsKICAiZSI6ICJCYWNrdXAgYW5kIGZvbGRlcnMiLAogICJhIjogItin2YTZhtiz2K4g2KfZhNin2K3YqtmK2KfYt9mKINmI2KfZhNmF2KzZhNiv2KfYqiIKIH0sCiB7CiAgImUiOiAiT3BlbiBMb2dzIEZvbGRlciIsCiAgImEiOiAi2YHYqtitINmF2KzZhNivINin2YTYs9is2YTYp9iqIgogfSwKIHsKICAiZSI6ICJJbXBvcnQgU2V0dGluZ3MiLAogICJhIjogItin2LPYqtmK2LHYp9ivINin2YTYpdi52K/Yp9iv2KfYqiIKIH0sCiB7CiAgImUiOiAiT25saW5lIHVwZGF0ZSBhZGRyZXNzIChodHRwczovLywgYSBwdWJsaWMgbG9jYXRpb24gd2l0aCB2ZXJzaW9uLnR4dCwgdGhlIGV4ZSBhbmQgaXRzIC5zaGEyNTYpIiwKICAiYSI6ICLYudmG2YjYp9mGINin2YTYqtit2K/ZitirINi52KjYsSDYp9mE2KXZhtiq2LHZhtiqIChodHRwczovLyDZhdmD2KfZhiDYudin2YUg2YHZitmHIHZlcnNpb24udHh0INmI2YXZhNmBIGV4ZSDZiNmF2YTZgSAuc2hhMjU2KSIKIH0sCiB7CiAgImUiOiAiVXBkYXRlIG1vZGUiLAogICJhIjogItmI2LbYuSDYp9mE2KrYrdiv2YrYqyIKIH0sCiB7CiAgImUiOiAiTm90aWZ5IG9ubHkgKGRlZmF1bHQpOiB0ZWxsIG1lIHdoZW4gYSBuZXcgdmVyc2lvbiBleGlzdHMsIEkgY2hvb3NlIiwKICAiYSI6ICLYpdi02LnYp9ixINmB2YLYtyAo2KfZhNin2YHYqtix2KfYttmKKTog2KPYrtio2LHZhtmKINi52YbYryDZiNis2YjYryDZhtiz2K7YqSDYrNiv2YrYr9ipINmI2KPZhtinINij2YLYsdixIgogfSwKIHsKICAiZSI6ICJBdXRvbWF0aWM6IGNoZWNrIHdoZW4gdGhlIHByb2dyYW0gb3BlbnMgYW5kIGluc3RhbGwgdGhlIHVwZGF0ZSIsCiAgImEiOiAi2KrZhNmC2KfYptmKOiDYp9mB2K3YtSDYudmG2K8g2YHYqtitINin2YTYqNix2YbYp9mF2Kwg2YjYq9io2ZHYqiDYp9mE2KrYrdiv2YrYqyIKIH0sCiB7CiAgImUiOiAiTWFudWFsOiBvbmx5IHdoZW4gSSBwcmVzcyBVcGRhdGUgT25saW5lIiwKICAiYSI6ICLZitiv2YjZijog2YHZgti3INi52YbYr9mF2Kcg2KPYtti62Lcg2KrYrdiv2YrYqyDYudio2LEg2KfZhNil2YbYqtix2YbYqiIKIH0sCiB7CiAgImUiOiAiRGlzYWJsZWQ6IG5vIHVwZGF0ZSBjaGVja3MiLAogICJhIjogItmF2LnYt9mEOiDYqNiv2YjZhiDZgdit2LUg2KrYrdiv2YrYq9in2KoiCiB9LAogewogICJlIjogIlVwZGF0ZSBPbmxpbmUiLAogICJhIjogItiq2K3Yr9mK2Ksg2LnYqNixINin2YTYpdmG2KrYsdmG2KoiCiB9LAogewogICJlIjogIkRhcmsgfCBMaWdodCIsCiAgImEiOiAi2K/Yp9mD2YYgfCDZgdin2KrYrSIKIH0sCiB7CiAgImUiOiAiU3dpdGNoIGJldHdlZW4gRGFyayBhbmQgTGlnaHQgbW9kZSIsCiAgImEiOiAi2KfZhNiq2KjYr9mK2YQg2KjZitmGINin2YTZiNi22Lkg2KfZhNiv2KfZg9mGINmI2KfZhNmB2KfYqtitIgogfQpd'
 
 function Start-ITHelpDeskApp {
 
@@ -13357,12 +13483,45 @@ function Start-ITHelpDeskApp {
     MinHeight="650"
     MinWidth="1000"
     WindowStartupLocation="CenterScreen"
-    Background="#171A21"
-    Foreground="White"
+    Background="{DynamicResource BrushBg}"
+    Foreground="{DynamicResource BrushText}"
     FontFamily="Segoe UI"
     FontSize="13">
 
     <Window.Resources>
+
+        <!-- Theme colours (Dark defaults). Core/Theme.ps1 swaps these at run time for the Light mode. -->
+        <SolidColorBrush x:Key="BrushBg" Color="#171A21"/>
+        <SolidColorBrush x:Key="BrushSide" Color="#202530"/>
+        <SolidColorBrush x:Key="BrushCard" Color="#222733"/>
+        <SolidColorBrush x:Key="BrushInput" Color="#171A21"/>
+        <SolidColorBrush x:Key="BrushText" Color="#F2F5F9"/>
+        <SolidColorBrush x:Key="BrushNavText" Color="#D5DCE5"/>
+        <SolidColorBrush x:Key="BrushMuted" Color="#B4BECC"/>
+        <SolidColorBrush x:Key="BrushLabel" Color="#A3ADBB"/>
+        <SolidColorBrush x:Key="BrushFaint" Color="#A3ADBB"/>
+        <SolidColorBrush x:Key="BrushDim" Color="#A3ADBB"/>
+        <SolidColorBrush x:Key="BrushBorder" Color="#5A6475"/>
+        <SolidColorBrush x:Key="BrushGridHeader" Color="#2A3040"/>
+        <SolidColorBrush x:Key="BrushGridAlt" Color="#1C2029"/>
+        <SolidColorBrush x:Key="BrushGridSelect" Color="#1F5F9E"/>
+        <SolidColorBrush x:Key="BrushOutputText" Color="#D5DCE5"/>
+        <SolidColorBrush x:Key="BrushWarnText" Color="#E0A458"/>
+        <SolidColorBrush x:Key="BrushBannerBg" Color="#4A3512"/>
+        <SolidColorBrush x:Key="BrushBannerText" Color="#F6D58E"/>
+        <SolidColorBrush x:Key="BrushNeutral" Color="#414957"/>
+        <SolidColorBrush x:Key="BrushErrorText" Color="#FF8A8A"/>
+
+        <!-- Drop-down and its items always dark text on white, so the default template cannot show black on dark -->
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#1B2430"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder}"/>
+        </Style>
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#1B2430"/>
+        </Style>
 
         <!-- Flat button: hover / pressed / disabled states stay readable on the dark theme -->
         <Style TargetType="Button">
@@ -13400,21 +13559,21 @@ function Start-ITHelpDeskApp {
 
         <!-- Cards -->
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="#222733"/>
+            <Setter Property="Background" Value="{DynamicResource BrushCard}"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="18"/>
             <Setter Property="Margin" Value="0,0,0,15"/>
         </Style>
 
         <Style x:Key="Tile" TargetType="Border">
-            <Setter Property="Background" Value="#222733"/>
+            <Setter Property="Background" Value="{DynamicResource BrushCard}"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="18"/>
             <Setter Property="Margin" Value="5"/>
         </Style>
 
         <Style x:Key="TileLabel" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#929BAA"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushLabel}"/>
             <Setter Property="FontSize" Value="11"/>
         </Style>
 
@@ -13431,14 +13590,14 @@ function Start-ITHelpDeskApp {
         </Style>
 
         <Style x:Key="Muted" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#AAB4C2"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushMuted}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
 
         <!-- Read-only output console -->
         <Style x:Key="OutputBox" TargetType="TextBox">
-            <Setter Property="Background" Value="#171A21"/>
-            <Setter Property="Foreground" Value="#D5DCE5"/>
+            <Setter Property="Background" Value="{DynamicResource BrushInput}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushOutputText}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="FontFamily" Value="Consolas"/>
             <Setter Property="FontSize" Value="12.5"/>
@@ -13452,24 +13611,24 @@ function Start-ITHelpDeskApp {
 
         <!-- Editable single-line input -->
         <Style x:Key="InputBox" TargetType="TextBox">
-            <Setter Property="Background" Value="#171A21"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#414957"/>
+            <Setter Property="Background" Value="{DynamicResource BrushInput}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushText}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder}"/>
             <Setter Property="Height" Value="36"/>
             <Setter Property="Padding" Value="9,6"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource BrushText}"/>
         </Style>
 
         <!-- Data grids -->
         <Style TargetType="DataGrid">
-            <Setter Property="Background" Value="#171A21"/>
-            <Setter Property="Foreground" Value="#D5DCE5"/>
+            <Setter Property="Background" Value="{DynamicResource BrushInput}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushOutputText}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="GridLinesVisibility" Value="None"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
-            <Setter Property="RowBackground" Value="#171A21"/>
-            <Setter Property="AlternatingRowBackground" Value="#1C2029"/>
+            <Setter Property="RowBackground" Value="{DynamicResource BrushInput}"/>
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource BrushGridAlt}"/>
             <Setter Property="AutoGenerateColumns" Value="False"/>
             <Setter Property="IsReadOnly" Value="True"/>
             <Setter Property="SelectionMode" Value="Single"/>
@@ -13481,8 +13640,8 @@ function Start-ITHelpDeskApp {
         </Style>
 
         <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="#2A3040"/>
-            <Setter Property="Foreground" Value="#AAB4C2"/>
+            <Setter Property="Background" Value="{DynamicResource BrushGridHeader}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushMuted}"/>
             <Setter Property="Padding" Value="10,8"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -13494,7 +13653,7 @@ function Start-ITHelpDeskApp {
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Style.Triggers>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#1F5F9E"/>
+                    <Setter Property="Background" Value="{DynamicResource BrushGridSelect}"/>
                     <Setter Property="Foreground" Value="White"/>
                 </Trigger>
             </Style.Triggers>
@@ -13512,7 +13671,7 @@ function Start-ITHelpDeskApp {
         <!-- SIDEBAR -->
         <!-- ====================================== -->
 
-        <Border Grid.Column="0" Background="#202530">
+        <Border Grid.Column="0" Background="{DynamicResource BrushSide}">
             <DockPanel LastChildFill="True">
 
                 <StackPanel DockPanel.Dock="Top" Margin="15,20,15,25">
@@ -13530,13 +13689,13 @@ function Start-ITHelpDeskApp {
 
                     <TextBlock Text="IT Support Toolkit"
                                FontSize="11"
-                               Foreground="#929BAA"/>
+                               Foreground="{DynamicResource BrushLabel}"/>
 
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Bottom" Margin="18,8,0,14">
                     <TextBlock x:Name="txtFounderCredit" Foreground="#6B7686" FontSize="10" Margin="0,0,0,2"/>
-                    <TextBlock x:Name="txtVersion" Text="v10.0" Foreground="#6B7686" FontSize="11"/>
+                    <TextBlock x:Name="txtVersion" Text="v10.0" Foreground="{DynamicResource BrushDim}" FontSize="11"/>
                 </StackPanel>
 
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -13547,24 +13706,24 @@ function Start-ITHelpDeskApp {
                                  ToolTip="Search pages (Ctrl+K). Enter opens the first match, Esc clears."/>
 
                         <TextBlock Text="HELP DESK"
-                                   Foreground="#7F8A9B"
+                                   Foreground="{DynamicResource BrushFaint}"
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
                         <Button x:Name="btnFixes" Content="Quick Fixes" Tag="Fixes"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnLog" Content="Service Log" Tag="Log"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnRemote" Content="Remote Computers" Tag="Remote"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <TextBlock Text="OVERVIEW"
-                                   Foreground="#7F8A9B"
+                                   Foreground="{DynamicResource BrushFaint}"
                                    FontSize="11"
                                    Margin="18,0,0,6"/>
 
@@ -13573,83 +13732,83 @@ function Start-ITHelpDeskApp {
                                 HorizontalContentAlignment="Left" Padding="15,0" FontWeight="Bold"/>
 
                         <Button x:Name="btnNavDiagnostics" Content="System Diagnostics" Tag="Diagnostics"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <TextBlock Text="TROUBLESHOOT"
-                                   Foreground="#7F8A9B"
+                                   Foreground="{DynamicResource BrushFaint}"
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
                         <Button x:Name="btnNetwork" Content="Network" Tag="Network" ToolTip="Network tools, network scanner, port check, speed test, DNS, ping"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnPrinters" Content="Printer Management" Tag="Printers"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnHardware" Content="Hardware &amp; Drivers" Tag="Hardware"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnAD" Content="Users &amp; Domain" Tag="AD"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <TextBlock Text="MAINTAIN &amp; PROTECT"
-                                   Foreground="#7F8A9B"
+                                   Foreground="{DynamicResource BrushFaint}"
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
                         <Button x:Name="btnMaintenance" Content="Cleanup &amp; Repair" Tag="Maintenance"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnSecurity" Content="Security &amp; Firewall" Tag="Security"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <TextBlock Text="INSTALL"
-                                   Foreground="#7F8A9B"
+                                   Foreground="{DynamicResource BrushFaint}"
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
 
 
                         <Button x:Name="btnPrograms" Content="Install Programs" Tag="Programs"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
 
                         <TextBlock Text="SYSTEM"
-                                   Foreground="#7F8A9B"
+                                   Foreground="{DynamicResource BrushFaint}"
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
                         <Button x:Name="btnReports" Content="Reports &amp; Logs" Tag="Reports"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnSettings" Content="Settings" Tag="Settings"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <TextBlock x:Name="lblNavAdvanced" Text="ADVANCED (ADMIN)"
-                                   Foreground="#E0A458"
+                                   Foreground="{DynamicResource BrushWarnText}"
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
                         <Button x:Name="btnTweaks" Content="Windows Tweaks" Tag="Tweaks"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnOptimizer" Content="Windows Optimizer" Tag="Optimizer"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnCommands" Content="Custom Commands" Tag="Commands"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                     </StackPanel>
@@ -13675,23 +13834,26 @@ function Start-ITHelpDeskApp {
             <!-- HEADER -->
 
             <DockPanel Grid.Row="0" Margin="0,0,0,18">
+                <Button x:Name="btnThemeToggle" Content="Dark | Light" DockPanel.Dock="Right" VerticalAlignment="Top"
+                        Height="32" Padding="14,0" Margin="8,0,0,0" Background="{DynamicResource BrushNeutral}" FontWeight="Bold"
+                        ToolTip="Switch between Dark and Light mode"/>
                 <Button x:Name="btnLangToggle" Content="EN | عربي" DockPanel.Dock="Right" VerticalAlignment="Top"
-                        Height="32" Padding="14,0" Background="#414957" FontWeight="Bold"
+                        Height="32" Padding="14,0" Background="{DynamicResource BrushNeutral}" FontWeight="Bold"
                         ToolTip="Switch language / تغيير اللغة"/>
                 <StackPanel>
                     <TextBlock x:Name="txtPageTitle" Text="Dashboard" FontSize="27" FontWeight="Bold"/>
-                    <TextBlock Text="IT Support &amp; Maintenance Center" Foreground="#929BAA" Margin="0,5,0,0"/>
+                    <TextBlock Text="IT Support &amp; Maintenance Center" Foreground="{DynamicResource BrushLabel}" Margin="0,5,0,0"/>
                 </StackPanel>
             </DockPanel>
 
             <!-- NOT-ELEVATED BANNER -->
 
-            <Border x:Name="bannerAdmin" Grid.Row="1" Background="#4A3512" CornerRadius="8"
+            <Border x:Name="bannerAdmin" Grid.Row="1" Background="{DynamicResource BrushBannerBg}" CornerRadius="8"
                     Padding="14,10" Margin="0,0,0,15" Visibility="Collapsed">
                 <DockPanel>
                     <Button x:Name="btnElevate" Content="Restart as Administrator" DockPanel.Dock="Right"
-                            Height="32" Background="#B7791F" Margin="12,0,0,0"/>
-                    <TextBlock Foreground="#F6D58E" VerticalAlignment="Center" TextWrapping="Wrap"
+                            Height="32" Background="#9A6212" Margin="12,0,0,0"/>
+                    <TextBlock Foreground="{DynamicResource BrushBannerText}" VerticalAlignment="Center" TextWrapping="Wrap"
                                Text="Limited mode: maintenance, firewall, printer-spooler and account actions need Administrator rights. Read-only tools still work."/>
                 </DockPanel>
             </Border>
@@ -13711,7 +13873,7 @@ function Start-ITHelpDeskApp {
 
                         <TextBlock Text="Welcome to IT Help Desk Pro" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                         <TextBlock Text="Your centralized IT support and maintenance workspace."
-                                   Foreground="#929BAA" Margin="0,0,0,18"/>
+                                   Foreground="{DynamicResource BrushLabel}" Margin="0,0,0,18"/>
 
                         <UniformGrid Columns="3" Margin="0,0,0,10">
 
@@ -13795,7 +13957,7 @@ function Start-ITHelpDeskApp {
                                 <TextBlock Text="User name for this report (from the Windows profile, you can edit it). The files are saved with this name in the Inventory data folder."
                                            Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                                 <TextBox x:Name="txtInvUser" Style="{StaticResource InputBox}" Width="320" HorizontalAlignment="Left" Margin="0,0,0,10"/>
-                                <Button x:Name="btnInventory" Content="Create Full Inventory Report" Height="38" Padding="18,0" HorizontalAlignment="Left" Background="#1F8A4C"/>
+                                <Button x:Name="btnInventory" Content="Create Full Inventory Report" Height="38" Padding="18,0" HorizontalAlignment="Left" Background="#1A7A42"/>
                             </StackPanel>
                         </Border>
 
@@ -13815,7 +13977,7 @@ function Start-ITHelpDeskApp {
                                            Style="{StaticResource Muted}" Margin="0,10,0,15"/>
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="btnRefreshDashboard" Content="Refresh Summary"
-                                            Width="150" Height="40" Background="#414957"/>
+                                            Width="150" Height="40" Background="{DynamicResource BrushNeutral}"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -13839,7 +14001,7 @@ function Start-ITHelpDeskApp {
                         <TextBlock Text="System Diagnostics" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
                             <Button x:Name="btnCopyDiagnostics" Content="Copy" Width="80" Height="38"
-                                    Background="#414957" Margin="0,0,8,0"/>
+                                    Background="{DynamicResource BrushNeutral}" Margin="0,0,8,0"/>
                             <Button x:Name="btnDiagnostics" Content="Run Diagnostics" Width="160" Height="38" FontWeight="Bold"/>
                         </StackPanel>
                     </DockPanel>
@@ -13883,10 +14045,10 @@ function Start-ITHelpDeskApp {
                         </Border>
 
                         <WrapPanel>
-                            <Button x:Name="btnFixRun" Content="Run Fix" Height="34" Width="130" Margin="0,0,8,0" FontWeight="Bold" Background="#1F8A4C"/>
-                            <Button x:Name="btnFixPin" Content="Pin / Unpin on Dashboard" Height="34" Margin="0,0,8,0" Padding="14,0" Background="#414957"/>
-                            <Button x:Name="btnFixLog" Content="Add Result to Service Log" Height="34" Margin="0,0,8,0" Padding="14,0" Background="#414957"/>
-                            <Button x:Name="btnFixClear" Content="Clear Output" Height="34" Margin="0,0,8,0" Padding="14,0" Background="#414957"/>
+                            <Button x:Name="btnFixRun" Content="Run Fix" Height="34" Width="130" Margin="0,0,8,0" FontWeight="Bold" Background="#1A7A42"/>
+                            <Button x:Name="btnFixPin" Content="Pin / Unpin on Dashboard" Height="34" Margin="0,0,8,0" Padding="14,0" Background="{DynamicResource BrushNeutral}"/>
+                            <Button x:Name="btnFixLog" Content="Add Result to Service Log" Height="34" Margin="0,0,8,0" Padding="14,0" Background="{DynamicResource BrushNeutral}"/>
+                            <Button x:Name="btnFixClear" Content="Clear Output" Height="34" Margin="0,0,8,0" Padding="14,0" Background="{DynamicResource BrushNeutral}"/>
                         </WrapPanel>
                     </StackPanel>
 
@@ -13938,7 +14100,7 @@ function Start-ITHelpDeskApp {
                                      VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
 
                             <WrapPanel Margin="0,0,0,8">
-                                <TextBlock Text="Status:" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="#D5DCE5"/>
+                                <TextBlock Text="Status:" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource BrushText}"/>
                                 <RadioButton x:Name="rbLogDone" Content="Done" GroupName="LogStatus" IsChecked="True" VerticalAlignment="Center" Margin="0,0,16,0"/>
                                 <RadioButton x:Name="rbLogPending" Content="Pending" GroupName="LogStatus" VerticalAlignment="Center" Margin="0,0,16,0"/>
                                 <RadioButton x:Name="rbLogEscalated" Content="Escalated" GroupName="LogStatus" VerticalAlignment="Center" Margin="0,0,16,0"/>
@@ -13946,8 +14108,8 @@ function Start-ITHelpDeskApp {
 
                             <WrapPanel>
                                 <Button x:Name="btnLogAdd" Content="Add Entry" Height="32" Padding="16,0" Margin="0,0,8,6" FontWeight="Bold"/>
-                                <Button x:Name="btnLogUpdate" Content="Update Selected" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
-                                <Button x:Name="btnLogClearForm" Content="Clear Form" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnLogUpdate" Content="Update Selected" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                                <Button x:Name="btnLogClearForm" Content="Clear Form" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -13955,7 +14117,7 @@ function Start-ITHelpDeskApp {
                     <Border Style="{StaticResource Card}" Margin="0,0,0,8">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,8">
-                                <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#D5DCE5"/>
+                                <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource BrushText}"/>
                                 <TextBox x:Name="txtLogSearch" Style="{StaticResource InputBox}"/>
                             </DockPanel>
                             <DataGrid x:Name="dgLog" Height="260" SelectionMode="Single">
@@ -13970,10 +14132,10 @@ function Start-ITHelpDeskApp {
                                 </DataGrid.Columns>
                             </DataGrid>
                             <WrapPanel Margin="0,8,0,0">
-                                <Button x:Name="btnLogLoad" Content="Load Selected to Form" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#414957"/>
+                                <Button x:Name="btnLogLoad" Content="Load Selected to Form" Height="32" Padding="14,0" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
                                 <Button x:Name="btnLogDelete" Content="Delete Selected" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#B83232"/>
-                                <Button x:Name="btnLogCopyTicket" Content="Copy Ticket Text" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#414957"/>
-                                <Button x:Name="btnLogExport" Content="Export to CSV" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#414957"/>
+                                <Button x:Name="btnLogCopyTicket" Content="Copy Ticket Text" Height="32" Padding="14,0" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                <Button x:Name="btnLogExport" Content="Export to CSV" Height="32" Padding="14,0" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -14002,8 +14164,8 @@ function Start-ITHelpDeskApp {
                             <TextBlock Style="{StaticResource Muted}" Text="Problem devices lists what Device Manager marks with a yellow warning. Driver backup exports every driver to the Backups folder so it can be restored after reinstalling Windows." TextWrapping="Wrap" Margin="0,0,0,8"/>
                             <WrapPanel>
                                 <Button x:Name="btnHwProblems" Content="Find Problem Devices" Height="32" Padding="14,0" Margin="0,0,8,6"/>
-                                <Button x:Name="btnHwDriverBackup" Content="Back Up All Drivers" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#1F8A4C"/>
-                                <Button x:Name="btnHwBackupFolder" Content="Open Backups Folder" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnHwDriverBackup" Content="Back Up All Drivers" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#1A7A42"/>
+                                <Button x:Name="btnHwBackupFolder" Content="Open Backups Folder" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -14024,7 +14186,7 @@ function Start-ITHelpDeskApp {
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                                 <TextBlock Text="Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
-                                <Button x:Name="btnHwClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                <Button x:Name="btnHwClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                             </DockPanel>
                             <TextBox x:Name="txtHwOutput" Style="{StaticResource OutputBox}" Text="Results will appear here..."/>
                         </DockPanel>
@@ -14061,9 +14223,9 @@ function Start-ITHelpDeskApp {
                         <StackPanel>
                             <TextBlock Text="Open" Style="{StaticResource CardTitle}"/>
                             <WrapPanel>
-                                <Button x:Name="btnRemoteRdp" Content="Remote Desktop" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
-                                <Button x:Name="btnRemoteAssist" Content="Remote Assistance" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
-                                <Button x:Name="btnRemoteShare" Content="Open C$ Share" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnRemoteRdp" Content="Remote Desktop" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                                <Button x:Name="btnRemoteAssist" Content="Remote Assistance" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                                <Button x:Name="btnRemoteShare" Content="Open C$ Share" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -14073,9 +14235,9 @@ function Start-ITHelpDeskApp {
                             <TextBlock Text="Power" Style="{StaticResource CardTitle}"/>
                             <TextBlock Style="{StaticResource Muted}" Text="Restart and shutdown start a 30 second countdown, so the user sees a warning. You can cancel it." Margin="0,0,0,6"/>
                             <WrapPanel>
-                                <Button x:Name="btnRemoteRestart" Content="Restart" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#B7791F"/>
+                                <Button x:Name="btnRemoteRestart" Content="Restart" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#9A6212"/>
                                 <Button x:Name="btnRemoteShutdown" Content="Shut Down" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#B83232"/>
-                                <Button x:Name="btnRemoteAbort" Content="Cancel Shutdown" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnRemoteAbort" Content="Cancel Shutdown" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -14097,8 +14259,8 @@ function Start-ITHelpDeskApp {
                             <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6"
                                        Text="Enable remoting turns on WinRM on THIS PC (run it on the PC you want to manage). Add to TrustedHosts is needed when the remote PC is not in the same domain."/>
                             <WrapPanel>
-                                <Button x:Name="btnRemoteEnable" Content="Enable Remoting on This PC" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
-                                <Button x:Name="btnRemoteTrust" Content="Add Computer to TrustedHosts" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnRemoteEnable" Content="Enable Remoting on This PC" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                                <Button x:Name="btnRemoteTrust" Content="Add Computer to TrustedHosts" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -14107,7 +14269,7 @@ function Start-ITHelpDeskApp {
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                                 <TextBlock Text="Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
-                                <Button x:Name="btnRemoteClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                <Button x:Name="btnRemoteClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                             </DockPanel>
                             <TextBox x:Name="txtRemoteOutput" Style="{StaticResource OutputBox}" Text="Results will appear here..."/>
                         </DockPanel>
@@ -14128,7 +14290,7 @@ function Start-ITHelpDeskApp {
 
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
                         <Button x:Name="btnNetTabTools" Content="Network Tools" Height="34" Padding="18,0" Margin="0,0,8,0" FontWeight="Bold"/>
-                        <Button x:Name="btnNetTabScanner" Content="Network Scanner" Height="34" Padding="18,0" Background="#414957"/>
+                        <Button x:Name="btnNetTabScanner" Content="Network Scanner" Height="34" Padding="18,0" Background="{DynamicResource BrushNeutral}"/>
                     </StackPanel>
 
                     <ScrollViewer x:Name="paneNetTools" Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -14136,7 +14298,7 @@ function Start-ITHelpDeskApp {
 
                             <TextBlock Text="Network Tools" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                             <TextBlock Text="Network adapter information and connectivity troubleshooting."
-                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource BrushLabel}" Margin="0,0,0,18" TextWrapping="Wrap"/>
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
@@ -14189,10 +14351,10 @@ function Start-ITHelpDeskApp {
                                     <TextBlock Text="Change the DNS servers of all connected physical adapters, or clear the local resolver cache. Requires Administrator."
                                                Style="{StaticResource Muted}" Margin="0,0,0,12"/>
                                     <WrapPanel>
-                                        <Button x:Name="btnDnsCloudflare" Content="Use Cloudflare (1.1.1.1)" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnDnsGoogle" Content="Use Google (8.8.8.8)" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnDnsAuto" Content="Automatic (DHCP)" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnFlushDns" Content="Flush DNS Cache" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                        <Button x:Name="btnDnsCloudflare" Content="Use Cloudflare (1.1.1.1)" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnDnsGoogle" Content="Use Google (8.8.8.8)" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnDnsAuto" Content="Automatic (DHCP)" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnFlushDns" Content="Flush DNS Cache" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -14209,7 +14371,7 @@ function Start-ITHelpDeskApp {
                                             <DataGridTextColumn Header="Secondary" Binding="{Binding Secondary}" Width="*"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <Button x:Name="btnDnsApplyProvider" Content="Apply Selected Provider" Height="34" Width="190" HorizontalAlignment="Left" Background="#1F8A4C"/>
+                                    <Button x:Name="btnDnsApplyProvider" Content="Apply Selected Provider" Height="34" Width="190" HorizontalAlignment="Left" Background="#1A7A42"/>
                                 </StackPanel>
                             </Border>
 
@@ -14219,12 +14381,12 @@ function Start-ITHelpDeskApp {
                                     <TextBlock Text="Each command runs on its own and its result appears in the results box below."
                                                Style="{StaticResource Muted}" Margin="0,0,0,12"/>
                                     <WrapPanel>
-                                        <Button x:Name="btnNetTracert" Content="tracert google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnNetPing4" Content="ping -4 google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnNetPing6" Content="ping -6 google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnNetTracert4" Content="tracert -4 google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnNetTracert6" Content="tracert -6 google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnNetTracert6Dns" Content="tracert -6 2001:4860:4860::8888" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnNetTracert" Content="tracert google.com" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnNetPing4" Content="ping -4 google.com" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnNetPing6" Content="ping -6 google.com" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnNetTracert4" Content="tracert -4 google.com" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnNetTracert6" Content="tracert -6 google.com" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnNetTracert6Dns" Content="tracert -6 2001:4860:4860::8888" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -14234,7 +14396,7 @@ function Start-ITHelpDeskApp {
                                     <DockPanel Margin="0,0,0,10">
                                         <TextBlock Text="Network Operation Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                         <Button x:Name="btnClearNetworkOutput" Content="Clear" Width="75" Height="30"
-                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                                     </DockPanel>
                                     <TextBox x:Name="txtNetworkOutput" Style="{StaticResource OutputBox}" MinHeight="170" MaxHeight="300"
                                              Text="Network tool results will appear here..."/>
@@ -14267,9 +14429,9 @@ function Start-ITHelpDeskApp {
                                 <TextBlock Text="Port check" Style="{StaticResource CardTitle}"/>
                                 <TextBlock Style="{StaticResource Muted}" Text="Host name or IP, and the ports to test separated by commas (80 web, 445 file sharing, 3389 remote desktop, 9100 network printer)." TextWrapping="Wrap" Margin="0,0,0,6"/>
                                 <WrapPanel>
-                                    <TextBlock Text="Host:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="#D5DCE5"/>
+                                    <TextBlock Text="Host:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="{DynamicResource BrushText}"/>
                                     <TextBox x:Name="txtPortHost" Style="{StaticResource InputBox}" Width="200" Height="32" Margin="0,0,12,6"/>
-                                    <TextBlock Text="Ports:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="#D5DCE5"/>
+                                    <TextBlock Text="Ports:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="{DynamicResource BrushText}"/>
                                     <TextBox x:Name="txtPortList" Style="{StaticResource InputBox}" Width="240" Height="32" Margin="0,0,12,6" Text="22,80,443,445,3389,9100"/>
                                     <Button x:Name="btnPortCheck" Content="Check Ports" Height="32" Padding="16,0" Margin="0,0,8,6"/>
                                 </WrapPanel>
@@ -14288,7 +14450,7 @@ function Start-ITHelpDeskApp {
                             <DockPanel>
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                                     <TextBlock Text="Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
-                                    <Button x:Name="btnScanClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                    <Button x:Name="btnScanClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                                 </DockPanel>
                                 <TextBox x:Name="txtScanOutput" Style="{StaticResource OutputBox}" Text="Scan results will appear here..."/>
                             </DockPanel>
@@ -14329,18 +14491,18 @@ function Start-ITHelpDeskApp {
                                 <TextBlock Text="Repair" Style="{StaticResource CardTitle}" Margin="0,4,0,6"/>
                                 <WrapPanel Margin="0,0,0,8">
                                     <Button x:Name="btnFullRepair" Content="Full Repair (DISM + SFC)" Height="34" Margin="0,0,8,8" FontWeight="Bold"/>
-                                    <Button x:Name="btnDISM" Content="DISM RestoreHealth" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                    <Button x:Name="btnSFC" Content="SFC Scan" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                    <Button x:Name="btnResetWinsock" Content="Reset Winsock" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
-                                    <Button x:Name="btnResetTcp" Content="Reset TCP/IP" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
-                                    <Button x:Name="btnResetWU" Content="Reset Windows Update" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                    <Button x:Name="btnDISM" Content="DISM RestoreHealth" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnSFC" Content="SFC Scan" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnResetWinsock" Content="Reset Winsock" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
+                                    <Button x:Name="btnResetTcp" Content="Reset TCP/IP" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
+                                    <Button x:Name="btnResetWU" Content="Reset Windows Update" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
                                 </WrapPanel>
 
                                 <TextBlock Text="Information" Style="{StaticResource CardTitle}" Margin="0,4,0,6"/>
                                 <WrapPanel>
-                                    <Button x:Name="btnDiskReport" Content="Disk Space Report" Height="34" Margin="0,0,8,0" Background="#414957"/>
-                                    <Button x:Name="btnStartupApps" Content="Startup Programs" Height="34" Margin="0,0,8,0" Background="#414957"/>
-                                    <Button x:Name="btnRestorePoint" Content="Create Restore Point" Height="34" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnDiskReport" Content="Disk Space Report" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnStartupApps" Content="Startup Programs" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnRestorePoint" Content="Create Restore Point" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
                                 </WrapPanel>
 
                             </StackPanel>
@@ -14352,7 +14514,7 @@ function Start-ITHelpDeskApp {
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                                 <TextBlock Text="Maintenance Output" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                 <Button x:Name="btnClearMaint" Content="Clear" Width="75" Height="30"
-                                        DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                        DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                             </DockPanel>
                             <TextBox x:Name="txtMaintOutput" Style="{StaticResource OutputBox}"
                                      Text="Maintenance results will appear here..."/>
@@ -14372,17 +14534,17 @@ function Start-ITHelpDeskApp {
 
                             <TextBlock Text="Security &amp; Firewall" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                             <TextBlock Text="Firewall status, Defender, security health check and per-application internet blocking."
-                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource BrushLabel}" Margin="0,0,0,18" TextWrapping="Wrap"/>
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
                                     <TextBlock Text="Security Overview" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
                                     <WrapPanel>
                                         <Button x:Name="btnSecurityCheck" Content="Run Security Check" Height="34" Margin="0,0,8,8" FontWeight="Bold"/>
-                                        <Button x:Name="btnFwEnableAll" Content="Enable Firewall (all profiles)" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
-                                        <Button x:Name="btnDefenderUpdate" Content="Update Defender Signatures" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnDefenderScan" Content="Defender Quick Scan" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnCheckHosts" Content="Check Hosts File" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnFwEnableAll" Content="Enable Firewall (all profiles)" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
+                                        <Button x:Name="btnDefenderUpdate" Content="Update Defender Signatures" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnDefenderScan" Content="Defender Quick Scan" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnCheckHosts" Content="Check Hosts File" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -14393,14 +14555,14 @@ function Start-ITHelpDeskApp {
                                     <TextBlock Text="Creates inbound + outbound block rules for every .exe found under the selected folder. System folders are protected and refused."
                                                Style="{StaticResource Muted}" Margin="0,0,0,10"/>
                                     <DockPanel Margin="0,0,0,10">
-                                        <Button x:Name="btnBrowseFolder" Content="Browse..." Width="100" Height="36" DockPanel.Dock="Right" Background="#414957"/>
+                                        <Button x:Name="btnBrowseFolder" Content="Browse..." Width="100" Height="36" DockPanel.Dock="Right" Background="{DynamicResource BrushNeutral}"/>
                                         <TextBox x:Name="txtFwFolder" Style="{StaticResource InputBox}" IsReadOnly="True" Margin="0,0,10,0"/>
                                     </DockPanel>
                                     <WrapPanel>
-                                        <Button x:Name="btnFwStatus" Content="Scan Folder Status" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnFwStatus" Content="Scan Folder Status" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                         <Button x:Name="btnFwBlock" Content="Block All EXE" Height="34" Margin="0,0,8,8" Background="#B83232"/>
-                                        <Button x:Name="btnFwUnblock" Content="Unblock All EXE" Height="34" Margin="0,0,8,8" Background="#2E8B57"/>
-                                        <Button x:Name="btnFwRules" Content="List All Block Rules" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnFwUnblock" Content="Unblock All EXE" Height="34" Margin="0,0,8,8" Background="#1A7A42"/>
+                                        <Button x:Name="btnFwRules" Content="List All Block Rules" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -14410,7 +14572,7 @@ function Start-ITHelpDeskApp {
                                     <DockPanel Margin="0,0,0,10">
                                         <TextBlock Text="Security Output" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                         <Button x:Name="btnClearSecurity" Content="Clear" Width="75" Height="30"
-                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                                     </DockPanel>
                                     <TextBox x:Name="txtSecurityOutput" Style="{StaticResource OutputBox}" MinHeight="240" MaxHeight="400"
                                              Text="Security results will appear here..."/>
@@ -14431,17 +14593,17 @@ function Start-ITHelpDeskApp {
 
                             <TextBlock Text="Printer Management" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                             <TextBlock Text="Printer discovery, queue and spooler management."
-                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource BrushLabel}" Margin="0,0,0,18" TextWrapping="Wrap"/>
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
                                     <WrapPanel Margin="0,0,0,10">
                                         <Button x:Name="btnPrinterRefresh" Content="Refresh Printers" Height="34" Margin="0,0,8,8"/>
-                                        <Button x:Name="btnSetDefault" Content="Set as Default" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnTestPage" Content="Print Test Page" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnSpoolerRestart" Content="Restart Spooler" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
-                                        <Button x:Name="btnClearQueue" Content="Clear Print Queue" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
-                                        <Button x:Name="btnFix11b" Content="Fix Error 0x0000011b" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                        <Button x:Name="btnSetDefault" Content="Set as Default" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnTestPage" Content="Print Test Page" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnSpoolerRestart" Content="Restart Spooler" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
+                                        <Button x:Name="btnClearQueue" Content="Clear Print Queue" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
+                                        <Button x:Name="btnFix11b" Content="Fix Error 0x0000011b" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
                                     </WrapPanel>
                                     <DataGrid x:Name="dgPrinters" Height="230" SelectionMode="Extended">
                                         <DataGrid.Columns>
@@ -14463,10 +14625,10 @@ function Start-ITHelpDeskApp {
                                                Text="Select one or more printers in the list above (Ctrl / Shift to select several), then press Backup. The backup keeps the printer name, driver files, port / IP address and settings. Backups are stored in the Data folder next to the program (for example on your USB drive) so you can restore them on any other PC. Restoring needs Administrator."/>
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="btnPrnBackup" Content="Backup Selected Printers" Height="34" Margin="0,0,8,8"/>
-                                        <Button x:Name="btnPrnFullBackup" Content="Full Backup (PrintBrm)" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnPrnRestore" Content="Restore Selected Backup" Height="34" Margin="0,0,8,8" Background="#1F8A4C"/>
-                                        <Button x:Name="btnPrnRestoreBrowse" Content="Restore From File..." Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnPrnBackupFolder" Content="Open Backups Folder" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnPrnFullBackup" Content="Full Backup (PrintBrm)" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnPrnRestore" Content="Restore Selected Backup" Height="34" Margin="0,0,8,8" Background="#1A7A42"/>
+                                        <Button x:Name="btnPrnRestoreBrowse" Content="Restore From File..." Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnPrnBackupFolder" Content="Open Backups Folder" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                         <Button x:Name="btnPrnBackupDelete" Content="Delete Backup" Height="34" Margin="0,0,8,8" Background="#B83232"/>
                                     </WrapPanel>
                                     <DataGrid x:Name="dgPrinterBackups" Height="150">
@@ -14508,10 +14670,10 @@ function Start-ITHelpDeskApp {
                                         </DataGrid.Columns>
                                     </DataGrid>
                                     <WrapPanel>
-                                        <Button x:Name="btnPrnDrivers" Content="Refresh Drivers" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnPrnInstallInf" Content="Install Driver From .inf..." Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnPrnAdd" Content="Add Printer" Height="34" Margin="0,0,8,8" Background="#1F8A4C"/>
-                                        <Button x:Name="btnPrnWizard" Content="Windows Add Printer Wizard" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnPrnDrivers" Content="Refresh Drivers" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnPrnInstallInf" Content="Install Driver From .inf..." Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnPrnAdd" Content="Add Printer" Height="34" Margin="0,0,8,8" Background="#1A7A42"/>
+                                        <Button x:Name="btnPrnWizard" Content="Windows Add Printer Wizard" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -14521,7 +14683,7 @@ function Start-ITHelpDeskApp {
                                     <DockPanel Margin="0,0,0,10">
                                         <TextBlock Text="Printer Output" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                         <Button x:Name="btnClearPrinter" Content="Clear" Width="75" Height="30"
-                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                                     </DockPanel>
                                     <TextBox x:Name="txtPrinterOutput" Style="{StaticResource OutputBox}" MinHeight="150" MaxHeight="260"
                                              Text="Printer results will appear here..."/>
@@ -14542,7 +14704,7 @@ function Start-ITHelpDeskApp {
 
                             <TextBlock Text="Users &amp; Domain" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                             <TextBlock Text="Domain / workgroup status, Group Policy tools, directory user lookup and local account management."
-                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource BrushLabel}" Margin="0,0,0,18" TextWrapping="Wrap"/>
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
@@ -14551,10 +14713,10 @@ function Start-ITHelpDeskApp {
                                              Text="Click Refresh to load domain information."/>
                                     <WrapPanel Margin="0,12,0,0">
                                         <Button x:Name="btnDomainRefresh" Content="Refresh" Height="34" Margin="0,0,8,0"/>
-                                        <Button x:Name="btnWhoami" Content="Current User &amp; Groups" Height="34" Margin="0,0,8,0" Background="#414957"/>
-                                        <Button x:Name="btnGpUpdate" Content="GPUpdate /force" Height="34" Margin="0,0,8,0" Background="#414957"/>
-                                        <Button x:Name="btnGpResult" Content="GPResult Summary" Height="34" Margin="0,0,8,0" Background="#414957"/>
-                                        <Button x:Name="btnSecureChannel" Content="Test Secure Channel" Height="34" Margin="0,0,8,0" Background="#414957"/>
+                                        <Button x:Name="btnWhoami" Content="Current User &amp; Groups" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnGpUpdate" Content="GPUpdate /force" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnGpResult" Content="GPResult Summary" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnSecureChannel" Content="Test Secure Channel" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -14576,8 +14738,8 @@ function Start-ITHelpDeskApp {
                                     <TextBlock Text="Local Accounts" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
                                     <WrapPanel Margin="0,0,0,10">
                                         <Button x:Name="btnUsersRefresh" Content="Refresh Users" Height="34" Margin="0,0,8,0"/>
-                                        <Button x:Name="btnToggleUser" Content="Enable / Disable Selected" Height="34" Margin="0,0,8,0" Background="#B7791F"/>
-                                        <Button x:Name="btnResetPassword" Content="Reset Password" Height="34" Margin="0,0,8,0" Background="#B7791F"/>
+                                        <Button x:Name="btnToggleUser" Content="Enable / Disable Selected" Height="34" Margin="0,0,8,0" Background="#9A6212"/>
+                                        <Button x:Name="btnResetPassword" Content="Reset Password" Height="34" Margin="0,0,8,0" Background="#9A6212"/>
                                     </WrapPanel>
                                     <DataGrid x:Name="dgUsers" Height="200">
                                         <DataGrid.Columns>
@@ -14596,7 +14758,7 @@ function Start-ITHelpDeskApp {
                                     <DockPanel Margin="0,0,0,10">
                                         <TextBlock Text="Account Output" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                         <Button x:Name="btnClearAd" Content="Clear" Width="75" Height="30"
-                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                                     </DockPanel>
                                     <TextBox x:Name="txtAdOutput" Style="{StaticResource OutputBox}" MinHeight="170" MaxHeight="300"
                                              Text="Results will appear here..."/>
@@ -14631,7 +14793,7 @@ function Start-ITHelpDeskApp {
                                            Text="Maps the right Alt key to the left Alt key so Alt + Shift switches the language from either side of the keyboard and stops accidental layout changes. Takes effect after sign-out / restart."/>
                                 <WrapPanel>
                                     <Button x:Name="btnKbApply" Content="Apply Fix" Height="32" Margin="0,0,8,0"/>
-                                    <Button x:Name="btnKbRevert" Content="Revert to Default" Height="32" Background="#414957"/>
+                                    <Button x:Name="btnKbRevert" Content="Revert to Default" Height="32" Background="{DynamicResource BrushNeutral}"/>
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
@@ -14642,7 +14804,7 @@ function Start-ITHelpDeskApp {
                                 <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
                                            Text="Upgrades Windows 10/11 Home to Pro using Microsoft's generic Pro edition key. This changes the edition only: it does NOT activate Windows. Activation needs your own valid license. A restart is required."/>
                                 <WrapPanel>
-                                    <Button x:Name="btnEditionInfo" Content="Show Current Edition" Height="32" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnEditionInfo" Content="Show Current Edition" Height="32" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
                                     <Button x:Name="btnEditionPro" Content="Switch to Pro" Height="32"/>
                                 </WrapPanel>
                             </StackPanel>
@@ -14668,7 +14830,7 @@ function Start-ITHelpDeskApp {
                                     <TextBlock Text="Size (GB):" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                     <TextBox x:Name="txtOstGb" Text="75" Width="70" Height="32" Style="{StaticResource InputBox}" Margin="0,0,10,0"/>
                                     <Button x:Name="btnOstApply" Content="Apply Size Limit" Height="32" Margin="0,0,8,0"/>
-                                    <Button x:Name="btnOstRevert" Content="Revert to Default" Height="32" Background="#414957"/>
+                                    <Button x:Name="btnOstRevert" Content="Revert to Default" Height="32" Background="{DynamicResource BrushNeutral}"/>
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
@@ -14680,10 +14842,10 @@ function Start-ITHelpDeskApp {
                                            Text="Windows activation status (read only), WMI repair, time server fix and power plans."/>
                                 <WrapPanel>
                                     <Button x:Name="btnActStatus" Content="Check Activation Status" Height="32" Margin="0,0,8,8"/>
-                                    <Button x:Name="btnWmiRepair" Content="Check / Repair WMI" Height="32" Margin="0,0,8,8" Background="#414957"/>
-                                    <Button x:Name="btnNtpFix" Content="Time Server: pool.ntp.org" Height="32" Margin="0,0,8,8" Background="#414957"/>
-                                    <Button x:Name="btnUltPerfOn" Content="Ultimate Performance: On" Height="32" Margin="0,0,8,8" Background="#414957"/>
-                                    <Button x:Name="btnUltPerfOff" Content="Reset Power Plans" Height="32" Margin="0,0,8,8" Background="#414957"/>
+                                    <Button x:Name="btnWmiRepair" Content="Check / Repair WMI" Height="32" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnNtpFix" Content="Time Server: pool.ntp.org" Height="32" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnUltPerfOn" Content="Ultimate Performance: On" Height="32" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnUltPerfOff" Content="Reset Power Plans" Height="32" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
@@ -14704,7 +14866,7 @@ function Start-ITHelpDeskApp {
                             </StackPanel>
                         </Border>
 
-                        <Button x:Name="btnClearTweaks" Content="Clear Output" Height="30" Width="110" HorizontalAlignment="Left" Background="#414957"/>
+                        <Button x:Name="btnClearTweaks" Content="Clear Output" Height="30" Width="110" HorizontalAlignment="Left" Background="{DynamicResource BrushNeutral}"/>
                     </StackPanel>
 
                     <Border Grid.Row="1" Height="300" Style="{StaticResource Card}" Margin="0" Padding="0">
@@ -14737,8 +14899,8 @@ function Start-ITHelpDeskApp {
                                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
                                 <WrapPanel>
                                     <Button x:Name="btnCmdSave" Content="Save Command" Height="32" Margin="0,0,8,0"/>
-                                    <Button x:Name="btnCmdRunNow" Content="Run Without Saving" Height="32" Margin="0,0,8,0" Background="#414957"/>
-                                    <Button x:Name="btnCmdNew" Content="New / Clear Fields" Height="32" Background="#414957"/>
+                                    <Button x:Name="btnCmdRunNow" Content="Run Without Saving" Height="32" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnCmdNew" Content="New / Clear Fields" Height="32" Background="{DynamicResource BrushNeutral}"/>
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
@@ -14748,14 +14910,14 @@ function Start-ITHelpDeskApp {
                                 <TextBlock Text="Saved commands" Style="{StaticResource CardTitle}"/>
                                 <WrapPanel Margin="0,0,0,8">
                                     <Button x:Name="btnCmdRun" Content="Run Selected" Height="32" Margin="0,0,8,0"/>
-                                    <Button x:Name="btnCmdEdit" Content="Edit Selected" Height="32" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnCmdEdit" Content="Edit Selected" Height="32" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
                                     <Button x:Name="btnCmdDelete" Content="Delete Selected" Height="32" Margin="0,0,8,0" Background="#B83232"/>
-                                    <Button x:Name="btnCmdExport" Content="Export Backup" Height="32" Margin="0,0,8,0" Background="#414957"/>
-                                    <Button x:Name="btnCmdExportBuiltin" Content="Export as Built-in Set" Height="32" Margin="0,0,8,0" Background="#1F8A4C"
+                                    <Button x:Name="btnCmdExport" Content="Export Backup" Height="32" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnCmdExportBuiltin" Content="Export as Built-in Set" Height="32" Margin="0,0,8,0" Background="#1A7A42"
                                             ToolTip="Writes BuiltinCommands.json with every command shown here. Put it in Core\ and rebuild to make them permanent in the exe, or copy it next to the exe."/>
-                                    <Button x:Name="btnCmdImport" Content="Import" Height="32" Margin="0,0,8,0" Background="#414957"/>
-                                    <Button x:Name="btnCmdFolder" Content="Open Folder" Height="32" Margin="0,0,8,0" Background="#414957"/>
-                                    <Button x:Name="btnClearCmd" Content="Clear Output" Height="32" Background="#414957"/>
+                                    <Button x:Name="btnCmdImport" Content="Import" Height="32" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnCmdFolder" Content="Open Folder" Height="32" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnClearCmd" Content="Clear Output" Height="32" Background="{DynamicResource BrushNeutral}"/>
                                 </WrapPanel>
                                 <DataGrid x:Name="dgCommands" Height="150">
                                     <DataGrid.Columns>
@@ -14798,12 +14960,12 @@ function Start-ITHelpDeskApp {
                         </WrapPanel>
                         <WrapPanel>
                             <Button x:Name="btnOptApply" Content="Apply Selected" Height="32" Margin="0,0,8,6"/>
-                            <Button x:Name="btnOptUndo" Content="Undo Selected" Height="32" Margin="0,0,8,6" Background="#B7791F"/>
-                            <Button x:Name="btnOptStatus" Content="Check Status" Height="32" Margin="0,0,8,6" Background="#414957"/>
-                            <Button x:Name="btnOptStandard" Content="Select: Standard" Height="32" Margin="0,0,8,6" Background="#414957"/>
-                            <Button x:Name="btnOptMinimal" Content="Select: Minimal" Height="32" Margin="0,0,8,6" Background="#414957"/>
-                            <Button x:Name="btnOptAdvancedPreset" Content="Select: Advanced" Height="32" Margin="0,0,8,6" Background="#414957"/>
-                            <Button x:Name="btnOptClear" Content="Clear Selection" Height="32" Margin="0,0,8,6" Background="#414957"/>
+                            <Button x:Name="btnOptUndo" Content="Undo Selected" Height="32" Margin="0,0,8,6" Background="#9A6212"/>
+                            <Button x:Name="btnOptStatus" Content="Check Status" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                            <Button x:Name="btnOptStandard" Content="Select: Standard" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                            <Button x:Name="btnOptMinimal" Content="Select: Minimal" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                            <Button x:Name="btnOptAdvancedPreset" Content="Select: Advanced" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                            <Button x:Name="btnOptClear" Content="Clear Selection" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                         </WrapPanel>
                     </StackPanel>
 
@@ -14861,12 +15023,12 @@ function Start-ITHelpDeskApp {
                             <TextBox x:Name="txtAppSearch" Style="{StaticResource InputBox}"/>
                         </DockPanel>
                         <WrapPanel>
-                            <Button x:Name="btnAppInstall" Content="Install Selected" Height="32" Margin="0,0,8,6" Background="#1F8A4C"/>
+                            <Button x:Name="btnAppInstall" Content="Install Selected" Height="32" Margin="0,0,8,6" Background="#1A7A42"/>
                             <Button x:Name="btnAppUninstall" Content="Uninstall Selected" Height="32" Margin="0,0,8,6" Background="#B83232"/>
                             <Button x:Name="btnAppUpgrade" Content="Update All Programs" Height="32" Margin="0,0,8,6"/>
-                            <Button x:Name="btnAppClear" Content="Clear Selection" Height="32" Margin="0,0,8,6" Background="#414957"/>
+                            <Button x:Name="btnAppClear" Content="Clear Selection" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                             <Button x:Name="btnAppAddLocal" Content="Add Local Program..." Height="32" Margin="0,0,8,6" Background="#2F6FB5"/>
-                            <Button x:Name="btnAppRemoveLocal" Content="Remove Local Program" Height="32" Margin="0,0,8,6" Background="#414957"/>
+                            <Button x:Name="btnAppRemoveLocal" Content="Remove Local Program" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                         </WrapPanel>
                     </StackPanel>
 
@@ -14923,11 +15085,11 @@ function Start-ITHelpDeskApp {
                             <RadioButton x:Name="rbLogs" Content="Logs" GroupName="ReportKind"
                                          VerticalAlignment="Center" Margin="0,0,24,8"/>
                             <Button x:Name="btnReportsRefresh" Content="Refresh" Height="32" Margin="0,0,8,8"/>
-                            <Button x:Name="btnReportGenerate" Content="New Device Report" Height="32" Margin="0,0,8,8" Padding="14,0" Background="#1F8A4C"/>
-                            <Button x:Name="btnReportOpen" Content="Open Externally" Height="32" Margin="0,0,8,8" Background="#414957"/>
+                            <Button x:Name="btnReportGenerate" Content="New Device Report" Height="32" Margin="0,0,8,8" Padding="14,0" Background="#1A7A42"/>
+                            <Button x:Name="btnReportOpen" Content="Open Externally" Height="32" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                             <Button x:Name="btnReportDelete" Content="Delete Selected" Height="32" Margin="0,0,8,8" Background="#B83232"/>
-                            <Button x:Name="btnPurgeOld" Content="Delete Old Files" Height="32" Margin="0,0,8,8" Background="#B7791F"/>
-                            <Button x:Name="btnReportsFolder" Content="Open Folder" Height="32" Margin="0,0,8,8" Background="#414957"/>
+                            <Button x:Name="btnPurgeOld" Content="Delete Old Files" Height="32" Margin="0,0,8,8" Background="#9A6212"/>
+                            <Button x:Name="btnReportsFolder" Content="Open Folder" Height="32" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                         </WrapPanel>
                     </StackPanel>
 
@@ -14973,7 +15135,7 @@ function Start-ITHelpDeskApp {
 
                             <TextBlock Text="Settings" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                             <TextBlock Text="Simple settings in groups. Press Save Settings to keep your changes."
-                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource BrushLabel}" Margin="0,0,0,18" TextWrapping="Wrap"/>
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
@@ -15028,8 +15190,8 @@ function Start-ITHelpDeskApp {
                                     </StackPanel>
                                     <WrapPanel Margin="0,0,0,10">
                                         <Button x:Name="btnUpdateOnline" Content="Update Online" Width="160" Height="34" Margin="0,0,8,0"/>
-                                        <Button x:Name="btnUpdateCheck" Content="Check for Updates" Width="160" Height="34" Margin="0,0,8,0" Background="#414957"/>
-                                        <Button x:Name="btnUpdateFolderCheck" Content="Check Update Folder Security" Height="34" Padding="14,0" Background="#414957"/>
+                                        <Button x:Name="btnUpdateCheck" Content="Check for Updates" Width="160" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnUpdateFolderCheck" Content="Check Update Folder Security" Height="34" Padding="14,0" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                     <TextBox x:Name="txtUpdateOutput" Style="{StaticResource OutputBox}" Height="90"/>
                                 </StackPanel>
@@ -15037,7 +15199,7 @@ function Start-ITHelpDeskApp {
 
                             <WrapPanel Margin="0,0,0,15">
                                 <Button x:Name="btnSaveSettings" Content="Save Settings" Width="140" Height="38" FontWeight="Bold" Margin="0,0,8,0"/>
-                                <Button x:Name="btnResetSettings" Content="Restore Defaults" Width="140" Height="38" Background="#414957"/>
+                                <Button x:Name="btnResetSettings" Content="Restore Defaults" Width="140" Height="38" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
 
                             <Border Style="{StaticResource Card}">
@@ -15045,10 +15207,10 @@ function Start-ITHelpDeskApp {
                                     <TextBlock Text="Backup and folders" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
                                     <TextBlock x:Name="txtStorageInfo" Style="{StaticResource Muted}" Margin="0,0,0,12" TextWrapping="Wrap"/>
                                     <WrapPanel>
-                                        <Button x:Name="btnOpenData" Content="Open Data Folder" Width="160" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnOpenLogs" Content="Open Logs Folder" Width="160" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnExportSettings" Content="Export Settings" Width="160" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnImportSettings" Content="Import Settings" Width="160" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnOpenData" Content="Open Data Folder" Width="160" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnOpenLogs" Content="Open Logs Folder" Width="160" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnExportSettings" Content="Export Settings" Width="160" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnImportSettings" Content="Import Settings" Width="160" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -15072,10 +15234,10 @@ function Start-ITHelpDeskApp {
             <!-- STATUS BAR -->
 
             <Grid Grid.Row="3" Margin="0,10,0,0">
-                <TextBlock x:Name="txtStatus" Text="Ready" Foreground="#929BAA" VerticalAlignment="Center"/>
+                <TextBlock x:Name="txtStatus" Text="Ready" Foreground="{DynamicResource BrushLabel}" VerticalAlignment="Center"/>
                 <ProgressBar x:Name="progressMain" IsIndeterminate="True" Width="170" Height="6"
                              HorizontalAlignment="Right" VerticalAlignment="Center"
-                             Foreground="#1877C9" Background="#2A3040" BorderThickness="0"
+                             Foreground="#1877C9" Background="{DynamicResource BrushGridHeader}" BorderThickness="0"
                              Visibility="Collapsed"/>
             </Grid>
 
@@ -15190,6 +15352,7 @@ function Start-ITHelpDeskApp {
     $script:UI.txtDnsHost.Text  = [string]$script:Settings.DefaultDnsHost
     $script:UI.txtFwFolder.Text = [string]$script:Settings.LastFirewallFolder
     $script:UI.txtVersion.Text  = 'v' + $script:AppVersion
+    Set-AppTheme ([string]$script:Settings.Theme)
     try { Set-UiLanguage ([string]$script:Settings.Language) } catch { try { Write-AppLog -Level ERROR -Source 'Language' -Message $_.Exception.Message } catch { } }
 
     if ($script:IsAdmin) {

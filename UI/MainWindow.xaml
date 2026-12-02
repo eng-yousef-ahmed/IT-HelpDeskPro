@@ -7,12 +7,45 @@
     MinHeight="650"
     MinWidth="1000"
     WindowStartupLocation="CenterScreen"
-    Background="#171A21"
-    Foreground="White"
+    Background="{DynamicResource BrushBg}"
+    Foreground="{DynamicResource BrushText}"
     FontFamily="Segoe UI"
     FontSize="13">
 
     <Window.Resources>
+
+        <!-- Theme colours (Dark defaults). Core/Theme.ps1 swaps these at run time for the Light mode. -->
+        <SolidColorBrush x:Key="BrushBg" Color="#171A21"/>
+        <SolidColorBrush x:Key="BrushSide" Color="#202530"/>
+        <SolidColorBrush x:Key="BrushCard" Color="#222733"/>
+        <SolidColorBrush x:Key="BrushInput" Color="#171A21"/>
+        <SolidColorBrush x:Key="BrushText" Color="#F2F5F9"/>
+        <SolidColorBrush x:Key="BrushNavText" Color="#D5DCE5"/>
+        <SolidColorBrush x:Key="BrushMuted" Color="#B4BECC"/>
+        <SolidColorBrush x:Key="BrushLabel" Color="#A3ADBB"/>
+        <SolidColorBrush x:Key="BrushFaint" Color="#A3ADBB"/>
+        <SolidColorBrush x:Key="BrushDim" Color="#A3ADBB"/>
+        <SolidColorBrush x:Key="BrushBorder" Color="#5A6475"/>
+        <SolidColorBrush x:Key="BrushGridHeader" Color="#2A3040"/>
+        <SolidColorBrush x:Key="BrushGridAlt" Color="#1C2029"/>
+        <SolidColorBrush x:Key="BrushGridSelect" Color="#1F5F9E"/>
+        <SolidColorBrush x:Key="BrushOutputText" Color="#D5DCE5"/>
+        <SolidColorBrush x:Key="BrushWarnText" Color="#E0A458"/>
+        <SolidColorBrush x:Key="BrushBannerBg" Color="#4A3512"/>
+        <SolidColorBrush x:Key="BrushBannerText" Color="#F6D58E"/>
+        <SolidColorBrush x:Key="BrushNeutral" Color="#414957"/>
+        <SolidColorBrush x:Key="BrushErrorText" Color="#FF8A8A"/>
+
+        <!-- Drop-down and its items always dark text on white, so the default template cannot show black on dark -->
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#1B2430"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder}"/>
+        </Style>
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#1B2430"/>
+        </Style>
 
         <!-- Flat button: hover / pressed / disabled states stay readable on the dark theme -->
         <Style TargetType="Button">
@@ -50,21 +83,21 @@
 
         <!-- Cards -->
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="#222733"/>
+            <Setter Property="Background" Value="{DynamicResource BrushCard}"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="18"/>
             <Setter Property="Margin" Value="0,0,0,15"/>
         </Style>
 
         <Style x:Key="Tile" TargetType="Border">
-            <Setter Property="Background" Value="#222733"/>
+            <Setter Property="Background" Value="{DynamicResource BrushCard}"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="18"/>
             <Setter Property="Margin" Value="5"/>
         </Style>
 
         <Style x:Key="TileLabel" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#929BAA"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushLabel}"/>
             <Setter Property="FontSize" Value="11"/>
         </Style>
 
@@ -81,14 +114,14 @@
         </Style>
 
         <Style x:Key="Muted" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#AAB4C2"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushMuted}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
 
         <!-- Read-only output console -->
         <Style x:Key="OutputBox" TargetType="TextBox">
-            <Setter Property="Background" Value="#171A21"/>
-            <Setter Property="Foreground" Value="#D5DCE5"/>
+            <Setter Property="Background" Value="{DynamicResource BrushInput}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushOutputText}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="FontFamily" Value="Consolas"/>
             <Setter Property="FontSize" Value="12.5"/>
@@ -102,24 +135,24 @@
 
         <!-- Editable single-line input -->
         <Style x:Key="InputBox" TargetType="TextBox">
-            <Setter Property="Background" Value="#171A21"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#414957"/>
+            <Setter Property="Background" Value="{DynamicResource BrushInput}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushText}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder}"/>
             <Setter Property="Height" Value="36"/>
             <Setter Property="Padding" Value="9,6"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource BrushText}"/>
         </Style>
 
         <!-- Data grids -->
         <Style TargetType="DataGrid">
-            <Setter Property="Background" Value="#171A21"/>
-            <Setter Property="Foreground" Value="#D5DCE5"/>
+            <Setter Property="Background" Value="{DynamicResource BrushInput}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushOutputText}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="GridLinesVisibility" Value="None"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
-            <Setter Property="RowBackground" Value="#171A21"/>
-            <Setter Property="AlternatingRowBackground" Value="#1C2029"/>
+            <Setter Property="RowBackground" Value="{DynamicResource BrushInput}"/>
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource BrushGridAlt}"/>
             <Setter Property="AutoGenerateColumns" Value="False"/>
             <Setter Property="IsReadOnly" Value="True"/>
             <Setter Property="SelectionMode" Value="Single"/>
@@ -131,8 +164,8 @@
         </Style>
 
         <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="#2A3040"/>
-            <Setter Property="Foreground" Value="#AAB4C2"/>
+            <Setter Property="Background" Value="{DynamicResource BrushGridHeader}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushMuted}"/>
             <Setter Property="Padding" Value="10,8"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -144,7 +177,7 @@
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Style.Triggers>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#1F5F9E"/>
+                    <Setter Property="Background" Value="{DynamicResource BrushGridSelect}"/>
                     <Setter Property="Foreground" Value="White"/>
                 </Trigger>
             </Style.Triggers>
@@ -162,7 +195,7 @@
         <!-- SIDEBAR -->
         <!-- ====================================== -->
 
-        <Border Grid.Column="0" Background="#202530">
+        <Border Grid.Column="0" Background="{DynamicResource BrushSide}">
             <DockPanel LastChildFill="True">
 
                 <StackPanel DockPanel.Dock="Top" Margin="15,20,15,25">
@@ -180,13 +213,13 @@
 
                     <TextBlock Text="IT Support Toolkit"
                                FontSize="11"
-                               Foreground="#929BAA"/>
+                               Foreground="{DynamicResource BrushLabel}"/>
 
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Bottom" Margin="18,8,0,14">
                     <TextBlock x:Name="txtFounderCredit" Foreground="#6B7686" FontSize="10" Margin="0,0,0,2"/>
-                    <TextBlock x:Name="txtVersion" Text="v10.0" Foreground="#6B7686" FontSize="11"/>
+                    <TextBlock x:Name="txtVersion" Text="v10.0" Foreground="{DynamicResource BrushDim}" FontSize="11"/>
                 </StackPanel>
 
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -197,24 +230,24 @@
                                  ToolTip="Search pages (Ctrl+K). Enter opens the first match, Esc clears."/>
 
                         <TextBlock Text="HELP DESK"
-                                   Foreground="#7F8A9B"
+                                   Foreground="{DynamicResource BrushFaint}"
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
                         <Button x:Name="btnFixes" Content="Quick Fixes" Tag="Fixes"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnLog" Content="Service Log" Tag="Log"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnRemote" Content="Remote Computers" Tag="Remote"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <TextBlock Text="OVERVIEW"
-                                   Foreground="#7F8A9B"
+                                   Foreground="{DynamicResource BrushFaint}"
                                    FontSize="11"
                                    Margin="18,0,0,6"/>
 
@@ -223,83 +256,83 @@
                                 HorizontalContentAlignment="Left" Padding="15,0" FontWeight="Bold"/>
 
                         <Button x:Name="btnNavDiagnostics" Content="System Diagnostics" Tag="Diagnostics"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <TextBlock Text="TROUBLESHOOT"
-                                   Foreground="#7F8A9B"
+                                   Foreground="{DynamicResource BrushFaint}"
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
                         <Button x:Name="btnNetwork" Content="Network" Tag="Network" ToolTip="Network tools, network scanner, port check, speed test, DNS, ping"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnPrinters" Content="Printer Management" Tag="Printers"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnHardware" Content="Hardware &amp; Drivers" Tag="Hardware"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnAD" Content="Users &amp; Domain" Tag="AD"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <TextBlock Text="MAINTAIN &amp; PROTECT"
-                                   Foreground="#7F8A9B"
+                                   Foreground="{DynamicResource BrushFaint}"
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
                         <Button x:Name="btnMaintenance" Content="Cleanup &amp; Repair" Tag="Maintenance"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnSecurity" Content="Security &amp; Firewall" Tag="Security"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <TextBlock Text="INSTALL"
-                                   Foreground="#7F8A9B"
+                                   Foreground="{DynamicResource BrushFaint}"
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
 
 
                         <Button x:Name="btnPrograms" Content="Install Programs" Tag="Programs"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
 
                         <TextBlock Text="SYSTEM"
-                                   Foreground="#7F8A9B"
+                                   Foreground="{DynamicResource BrushFaint}"
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
                         <Button x:Name="btnReports" Content="Reports &amp; Logs" Tag="Reports"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnSettings" Content="Settings" Tag="Settings"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <TextBlock x:Name="lblNavAdvanced" Text="ADVANCED (ADMIN)"
-                                   Foreground="#E0A458"
+                                   Foreground="{DynamicResource BrushWarnText}"
                                    FontSize="11"
                                    Margin="18,12,0,6"/>
 
                         <Button x:Name="btnTweaks" Content="Windows Tweaks" Tag="Tweaks"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnOptimizer" Content="Windows Optimizer" Tag="Optimizer"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                         <Button x:Name="btnCommands" Content="Custom Commands" Tag="Commands"
-                                Height="42" Margin="8,2" Background="Transparent" Foreground="#D5DCE5"
+                                Height="42" Margin="8,2" Background="Transparent" Foreground="{DynamicResource BrushText}"
                                 HorizontalContentAlignment="Left" Padding="15,0"/>
 
                     </StackPanel>
@@ -325,23 +358,26 @@
             <!-- HEADER -->
 
             <DockPanel Grid.Row="0" Margin="0,0,0,18">
+                <Button x:Name="btnThemeToggle" Content="Dark | Light" DockPanel.Dock="Right" VerticalAlignment="Top"
+                        Height="32" Padding="14,0" Margin="8,0,0,0" Background="{DynamicResource BrushNeutral}" FontWeight="Bold"
+                        ToolTip="Switch between Dark and Light mode"/>
                 <Button x:Name="btnLangToggle" Content="EN | عربي" DockPanel.Dock="Right" VerticalAlignment="Top"
-                        Height="32" Padding="14,0" Background="#414957" FontWeight="Bold"
+                        Height="32" Padding="14,0" Background="{DynamicResource BrushNeutral}" FontWeight="Bold"
                         ToolTip="Switch language / تغيير اللغة"/>
                 <StackPanel>
                     <TextBlock x:Name="txtPageTitle" Text="Dashboard" FontSize="27" FontWeight="Bold"/>
-                    <TextBlock Text="IT Support &amp; Maintenance Center" Foreground="#929BAA" Margin="0,5,0,0"/>
+                    <TextBlock Text="IT Support &amp; Maintenance Center" Foreground="{DynamicResource BrushLabel}" Margin="0,5,0,0"/>
                 </StackPanel>
             </DockPanel>
 
             <!-- NOT-ELEVATED BANNER -->
 
-            <Border x:Name="bannerAdmin" Grid.Row="1" Background="#4A3512" CornerRadius="8"
+            <Border x:Name="bannerAdmin" Grid.Row="1" Background="{DynamicResource BrushBannerBg}" CornerRadius="8"
                     Padding="14,10" Margin="0,0,0,15" Visibility="Collapsed">
                 <DockPanel>
                     <Button x:Name="btnElevate" Content="Restart as Administrator" DockPanel.Dock="Right"
-                            Height="32" Background="#B7791F" Margin="12,0,0,0"/>
-                    <TextBlock Foreground="#F6D58E" VerticalAlignment="Center" TextWrapping="Wrap"
+                            Height="32" Background="#9A6212" Margin="12,0,0,0"/>
+                    <TextBlock Foreground="{DynamicResource BrushBannerText}" VerticalAlignment="Center" TextWrapping="Wrap"
                                Text="Limited mode: maintenance, firewall, printer-spooler and account actions need Administrator rights. Read-only tools still work."/>
                 </DockPanel>
             </Border>
@@ -361,7 +397,7 @@
 
                         <TextBlock Text="Welcome to IT Help Desk Pro" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                         <TextBlock Text="Your centralized IT support and maintenance workspace."
-                                   Foreground="#929BAA" Margin="0,0,0,18"/>
+                                   Foreground="{DynamicResource BrushLabel}" Margin="0,0,0,18"/>
 
                         <UniformGrid Columns="3" Margin="0,0,0,10">
 
@@ -445,7 +481,7 @@
                                 <TextBlock Text="User name for this report (from the Windows profile, you can edit it). The files are saved with this name in the Inventory data folder."
                                            Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                                 <TextBox x:Name="txtInvUser" Style="{StaticResource InputBox}" Width="320" HorizontalAlignment="Left" Margin="0,0,0,10"/>
-                                <Button x:Name="btnInventory" Content="Create Full Inventory Report" Height="38" Padding="18,0" HorizontalAlignment="Left" Background="#1F8A4C"/>
+                                <Button x:Name="btnInventory" Content="Create Full Inventory Report" Height="38" Padding="18,0" HorizontalAlignment="Left" Background="#1A7A42"/>
                             </StackPanel>
                         </Border>
 
@@ -465,7 +501,7 @@
                                            Style="{StaticResource Muted}" Margin="0,10,0,15"/>
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="btnRefreshDashboard" Content="Refresh Summary"
-                                            Width="150" Height="40" Background="#414957"/>
+                                            Width="150" Height="40" Background="{DynamicResource BrushNeutral}"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -489,7 +525,7 @@
                         <TextBlock Text="System Diagnostics" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
                             <Button x:Name="btnCopyDiagnostics" Content="Copy" Width="80" Height="38"
-                                    Background="#414957" Margin="0,0,8,0"/>
+                                    Background="{DynamicResource BrushNeutral}" Margin="0,0,8,0"/>
                             <Button x:Name="btnDiagnostics" Content="Run Diagnostics" Width="160" Height="38" FontWeight="Bold"/>
                         </StackPanel>
                     </DockPanel>
@@ -533,10 +569,10 @@
                         </Border>
 
                         <WrapPanel>
-                            <Button x:Name="btnFixRun" Content="Run Fix" Height="34" Width="130" Margin="0,0,8,0" FontWeight="Bold" Background="#1F8A4C"/>
-                            <Button x:Name="btnFixPin" Content="Pin / Unpin on Dashboard" Height="34" Margin="0,0,8,0" Padding="14,0" Background="#414957"/>
-                            <Button x:Name="btnFixLog" Content="Add Result to Service Log" Height="34" Margin="0,0,8,0" Padding="14,0" Background="#414957"/>
-                            <Button x:Name="btnFixClear" Content="Clear Output" Height="34" Margin="0,0,8,0" Padding="14,0" Background="#414957"/>
+                            <Button x:Name="btnFixRun" Content="Run Fix" Height="34" Width="130" Margin="0,0,8,0" FontWeight="Bold" Background="#1A7A42"/>
+                            <Button x:Name="btnFixPin" Content="Pin / Unpin on Dashboard" Height="34" Margin="0,0,8,0" Padding="14,0" Background="{DynamicResource BrushNeutral}"/>
+                            <Button x:Name="btnFixLog" Content="Add Result to Service Log" Height="34" Margin="0,0,8,0" Padding="14,0" Background="{DynamicResource BrushNeutral}"/>
+                            <Button x:Name="btnFixClear" Content="Clear Output" Height="34" Margin="0,0,8,0" Padding="14,0" Background="{DynamicResource BrushNeutral}"/>
                         </WrapPanel>
                     </StackPanel>
 
@@ -588,7 +624,7 @@
                                      VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
 
                             <WrapPanel Margin="0,0,0,8">
-                                <TextBlock Text="Status:" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="#D5DCE5"/>
+                                <TextBlock Text="Status:" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource BrushText}"/>
                                 <RadioButton x:Name="rbLogDone" Content="Done" GroupName="LogStatus" IsChecked="True" VerticalAlignment="Center" Margin="0,0,16,0"/>
                                 <RadioButton x:Name="rbLogPending" Content="Pending" GroupName="LogStatus" VerticalAlignment="Center" Margin="0,0,16,0"/>
                                 <RadioButton x:Name="rbLogEscalated" Content="Escalated" GroupName="LogStatus" VerticalAlignment="Center" Margin="0,0,16,0"/>
@@ -596,8 +632,8 @@
 
                             <WrapPanel>
                                 <Button x:Name="btnLogAdd" Content="Add Entry" Height="32" Padding="16,0" Margin="0,0,8,6" FontWeight="Bold"/>
-                                <Button x:Name="btnLogUpdate" Content="Update Selected" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
-                                <Button x:Name="btnLogClearForm" Content="Clear Form" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnLogUpdate" Content="Update Selected" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                                <Button x:Name="btnLogClearForm" Content="Clear Form" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -605,7 +641,7 @@
                     <Border Style="{StaticResource Card}" Margin="0,0,0,8">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,8">
-                                <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#D5DCE5"/>
+                                <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource BrushText}"/>
                                 <TextBox x:Name="txtLogSearch" Style="{StaticResource InputBox}"/>
                             </DockPanel>
                             <DataGrid x:Name="dgLog" Height="260" SelectionMode="Single">
@@ -620,10 +656,10 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                             <WrapPanel Margin="0,8,0,0">
-                                <Button x:Name="btnLogLoad" Content="Load Selected to Form" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#414957"/>
+                                <Button x:Name="btnLogLoad" Content="Load Selected to Form" Height="32" Padding="14,0" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
                                 <Button x:Name="btnLogDelete" Content="Delete Selected" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#B83232"/>
-                                <Button x:Name="btnLogCopyTicket" Content="Copy Ticket Text" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#414957"/>
-                                <Button x:Name="btnLogExport" Content="Export to CSV" Height="32" Padding="14,0" Margin="0,0,8,0" Background="#414957"/>
+                                <Button x:Name="btnLogCopyTicket" Content="Copy Ticket Text" Height="32" Padding="14,0" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                <Button x:Name="btnLogExport" Content="Export to CSV" Height="32" Padding="14,0" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -652,8 +688,8 @@
                             <TextBlock Style="{StaticResource Muted}" Text="Problem devices lists what Device Manager marks with a yellow warning. Driver backup exports every driver to the Backups folder so it can be restored after reinstalling Windows." TextWrapping="Wrap" Margin="0,0,0,8"/>
                             <WrapPanel>
                                 <Button x:Name="btnHwProblems" Content="Find Problem Devices" Height="32" Padding="14,0" Margin="0,0,8,6"/>
-                                <Button x:Name="btnHwDriverBackup" Content="Back Up All Drivers" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#1F8A4C"/>
-                                <Button x:Name="btnHwBackupFolder" Content="Open Backups Folder" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnHwDriverBackup" Content="Back Up All Drivers" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#1A7A42"/>
+                                <Button x:Name="btnHwBackupFolder" Content="Open Backups Folder" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -674,7 +710,7 @@
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                                 <TextBlock Text="Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
-                                <Button x:Name="btnHwClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                <Button x:Name="btnHwClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                             </DockPanel>
                             <TextBox x:Name="txtHwOutput" Style="{StaticResource OutputBox}" Text="Results will appear here..."/>
                         </DockPanel>
@@ -711,9 +747,9 @@
                         <StackPanel>
                             <TextBlock Text="Open" Style="{StaticResource CardTitle}"/>
                             <WrapPanel>
-                                <Button x:Name="btnRemoteRdp" Content="Remote Desktop" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
-                                <Button x:Name="btnRemoteAssist" Content="Remote Assistance" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
-                                <Button x:Name="btnRemoteShare" Content="Open C$ Share" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnRemoteRdp" Content="Remote Desktop" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                                <Button x:Name="btnRemoteAssist" Content="Remote Assistance" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                                <Button x:Name="btnRemoteShare" Content="Open C$ Share" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -723,9 +759,9 @@
                             <TextBlock Text="Power" Style="{StaticResource CardTitle}"/>
                             <TextBlock Style="{StaticResource Muted}" Text="Restart and shutdown start a 30 second countdown, so the user sees a warning. You can cancel it." Margin="0,0,0,6"/>
                             <WrapPanel>
-                                <Button x:Name="btnRemoteRestart" Content="Restart" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#B7791F"/>
+                                <Button x:Name="btnRemoteRestart" Content="Restart" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#9A6212"/>
                                 <Button x:Name="btnRemoteShutdown" Content="Shut Down" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#B83232"/>
-                                <Button x:Name="btnRemoteAbort" Content="Cancel Shutdown" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnRemoteAbort" Content="Cancel Shutdown" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -747,8 +783,8 @@
                             <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6"
                                        Text="Enable remoting turns on WinRM on THIS PC (run it on the PC you want to manage). Add to TrustedHosts is needed when the remote PC is not in the same domain."/>
                             <WrapPanel>
-                                <Button x:Name="btnRemoteEnable" Content="Enable Remoting on This PC" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
-                                <Button x:Name="btnRemoteTrust" Content="Add Computer to TrustedHosts" Height="32" Padding="14,0" Margin="0,0,8,6" Background="#414957"/>
+                                <Button x:Name="btnRemoteEnable" Content="Enable Remoting on This PC" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                                <Button x:Name="btnRemoteTrust" Content="Add Computer to TrustedHosts" Height="32" Padding="14,0" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -757,7 +793,7 @@
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                                 <TextBlock Text="Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
-                                <Button x:Name="btnRemoteClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                <Button x:Name="btnRemoteClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                             </DockPanel>
                             <TextBox x:Name="txtRemoteOutput" Style="{StaticResource OutputBox}" Text="Results will appear here..."/>
                         </DockPanel>
@@ -778,7 +814,7 @@
 
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
                         <Button x:Name="btnNetTabTools" Content="Network Tools" Height="34" Padding="18,0" Margin="0,0,8,0" FontWeight="Bold"/>
-                        <Button x:Name="btnNetTabScanner" Content="Network Scanner" Height="34" Padding="18,0" Background="#414957"/>
+                        <Button x:Name="btnNetTabScanner" Content="Network Scanner" Height="34" Padding="18,0" Background="{DynamicResource BrushNeutral}"/>
                     </StackPanel>
 
                     <ScrollViewer x:Name="paneNetTools" Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -786,7 +822,7 @@
 
                             <TextBlock Text="Network Tools" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                             <TextBlock Text="Network adapter information and connectivity troubleshooting."
-                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource BrushLabel}" Margin="0,0,0,18" TextWrapping="Wrap"/>
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
@@ -839,10 +875,10 @@
                                     <TextBlock Text="Change the DNS servers of all connected physical adapters, or clear the local resolver cache. Requires Administrator."
                                                Style="{StaticResource Muted}" Margin="0,0,0,12"/>
                                     <WrapPanel>
-                                        <Button x:Name="btnDnsCloudflare" Content="Use Cloudflare (1.1.1.1)" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnDnsGoogle" Content="Use Google (8.8.8.8)" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnDnsAuto" Content="Automatic (DHCP)" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnFlushDns" Content="Flush DNS Cache" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                        <Button x:Name="btnDnsCloudflare" Content="Use Cloudflare (1.1.1.1)" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnDnsGoogle" Content="Use Google (8.8.8.8)" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnDnsAuto" Content="Automatic (DHCP)" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnFlushDns" Content="Flush DNS Cache" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -859,7 +895,7 @@
                                             <DataGridTextColumn Header="Secondary" Binding="{Binding Secondary}" Width="*"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <Button x:Name="btnDnsApplyProvider" Content="Apply Selected Provider" Height="34" Width="190" HorizontalAlignment="Left" Background="#1F8A4C"/>
+                                    <Button x:Name="btnDnsApplyProvider" Content="Apply Selected Provider" Height="34" Width="190" HorizontalAlignment="Left" Background="#1A7A42"/>
                                 </StackPanel>
                             </Border>
 
@@ -869,12 +905,12 @@
                                     <TextBlock Text="Each command runs on its own and its result appears in the results box below."
                                                Style="{StaticResource Muted}" Margin="0,0,0,12"/>
                                     <WrapPanel>
-                                        <Button x:Name="btnNetTracert" Content="tracert google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnNetPing4" Content="ping -4 google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnNetPing6" Content="ping -6 google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnNetTracert4" Content="tracert -4 google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnNetTracert6" Content="tracert -6 google.com" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnNetTracert6Dns" Content="tracert -6 2001:4860:4860::8888" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnNetTracert" Content="tracert google.com" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnNetPing4" Content="ping -4 google.com" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnNetPing6" Content="ping -6 google.com" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnNetTracert4" Content="tracert -4 google.com" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnNetTracert6" Content="tracert -6 google.com" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnNetTracert6Dns" Content="tracert -6 2001:4860:4860::8888" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -884,7 +920,7 @@
                                     <DockPanel Margin="0,0,0,10">
                                         <TextBlock Text="Network Operation Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                         <Button x:Name="btnClearNetworkOutput" Content="Clear" Width="75" Height="30"
-                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                                     </DockPanel>
                                     <TextBox x:Name="txtNetworkOutput" Style="{StaticResource OutputBox}" MinHeight="170" MaxHeight="300"
                                              Text="Network tool results will appear here..."/>
@@ -917,9 +953,9 @@
                                 <TextBlock Text="Port check" Style="{StaticResource CardTitle}"/>
                                 <TextBlock Style="{StaticResource Muted}" Text="Host name or IP, and the ports to test separated by commas (80 web, 445 file sharing, 3389 remote desktop, 9100 network printer)." TextWrapping="Wrap" Margin="0,0,0,6"/>
                                 <WrapPanel>
-                                    <TextBlock Text="Host:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="#D5DCE5"/>
+                                    <TextBlock Text="Host:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="{DynamicResource BrushText}"/>
                                     <TextBox x:Name="txtPortHost" Style="{StaticResource InputBox}" Width="200" Height="32" Margin="0,0,12,6"/>
-                                    <TextBlock Text="Ports:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="#D5DCE5"/>
+                                    <TextBlock Text="Ports:" VerticalAlignment="Center" Margin="0,0,6,6" Foreground="{DynamicResource BrushText}"/>
                                     <TextBox x:Name="txtPortList" Style="{StaticResource InputBox}" Width="240" Height="32" Margin="0,0,12,6" Text="22,80,443,445,3389,9100"/>
                                     <Button x:Name="btnPortCheck" Content="Check Ports" Height="32" Padding="16,0" Margin="0,0,8,6"/>
                                 </WrapPanel>
@@ -938,7 +974,7 @@
                             <DockPanel>
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                                     <TextBlock Text="Results" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
-                                    <Button x:Name="btnScanClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                    <Button x:Name="btnScanClear" Content="Clear" Width="75" Height="30" DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                                 </DockPanel>
                                 <TextBox x:Name="txtScanOutput" Style="{StaticResource OutputBox}" Text="Scan results will appear here..."/>
                             </DockPanel>
@@ -979,18 +1015,18 @@
                                 <TextBlock Text="Repair" Style="{StaticResource CardTitle}" Margin="0,4,0,6"/>
                                 <WrapPanel Margin="0,0,0,8">
                                     <Button x:Name="btnFullRepair" Content="Full Repair (DISM + SFC)" Height="34" Margin="0,0,8,8" FontWeight="Bold"/>
-                                    <Button x:Name="btnDISM" Content="DISM RestoreHealth" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                    <Button x:Name="btnSFC" Content="SFC Scan" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                    <Button x:Name="btnResetWinsock" Content="Reset Winsock" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
-                                    <Button x:Name="btnResetTcp" Content="Reset TCP/IP" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
-                                    <Button x:Name="btnResetWU" Content="Reset Windows Update" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                    <Button x:Name="btnDISM" Content="DISM RestoreHealth" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnSFC" Content="SFC Scan" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnResetWinsock" Content="Reset Winsock" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
+                                    <Button x:Name="btnResetTcp" Content="Reset TCP/IP" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
+                                    <Button x:Name="btnResetWU" Content="Reset Windows Update" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
                                 </WrapPanel>
 
                                 <TextBlock Text="Information" Style="{StaticResource CardTitle}" Margin="0,4,0,6"/>
                                 <WrapPanel>
-                                    <Button x:Name="btnDiskReport" Content="Disk Space Report" Height="34" Margin="0,0,8,0" Background="#414957"/>
-                                    <Button x:Name="btnStartupApps" Content="Startup Programs" Height="34" Margin="0,0,8,0" Background="#414957"/>
-                                    <Button x:Name="btnRestorePoint" Content="Create Restore Point" Height="34" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnDiskReport" Content="Disk Space Report" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnStartupApps" Content="Startup Programs" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnRestorePoint" Content="Create Restore Point" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
                                 </WrapPanel>
 
                             </StackPanel>
@@ -1002,7 +1038,7 @@
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                                 <TextBlock Text="Maintenance Output" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                 <Button x:Name="btnClearMaint" Content="Clear" Width="75" Height="30"
-                                        DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                        DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                             </DockPanel>
                             <TextBox x:Name="txtMaintOutput" Style="{StaticResource OutputBox}"
                                      Text="Maintenance results will appear here..."/>
@@ -1022,17 +1058,17 @@
 
                             <TextBlock Text="Security &amp; Firewall" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                             <TextBlock Text="Firewall status, Defender, security health check and per-application internet blocking."
-                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource BrushLabel}" Margin="0,0,0,18" TextWrapping="Wrap"/>
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
                                     <TextBlock Text="Security Overview" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
                                     <WrapPanel>
                                         <Button x:Name="btnSecurityCheck" Content="Run Security Check" Height="34" Margin="0,0,8,8" FontWeight="Bold"/>
-                                        <Button x:Name="btnFwEnableAll" Content="Enable Firewall (all profiles)" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
-                                        <Button x:Name="btnDefenderUpdate" Content="Update Defender Signatures" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnDefenderScan" Content="Defender Quick Scan" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnCheckHosts" Content="Check Hosts File" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnFwEnableAll" Content="Enable Firewall (all profiles)" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
+                                        <Button x:Name="btnDefenderUpdate" Content="Update Defender Signatures" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnDefenderScan" Content="Defender Quick Scan" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnCheckHosts" Content="Check Hosts File" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -1043,14 +1079,14 @@
                                     <TextBlock Text="Creates inbound + outbound block rules for every .exe found under the selected folder. System folders are protected and refused."
                                                Style="{StaticResource Muted}" Margin="0,0,0,10"/>
                                     <DockPanel Margin="0,0,0,10">
-                                        <Button x:Name="btnBrowseFolder" Content="Browse..." Width="100" Height="36" DockPanel.Dock="Right" Background="#414957"/>
+                                        <Button x:Name="btnBrowseFolder" Content="Browse..." Width="100" Height="36" DockPanel.Dock="Right" Background="{DynamicResource BrushNeutral}"/>
                                         <TextBox x:Name="txtFwFolder" Style="{StaticResource InputBox}" IsReadOnly="True" Margin="0,0,10,0"/>
                                     </DockPanel>
                                     <WrapPanel>
-                                        <Button x:Name="btnFwStatus" Content="Scan Folder Status" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnFwStatus" Content="Scan Folder Status" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                         <Button x:Name="btnFwBlock" Content="Block All EXE" Height="34" Margin="0,0,8,8" Background="#B83232"/>
-                                        <Button x:Name="btnFwUnblock" Content="Unblock All EXE" Height="34" Margin="0,0,8,8" Background="#2E8B57"/>
-                                        <Button x:Name="btnFwRules" Content="List All Block Rules" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnFwUnblock" Content="Unblock All EXE" Height="34" Margin="0,0,8,8" Background="#1A7A42"/>
+                                        <Button x:Name="btnFwRules" Content="List All Block Rules" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -1060,7 +1096,7 @@
                                     <DockPanel Margin="0,0,0,10">
                                         <TextBlock Text="Security Output" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                         <Button x:Name="btnClearSecurity" Content="Clear" Width="75" Height="30"
-                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                                     </DockPanel>
                                     <TextBox x:Name="txtSecurityOutput" Style="{StaticResource OutputBox}" MinHeight="240" MaxHeight="400"
                                              Text="Security results will appear here..."/>
@@ -1081,17 +1117,17 @@
 
                             <TextBlock Text="Printer Management" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                             <TextBlock Text="Printer discovery, queue and spooler management."
-                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource BrushLabel}" Margin="0,0,0,18" TextWrapping="Wrap"/>
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
                                     <WrapPanel Margin="0,0,0,10">
                                         <Button x:Name="btnPrinterRefresh" Content="Refresh Printers" Height="34" Margin="0,0,8,8"/>
-                                        <Button x:Name="btnSetDefault" Content="Set as Default" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnTestPage" Content="Print Test Page" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnSpoolerRestart" Content="Restart Spooler" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
-                                        <Button x:Name="btnClearQueue" Content="Clear Print Queue" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
-                                        <Button x:Name="btnFix11b" Content="Fix Error 0x0000011b" Height="34" Margin="0,0,8,8" Background="#B7791F"/>
+                                        <Button x:Name="btnSetDefault" Content="Set as Default" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnTestPage" Content="Print Test Page" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnSpoolerRestart" Content="Restart Spooler" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
+                                        <Button x:Name="btnClearQueue" Content="Clear Print Queue" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
+                                        <Button x:Name="btnFix11b" Content="Fix Error 0x0000011b" Height="34" Margin="0,0,8,8" Background="#9A6212"/>
                                     </WrapPanel>
                                     <DataGrid x:Name="dgPrinters" Height="230" SelectionMode="Extended">
                                         <DataGrid.Columns>
@@ -1113,10 +1149,10 @@
                                                Text="Select one or more printers in the list above (Ctrl / Shift to select several), then press Backup. The backup keeps the printer name, driver files, port / IP address and settings. Backups are stored in the Data folder next to the program (for example on your USB drive) so you can restore them on any other PC. Restoring needs Administrator."/>
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="btnPrnBackup" Content="Backup Selected Printers" Height="34" Margin="0,0,8,8"/>
-                                        <Button x:Name="btnPrnFullBackup" Content="Full Backup (PrintBrm)" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnPrnRestore" Content="Restore Selected Backup" Height="34" Margin="0,0,8,8" Background="#1F8A4C"/>
-                                        <Button x:Name="btnPrnRestoreBrowse" Content="Restore From File..." Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnPrnBackupFolder" Content="Open Backups Folder" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnPrnFullBackup" Content="Full Backup (PrintBrm)" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnPrnRestore" Content="Restore Selected Backup" Height="34" Margin="0,0,8,8" Background="#1A7A42"/>
+                                        <Button x:Name="btnPrnRestoreBrowse" Content="Restore From File..." Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnPrnBackupFolder" Content="Open Backups Folder" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                         <Button x:Name="btnPrnBackupDelete" Content="Delete Backup" Height="34" Margin="0,0,8,8" Background="#B83232"/>
                                     </WrapPanel>
                                     <DataGrid x:Name="dgPrinterBackups" Height="150">
@@ -1158,10 +1194,10 @@
                                         </DataGrid.Columns>
                                     </DataGrid>
                                     <WrapPanel>
-                                        <Button x:Name="btnPrnDrivers" Content="Refresh Drivers" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnPrnInstallInf" Content="Install Driver From .inf..." Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnPrnAdd" Content="Add Printer" Height="34" Margin="0,0,8,8" Background="#1F8A4C"/>
-                                        <Button x:Name="btnPrnWizard" Content="Windows Add Printer Wizard" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnPrnDrivers" Content="Refresh Drivers" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnPrnInstallInf" Content="Install Driver From .inf..." Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnPrnAdd" Content="Add Printer" Height="34" Margin="0,0,8,8" Background="#1A7A42"/>
+                                        <Button x:Name="btnPrnWizard" Content="Windows Add Printer Wizard" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -1171,7 +1207,7 @@
                                     <DockPanel Margin="0,0,0,10">
                                         <TextBlock Text="Printer Output" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                         <Button x:Name="btnClearPrinter" Content="Clear" Width="75" Height="30"
-                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                                     </DockPanel>
                                     <TextBox x:Name="txtPrinterOutput" Style="{StaticResource OutputBox}" MinHeight="150" MaxHeight="260"
                                              Text="Printer results will appear here..."/>
@@ -1192,7 +1228,7 @@
 
                             <TextBlock Text="Users &amp; Domain" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                             <TextBlock Text="Domain / workgroup status, Group Policy tools, directory user lookup and local account management."
-                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource BrushLabel}" Margin="0,0,0,18" TextWrapping="Wrap"/>
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
@@ -1201,10 +1237,10 @@
                                              Text="Click Refresh to load domain information."/>
                                     <WrapPanel Margin="0,12,0,0">
                                         <Button x:Name="btnDomainRefresh" Content="Refresh" Height="34" Margin="0,0,8,0"/>
-                                        <Button x:Name="btnWhoami" Content="Current User &amp; Groups" Height="34" Margin="0,0,8,0" Background="#414957"/>
-                                        <Button x:Name="btnGpUpdate" Content="GPUpdate /force" Height="34" Margin="0,0,8,0" Background="#414957"/>
-                                        <Button x:Name="btnGpResult" Content="GPResult Summary" Height="34" Margin="0,0,8,0" Background="#414957"/>
-                                        <Button x:Name="btnSecureChannel" Content="Test Secure Channel" Height="34" Margin="0,0,8,0" Background="#414957"/>
+                                        <Button x:Name="btnWhoami" Content="Current User &amp; Groups" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnGpUpdate" Content="GPUpdate /force" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnGpResult" Content="GPResult Summary" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnSecureChannel" Content="Test Secure Channel" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -1226,8 +1262,8 @@
                                     <TextBlock Text="Local Accounts" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
                                     <WrapPanel Margin="0,0,0,10">
                                         <Button x:Name="btnUsersRefresh" Content="Refresh Users" Height="34" Margin="0,0,8,0"/>
-                                        <Button x:Name="btnToggleUser" Content="Enable / Disable Selected" Height="34" Margin="0,0,8,0" Background="#B7791F"/>
-                                        <Button x:Name="btnResetPassword" Content="Reset Password" Height="34" Margin="0,0,8,0" Background="#B7791F"/>
+                                        <Button x:Name="btnToggleUser" Content="Enable / Disable Selected" Height="34" Margin="0,0,8,0" Background="#9A6212"/>
+                                        <Button x:Name="btnResetPassword" Content="Reset Password" Height="34" Margin="0,0,8,0" Background="#9A6212"/>
                                     </WrapPanel>
                                     <DataGrid x:Name="dgUsers" Height="200">
                                         <DataGrid.Columns>
@@ -1246,7 +1282,7 @@
                                     <DockPanel Margin="0,0,0,10">
                                         <TextBlock Text="Account Output" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                         <Button x:Name="btnClearAd" Content="Clear" Width="75" Height="30"
-                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="#414957"/>
+                                                DockPanel.Dock="Right" HorizontalAlignment="Right" Background="{DynamicResource BrushNeutral}"/>
                                     </DockPanel>
                                     <TextBox x:Name="txtAdOutput" Style="{StaticResource OutputBox}" MinHeight="170" MaxHeight="300"
                                              Text="Results will appear here..."/>
@@ -1281,7 +1317,7 @@
                                            Text="Maps the right Alt key to the left Alt key so Alt + Shift switches the language from either side of the keyboard and stops accidental layout changes. Takes effect after sign-out / restart."/>
                                 <WrapPanel>
                                     <Button x:Name="btnKbApply" Content="Apply Fix" Height="32" Margin="0,0,8,0"/>
-                                    <Button x:Name="btnKbRevert" Content="Revert to Default" Height="32" Background="#414957"/>
+                                    <Button x:Name="btnKbRevert" Content="Revert to Default" Height="32" Background="{DynamicResource BrushNeutral}"/>
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
@@ -1292,7 +1328,7 @@
                                 <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
                                            Text="Upgrades Windows 10/11 Home to Pro using Microsoft's generic Pro edition key. This changes the edition only: it does NOT activate Windows. Activation needs your own valid license. A restart is required."/>
                                 <WrapPanel>
-                                    <Button x:Name="btnEditionInfo" Content="Show Current Edition" Height="32" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnEditionInfo" Content="Show Current Edition" Height="32" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
                                     <Button x:Name="btnEditionPro" Content="Switch to Pro" Height="32"/>
                                 </WrapPanel>
                             </StackPanel>
@@ -1318,7 +1354,7 @@
                                     <TextBlock Text="Size (GB):" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                     <TextBox x:Name="txtOstGb" Text="75" Width="70" Height="32" Style="{StaticResource InputBox}" Margin="0,0,10,0"/>
                                     <Button x:Name="btnOstApply" Content="Apply Size Limit" Height="32" Margin="0,0,8,0"/>
-                                    <Button x:Name="btnOstRevert" Content="Revert to Default" Height="32" Background="#414957"/>
+                                    <Button x:Name="btnOstRevert" Content="Revert to Default" Height="32" Background="{DynamicResource BrushNeutral}"/>
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
@@ -1330,10 +1366,10 @@
                                            Text="Windows activation status (read only), WMI repair, time server fix and power plans."/>
                                 <WrapPanel>
                                     <Button x:Name="btnActStatus" Content="Check Activation Status" Height="32" Margin="0,0,8,8"/>
-                                    <Button x:Name="btnWmiRepair" Content="Check / Repair WMI" Height="32" Margin="0,0,8,8" Background="#414957"/>
-                                    <Button x:Name="btnNtpFix" Content="Time Server: pool.ntp.org" Height="32" Margin="0,0,8,8" Background="#414957"/>
-                                    <Button x:Name="btnUltPerfOn" Content="Ultimate Performance: On" Height="32" Margin="0,0,8,8" Background="#414957"/>
-                                    <Button x:Name="btnUltPerfOff" Content="Reset Power Plans" Height="32" Margin="0,0,8,8" Background="#414957"/>
+                                    <Button x:Name="btnWmiRepair" Content="Check / Repair WMI" Height="32" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnNtpFix" Content="Time Server: pool.ntp.org" Height="32" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnUltPerfOn" Content="Ultimate Performance: On" Height="32" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnUltPerfOff" Content="Reset Power Plans" Height="32" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
@@ -1354,7 +1390,7 @@
                             </StackPanel>
                         </Border>
 
-                        <Button x:Name="btnClearTweaks" Content="Clear Output" Height="30" Width="110" HorizontalAlignment="Left" Background="#414957"/>
+                        <Button x:Name="btnClearTweaks" Content="Clear Output" Height="30" Width="110" HorizontalAlignment="Left" Background="{DynamicResource BrushNeutral}"/>
                     </StackPanel>
 
                     <Border Grid.Row="1" Height="300" Style="{StaticResource Card}" Margin="0" Padding="0">
@@ -1387,8 +1423,8 @@
                                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
                                 <WrapPanel>
                                     <Button x:Name="btnCmdSave" Content="Save Command" Height="32" Margin="0,0,8,0"/>
-                                    <Button x:Name="btnCmdRunNow" Content="Run Without Saving" Height="32" Margin="0,0,8,0" Background="#414957"/>
-                                    <Button x:Name="btnCmdNew" Content="New / Clear Fields" Height="32" Background="#414957"/>
+                                    <Button x:Name="btnCmdRunNow" Content="Run Without Saving" Height="32" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnCmdNew" Content="New / Clear Fields" Height="32" Background="{DynamicResource BrushNeutral}"/>
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
@@ -1398,14 +1434,14 @@
                                 <TextBlock Text="Saved commands" Style="{StaticResource CardTitle}"/>
                                 <WrapPanel Margin="0,0,0,8">
                                     <Button x:Name="btnCmdRun" Content="Run Selected" Height="32" Margin="0,0,8,0"/>
-                                    <Button x:Name="btnCmdEdit" Content="Edit Selected" Height="32" Margin="0,0,8,0" Background="#414957"/>
+                                    <Button x:Name="btnCmdEdit" Content="Edit Selected" Height="32" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
                                     <Button x:Name="btnCmdDelete" Content="Delete Selected" Height="32" Margin="0,0,8,0" Background="#B83232"/>
-                                    <Button x:Name="btnCmdExport" Content="Export Backup" Height="32" Margin="0,0,8,0" Background="#414957"/>
-                                    <Button x:Name="btnCmdExportBuiltin" Content="Export as Built-in Set" Height="32" Margin="0,0,8,0" Background="#1F8A4C"
+                                    <Button x:Name="btnCmdExport" Content="Export Backup" Height="32" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnCmdExportBuiltin" Content="Export as Built-in Set" Height="32" Margin="0,0,8,0" Background="#1A7A42"
                                             ToolTip="Writes BuiltinCommands.json with every command shown here. Put it in Core\ and rebuild to make them permanent in the exe, or copy it next to the exe."/>
-                                    <Button x:Name="btnCmdImport" Content="Import" Height="32" Margin="0,0,8,0" Background="#414957"/>
-                                    <Button x:Name="btnCmdFolder" Content="Open Folder" Height="32" Margin="0,0,8,0" Background="#414957"/>
-                                    <Button x:Name="btnClearCmd" Content="Clear Output" Height="32" Background="#414957"/>
+                                    <Button x:Name="btnCmdImport" Content="Import" Height="32" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnCmdFolder" Content="Open Folder" Height="32" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                    <Button x:Name="btnClearCmd" Content="Clear Output" Height="32" Background="{DynamicResource BrushNeutral}"/>
                                 </WrapPanel>
                                 <DataGrid x:Name="dgCommands" Height="150">
                                     <DataGrid.Columns>
@@ -1448,12 +1484,12 @@
                         </WrapPanel>
                         <WrapPanel>
                             <Button x:Name="btnOptApply" Content="Apply Selected" Height="32" Margin="0,0,8,6"/>
-                            <Button x:Name="btnOptUndo" Content="Undo Selected" Height="32" Margin="0,0,8,6" Background="#B7791F"/>
-                            <Button x:Name="btnOptStatus" Content="Check Status" Height="32" Margin="0,0,8,6" Background="#414957"/>
-                            <Button x:Name="btnOptStandard" Content="Select: Standard" Height="32" Margin="0,0,8,6" Background="#414957"/>
-                            <Button x:Name="btnOptMinimal" Content="Select: Minimal" Height="32" Margin="0,0,8,6" Background="#414957"/>
-                            <Button x:Name="btnOptAdvancedPreset" Content="Select: Advanced" Height="32" Margin="0,0,8,6" Background="#414957"/>
-                            <Button x:Name="btnOptClear" Content="Clear Selection" Height="32" Margin="0,0,8,6" Background="#414957"/>
+                            <Button x:Name="btnOptUndo" Content="Undo Selected" Height="32" Margin="0,0,8,6" Background="#9A6212"/>
+                            <Button x:Name="btnOptStatus" Content="Check Status" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                            <Button x:Name="btnOptStandard" Content="Select: Standard" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                            <Button x:Name="btnOptMinimal" Content="Select: Minimal" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                            <Button x:Name="btnOptAdvancedPreset" Content="Select: Advanced" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
+                            <Button x:Name="btnOptClear" Content="Clear Selection" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                         </WrapPanel>
                     </StackPanel>
 
@@ -1511,12 +1547,12 @@
                             <TextBox x:Name="txtAppSearch" Style="{StaticResource InputBox}"/>
                         </DockPanel>
                         <WrapPanel>
-                            <Button x:Name="btnAppInstall" Content="Install Selected" Height="32" Margin="0,0,8,6" Background="#1F8A4C"/>
+                            <Button x:Name="btnAppInstall" Content="Install Selected" Height="32" Margin="0,0,8,6" Background="#1A7A42"/>
                             <Button x:Name="btnAppUninstall" Content="Uninstall Selected" Height="32" Margin="0,0,8,6" Background="#B83232"/>
                             <Button x:Name="btnAppUpgrade" Content="Update All Programs" Height="32" Margin="0,0,8,6"/>
-                            <Button x:Name="btnAppClear" Content="Clear Selection" Height="32" Margin="0,0,8,6" Background="#414957"/>
+                            <Button x:Name="btnAppClear" Content="Clear Selection" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                             <Button x:Name="btnAppAddLocal" Content="Add Local Program..." Height="32" Margin="0,0,8,6" Background="#2F6FB5"/>
-                            <Button x:Name="btnAppRemoveLocal" Content="Remove Local Program" Height="32" Margin="0,0,8,6" Background="#414957"/>
+                            <Button x:Name="btnAppRemoveLocal" Content="Remove Local Program" Height="32" Margin="0,0,8,6" Background="{DynamicResource BrushNeutral}"/>
                         </WrapPanel>
                     </StackPanel>
 
@@ -1573,11 +1609,11 @@
                             <RadioButton x:Name="rbLogs" Content="Logs" GroupName="ReportKind"
                                          VerticalAlignment="Center" Margin="0,0,24,8"/>
                             <Button x:Name="btnReportsRefresh" Content="Refresh" Height="32" Margin="0,0,8,8"/>
-                            <Button x:Name="btnReportGenerate" Content="New Device Report" Height="32" Margin="0,0,8,8" Padding="14,0" Background="#1F8A4C"/>
-                            <Button x:Name="btnReportOpen" Content="Open Externally" Height="32" Margin="0,0,8,8" Background="#414957"/>
+                            <Button x:Name="btnReportGenerate" Content="New Device Report" Height="32" Margin="0,0,8,8" Padding="14,0" Background="#1A7A42"/>
+                            <Button x:Name="btnReportOpen" Content="Open Externally" Height="32" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                             <Button x:Name="btnReportDelete" Content="Delete Selected" Height="32" Margin="0,0,8,8" Background="#B83232"/>
-                            <Button x:Name="btnPurgeOld" Content="Delete Old Files" Height="32" Margin="0,0,8,8" Background="#B7791F"/>
-                            <Button x:Name="btnReportsFolder" Content="Open Folder" Height="32" Margin="0,0,8,8" Background="#414957"/>
+                            <Button x:Name="btnPurgeOld" Content="Delete Old Files" Height="32" Margin="0,0,8,8" Background="#9A6212"/>
+                            <Button x:Name="btnReportsFolder" Content="Open Folder" Height="32" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                         </WrapPanel>
                     </StackPanel>
 
@@ -1623,7 +1659,7 @@
 
                             <TextBlock Text="Settings" FontSize="22" FontWeight="Bold" Margin="0,0,0,8"/>
                             <TextBlock Text="Simple settings in groups. Press Save Settings to keep your changes."
-                                       Foreground="#929BAA" Margin="0,0,0,18" TextWrapping="Wrap"/>
+                                       Foreground="{DynamicResource BrushLabel}" Margin="0,0,0,18" TextWrapping="Wrap"/>
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
@@ -1678,8 +1714,8 @@
                                     </StackPanel>
                                     <WrapPanel Margin="0,0,0,10">
                                         <Button x:Name="btnUpdateOnline" Content="Update Online" Width="160" Height="34" Margin="0,0,8,0"/>
-                                        <Button x:Name="btnUpdateCheck" Content="Check for Updates" Width="160" Height="34" Margin="0,0,8,0" Background="#414957"/>
-                                        <Button x:Name="btnUpdateFolderCheck" Content="Check Update Folder Security" Height="34" Padding="14,0" Background="#414957"/>
+                                        <Button x:Name="btnUpdateCheck" Content="Check for Updates" Width="160" Height="34" Margin="0,0,8,0" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnUpdateFolderCheck" Content="Check Update Folder Security" Height="34" Padding="14,0" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                     <TextBox x:Name="txtUpdateOutput" Style="{StaticResource OutputBox}" Height="90"/>
                                 </StackPanel>
@@ -1687,7 +1723,7 @@
 
                             <WrapPanel Margin="0,0,0,15">
                                 <Button x:Name="btnSaveSettings" Content="Save Settings" Width="140" Height="38" FontWeight="Bold" Margin="0,0,8,0"/>
-                                <Button x:Name="btnResetSettings" Content="Restore Defaults" Width="140" Height="38" Background="#414957"/>
+                                <Button x:Name="btnResetSettings" Content="Restore Defaults" Width="140" Height="38" Background="{DynamicResource BrushNeutral}"/>
                             </WrapPanel>
 
                             <Border Style="{StaticResource Card}">
@@ -1695,10 +1731,10 @@
                                     <TextBlock Text="Backup and folders" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
                                     <TextBlock x:Name="txtStorageInfo" Style="{StaticResource Muted}" Margin="0,0,0,12" TextWrapping="Wrap"/>
                                     <WrapPanel>
-                                        <Button x:Name="btnOpenData" Content="Open Data Folder" Width="160" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnOpenLogs" Content="Open Logs Folder" Width="160" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnExportSettings" Content="Export Settings" Width="160" Height="34" Margin="0,0,8,8" Background="#414957"/>
-                                        <Button x:Name="btnImportSettings" Content="Import Settings" Width="160" Height="34" Margin="0,0,8,8" Background="#414957"/>
+                                        <Button x:Name="btnOpenData" Content="Open Data Folder" Width="160" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnOpenLogs" Content="Open Logs Folder" Width="160" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnExportSettings" Content="Export Settings" Width="160" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
+                                        <Button x:Name="btnImportSettings" Content="Import Settings" Width="160" Height="34" Margin="0,0,8,8" Background="{DynamicResource BrushNeutral}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -1722,10 +1758,10 @@
             <!-- STATUS BAR -->
 
             <Grid Grid.Row="3" Margin="0,10,0,0">
-                <TextBlock x:Name="txtStatus" Text="Ready" Foreground="#929BAA" VerticalAlignment="Center"/>
+                <TextBlock x:Name="txtStatus" Text="Ready" Foreground="{DynamicResource BrushLabel}" VerticalAlignment="Center"/>
                 <ProgressBar x:Name="progressMain" IsIndeterminate="True" Width="170" Height="6"
                              HorizontalAlignment="Right" VerticalAlignment="Center"
-                             Foreground="#1877C9" Background="#2A3040" BorderThickness="0"
+                             Foreground="#1877C9" Background="{DynamicResource BrushGridHeader}" BorderThickness="0"
                              Visibility="Collapsed"/>
             </Grid>
 

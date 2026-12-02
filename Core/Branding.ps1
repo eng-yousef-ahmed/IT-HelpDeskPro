@@ -64,6 +64,7 @@ function ConvertTo-ValidSettings {
             else {
                 $Text = ([string]$Raw).Trim()
                 switch ($Key) {
+                    'Theme'             { if ($Text -eq 'Dark' -or $Text -eq 'Light') { $Value = $Text; $Ok = $true } }
                     'Language'          { if ($Text -eq 'en' -or $Text -eq 'ar') { $Value = $Text; $Ok = $true } }
                     'DefaultPingHost'   { if ($Text -match '^[A-Za-z0-9][A-Za-z0-9\.\-:_]{0,252}$') { $Value = $Text; $Ok = $true } }
                     'DefaultDnsHost'    { if ($Text -match '^[A-Za-z0-9][A-Za-z0-9\.\-:_]{0,252}$') { $Value = $Text; $Ok = $true } }

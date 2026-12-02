@@ -30,6 +30,7 @@ function Get-AppDefaultSettings {
         UpdateFolder        = ''
         AutoCheckUpdates    = $false
         Language            = 'en'
+        Theme               = 'Dark'
         SafeMode            = $false
         FavoriteFixes       = 'internet,dns,wifi,slowpc'
         StartPage           = 'Dashboard'

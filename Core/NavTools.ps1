@@ -79,7 +79,7 @@ function Update-FavoriteFixButtons {
     if ($Ids.Count -eq 0) {
         $Hint = New-Object System.Windows.Controls.TextBlock
         $Hint.Text = 'No favorites yet. Open Quick Fixes, select a problem and press "Pin / Unpin on Dashboard".'
-        $Hint.Foreground = [System.Windows.Media.Brushes]::Gray
+        $Hint.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'BrushLabel')
         [void]$Panel.Children.Add($Hint)
         return
     }

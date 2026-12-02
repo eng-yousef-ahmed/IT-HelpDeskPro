@@ -330,6 +330,35 @@ Check 'bundle: no command with a strange name (as ps2exe would run it)' ($SBad.C
 Check 'bundle: parses with 0 errors' ($SErr.Count -eq 0)
 Check 'bundle.py reads sources without keeping BOMs' ((Get-Content -LiteralPath (Join-Path $Root 'build/bundle.py') -Raw) -match "ufeff")
 
+# ---- Dark / Light theme ----
+. (Join-Path $Root 'Core/Theme.ps1')
+$ThemeXaml = Get-Content -LiteralPath (Join-Path $Root 'UI/MainWindow.xaml') -Raw -Encoding UTF8
+$PD = Get-ThemePalette 'Dark'; $PL = Get-ThemePalette 'Light'
+Check 'theme: both palettes define exactly the same brush names' ((($PD.Keys | Sort-Object) -join ',') -eq (($PL.Keys | Sort-Object) -join ','))
+$MissingKeys = @($PD.Keys | Where-Object { $ThemeXaml -notmatch ('x:Key="' + $_ + '"') })
+Check 'theme: the window declares every palette brush' ($MissingKeys.Count -eq 0) ($MissingKeys -join ', ')
+$UsedKeys = @([regex]::Matches($ThemeXaml, '\{DynamicResource (Brush[A-Za-z]+)\}') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+$Unknown = @($UsedKeys | Where-Object { -not $PD.Contains($_) })
+Check 'theme: every DynamicResource brush used in the window exists in the palette' ($Unknown.Count -eq 0) ($Unknown -join ', ')
+$DarkDeclared = @($PD.Keys | Where-Object { $ThemeXaml -notmatch ('x:Key="' + $_ + '" Color="' + $PD[$_] + '"') })
+Check 'theme: the brushes declared in the window equal the Dark palette' ($DarkDeclared.Count -eq 0) ($DarkDeclared -join ', ')
+$PDp = @(Get-ThemeReadabilityProblems 'Dark'); $PLp = @(Get-ThemeReadabilityProblems 'Light')
+Check 'theme: Dark mode, every text/background pair has contrast >= 4.5' ($PDp.Count -eq 0) ($PDp -join '; ')
+Check 'theme: Light mode, every text/background pair has contrast >= 4.5' ($PLp.Count -eq 0) ($PLp -join '; ')
+Check 'theme: the contrast calculation is right (black on white = 21)' ((Get-ContrastRatio '#000000' '#FFFFFF') -eq 21)
+# no hard-coded colour left on a text property outside the sealed tags and the fixed button/accent colours
+$Sealed = '(cardFounder|imgFounderMark|imgFounderWatermark|txtFounderCard|txtFounderCredit|txtBrandTitle)'
+$Left = @([regex]::Matches($ThemeXaml, '<[^<>]*>') | Where-Object { $_.Value -notmatch ('x:Name="' + $Sealed + '"') } | ForEach-Object { [regex]::Matches($_.Value, '(Foreground|BorderBrush)="#[0-9A-Fa-f]{6}"') } | ForEach-Object { $_.Value })
+Check 'theme: no hard-coded text or border colour is left outside the sealed tags' (($Left | Where-Object { $_ -ne 'Foreground="#1877C9"' }).Count -eq 0) ($Left -join ', ')
+$Cmb = [regex]::Match($ThemeXaml, '(?s)<Style TargetType="ComboBox">.*?</Style>').Value
+Check 'theme: the drop-down always has dark text on a light face' (($Cmb -match 'Foreground" Value="#1B2430"') -and ($Cmb -match 'Background" Value="#FFFFFF"') -and (Get-ContrastRatio '#1B2430' '#FFFFFF') -ge 7)
+Check 'theme: Dark and Light are both accepted by the settings check, anything else is refused' ((((ConvertTo-ValidSettings ('{"Theme":"Light"}' | ConvertFrom-Json) (Get-AppDefaultSettings)).Values.Theme) -eq 'Light') -and (((ConvertTo-ValidSettings ('{"Theme":"Dark"}' | ConvertFrom-Json) (Get-AppDefaultSettings)).Values.Theme) -eq 'Dark') -and -not (ConvertTo-ValidSettings ('{"Theme":"Pink"}' | ConvertFrom-Json) (Get-AppDefaultSettings)).Values.ContainsKey('Theme') -and ((Get-AppDefaultSettings).Theme -eq 'Dark'))
+Check 'theme: an unknown name falls back to Dark' ((ConvertTo-ValidThemeName 'x') -eq 'Dark' -and (ConvertTo-ValidThemeName 'Light') -eq 'Light')
+Check 'theme: exactly one theme button, wired to Switch-Theme, with Arabic text' ((@($XamlNames | Where-Object { $_ -eq 'btnThemeToggle' }).Count -eq 1) -and ($MainText -match 'btnThemeToggle\s*=\s*\{\s*Switch-Theme') -and ((Get-Content -LiteralPath (Join-Path $Root 'Core/Lang.ar.json') -Raw -Encoding UTF8) -match 'Dark \| Light'))
+Check 'theme: the theme is applied at startup and saved when switched' (($MainText -match 'Set-AppTheme \(\[string\]\$script:Settings\.Theme\)') -and ($MainText -match '(?s)function Switch-Theme.*?Save-AppSettings'))
+Check 'theme: no code-set colour of the window is fixed any more (buttons and hints follow the theme)' (($MainText -notmatch "ConvertFromString\('#414957'\)") -and ($MainText -notmatch 'Foreground = \[System.Windows.Media.Brushes\]::Gray') -and ((Get-Content -LiteralPath (Join-Path $Root 'Core/NavTools.ps1') -Raw) -notmatch 'Brushes\]::Gray'))
+Check 'theme: the bundle contains the theme functions' (($SingleText -match 'function Set-AppTheme') -and ($SingleText -match 'function Get-ThemePalette') -and ($SingleText -match 'Embedded Theme module'))
+
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green
 

@@ -155,6 +155,15 @@ if (-not (Test-Path -LiteralPath $DeviceSerialModule)) {
 
 . $DeviceSerialModule
 
+$ThemeModule = Join-Path $script:AppRoot 'Core\Theme.ps1'
+
+if (-not (Test-Path -LiteralPath $ThemeModule)) {
+    Show-FatalError "Theme module not found:`n$ThemeModule"
+    return
+}
+
+. $ThemeModule
+
 $UpdatesModule = Join-Path $script:AppRoot 'Core\Updates.ps1'
 
 if (-not (Test-Path -LiteralPath $UpdatesModule)) {
@@ -6305,7 +6314,7 @@ function Update-PanelButtons {
         $Button.Height  = 32
         $Button.Margin  = New-Object System.Windows.Thickness(0, 0, 8, 8)
         $Button.Padding = New-Object System.Windows.Thickness(14, 0, 14, 0)
-        $Button.Background = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#414957'))
+        $Button.SetResourceReference([System.Windows.Controls.Control]::BackgroundProperty, 'BrushNeutral')
 
         $Button.Add_Click({
             param($Sender, $E)
@@ -6335,7 +6344,7 @@ function Update-TweakCommandButtons {
     if ($Saved.Count -eq 0) {
         $Hint = New-Object System.Windows.Controls.TextBlock
         $Hint.Text = 'No saved commands yet. Add one from the Custom Commands page and it will appear here.'
-        $Hint.Foreground = [System.Windows.Media.Brushes]::Gray
+        $Hint.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'BrushLabel')
         [void]$Panel.Children.Add($Hint)
         return
     }
@@ -6820,6 +6829,40 @@ function Switch-UiLanguage {
     try { Save-AppSettings -Settings $script:Settings } catch { }
 }
 
+function Set-AppTheme {
+    # Swaps every theme brush of the window for the chosen palette (Dark or Light). The XAML uses DynamicResource, so the
+    # whole window follows at once. Never throws: a failure leaves the previous colours.
+    param([string]$Name)
+
+    $Name = ConvertTo-ValidThemeName $Name
+    try {
+        $Palette = Get-ThemePalette $Name
+        foreach ($Key in $Palette.Keys) {
+            $Brush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString([string]$Palette[$Key]))
+            $script:Window.Resources[$Key] = $Brush
+        }
+        # the sidebar text brush is a shared object held by the code
+        $script:NavTextBrush.Color = [System.Windows.Media.ColorConverter]::ConvertFromString([string]$Palette['BrushNavText'])
+        # the founder credit carries its own colour in the sealed XAML tag, so it follows the theme from here
+        if ($script:UI.ContainsKey('txtFounderCredit')) { $script:UI.txtFounderCredit.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'BrushDim') }
+        $script:ThemeName = $Name
+    }
+    catch {
+        try { Write-AppLog -Level ERROR -Source 'Theme' -Message $_.Exception.Message } catch { }
+    }
+}
+
+function Switch-Theme {
+    # The Dark | Light button in the window header.
+    $New = 'Light'
+    if ($script:ThemeName -eq 'Light') { $New = 'Dark' }
+
+    Set-AppTheme $New
+    $script:Settings.Theme = $script:ThemeName
+    try { Save-AppSettings -Settings $script:Settings } catch { }
+    Set-Status ('Theme: ' + $script:ThemeName)
+}
+
 function ConvertTo-NormalVersion {
     param([string]$Text)
 
@@ -7162,8 +7205,8 @@ function Set-NetworkTab {
     $Scanner = ($Tab -eq 'Scanner')
     $script:UI.paneNetTools.Visibility   = $(if ($Scanner) { [System.Windows.Visibility]::Collapsed } else { [System.Windows.Visibility]::Visible })
     $script:UI.paneNetScanner.Visibility = $(if ($Scanner) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed })
-    $script:UI.btnNetTabTools.Background   = $(if ($Scanner) { New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#414957')) } else { $script:AccentBrush })
-    $script:UI.btnNetTabScanner.Background = $(if ($Scanner) { $script:AccentBrush } else { New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#414957')) })
+    if ($Scanner) { $script:UI.btnNetTabTools.SetResourceReference([System.Windows.Controls.Control]::BackgroundProperty, 'BrushNeutral'); $script:UI.btnNetTabScanner.Background = $script:AccentBrush }
+    else { $script:UI.btnNetTabScanner.SetResourceReference([System.Windows.Controls.Control]::BackgroundProperty, 'BrushNeutral'); $script:UI.btnNetTabTools.Background = $script:AccentBrush }
 }
 
 function Show-AppPage {
@@ -7206,6 +7249,7 @@ function Show-AppPage {
 # 10. CLICK ACTIONS (one shared handler, dispatch by control name)
 # ==========================================================
 
+$script:ThemeName = 'Dark'
 $script:NavTextBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#C9D1DC'))
 $script:AccentBrush  = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1877C9'))
 
@@ -7384,6 +7428,7 @@ $script:ClickActions = @{
     btnCmdNew                  = { $script:UI.txtCmdName.Text = ''; $script:UI.txtCmdCode.Text = ''; $script:EditingCommand = '' }
     btnCmdExport               = { Export-CustomCommands }
     btnLangToggle              = { Switch-UiLanguage }
+    btnThemeToggle             = { Switch-Theme }
     btnNetTabTools             = { Set-NetworkTab 'Tools' }
     btnNetTabScanner           = { Set-NetworkTab 'Scanner' }
     btnCmdExportBuiltin        = { Export-BuiltinCommandSet }
@@ -7536,6 +7581,7 @@ function Start-ITHelpDeskApp {
     $script:UI.txtDnsHost.Text  = [string]$script:Settings.DefaultDnsHost
     $script:UI.txtFwFolder.Text = [string]$script:Settings.LastFirewallFolder
     $script:UI.txtVersion.Text  = 'v' + $script:AppVersion
+    Set-AppTheme ([string]$script:Settings.Theme)
     try { Set-UiLanguage ([string]$script:Settings.Language) } catch { try { Write-AppLog -Level ERROR -Source 'Language' -Message $_.Exception.Message } catch { } }
 
     if ($script:IsAdmin) {
