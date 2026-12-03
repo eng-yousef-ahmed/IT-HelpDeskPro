@@ -248,13 +248,56 @@ function ConvertTo-SizeText {
     return ('{0:N0} B' -f $Bytes)
 }
 
+function Test-IsLink {
+    param($Item)
+
+    return (($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+}
+
+function Get-TreeFiles {
+    # All files under a folder. Junctions and linked folders are never entered
+    # (Get-ChildItem -Recurse in Windows PowerShell 5.1 can follow them).
+    param([string]$Path)
+
+    $Root = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($null -eq $Root -or (Test-IsLink $Root)) { return }
+
+    $Pending = New-Object System.Collections.Generic.Stack[string]
+    $Pending.Push($Root.FullName)
+
+    while ($Pending.Count -gt 0) {
+        foreach ($Item in @(Get-ChildItem -LiteralPath $Pending.Pop() -Force -ErrorAction SilentlyContinue)) {
+            if (-not $Item.PSIsContainer) { $Item }
+            elseif (-not (Test-IsLink $Item)) { $Pending.Push($Item.FullName) }
+        }
+    }
+}
+
+function Remove-TreeSafe {
+    # Deletes a file or folder. A link is removed itself; what it points to is left alone.
+    param($Item)
+
+    $IsLink = Test-IsLink $Item
+
+    if ($Item.PSIsContainer -and -not $IsLink) {
+        foreach ($Child in @(Get-ChildItem -LiteralPath $Item.FullName -Force -ErrorAction Stop)) {
+            # keep going: one file in use must not stop the others (the folder delete below then fails)
+            try { Remove-TreeSafe $Child } catch { }
+        }
+    }
+
+    if (-not $IsLink) { [System.IO.File]::SetAttributes($Item.FullName, [System.IO.FileAttributes]::Normal) }
+
+    if ($Item.PSIsContainer) { [System.IO.Directory]::Delete($Item.FullName, $false) }
+    else                     { [System.IO.File]::Delete($Item.FullName) }
+}
+
 function Get-FolderSizeBytes {
     param([string]$Path)
 
     if (-not (Test-Path -LiteralPath $Path)) { return [int64]0 }
 
-    $Sum = (Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue |
-        Measure-Object -Property Length -Sum).Sum
+    $Sum = (Get-TreeFiles $Path | Measure-Object -Property Length -Sum).Sum
 
     if ($null -eq $Sum) { return [int64]0 }
 
@@ -325,6 +368,9 @@ function Remove-ChildItemsSafe {
 
     if (-not (Test-Path -LiteralPath $Path)) { return $Result }
 
+    # The folder to clean must be a real folder: a junction here would redirect the whole cleanup.
+    if (Test-IsLink (Get-Item -LiteralPath $Path -Force)) { $Result.Failed++; return $Result }
+
     foreach ($Item in @(Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue)) {
 
         $Size = [int64]0
@@ -338,15 +384,7 @@ function Remove-ChildItemsSafe {
         }
 
         try {
-            $IsLink = ($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
-
-            if ($IsLink -and $Item.PSIsContainer) {
-                # Remove only the junction itself, never follow it.
-                [System.IO.Directory]::Delete($Item.FullName, $false)
-            }
-            else {
-                Remove-Item -LiteralPath $Item.FullName -Recurse -Force -ErrorAction Stop
-            }
+            Remove-TreeSafe $Item
 
             $Result.Deleted++
             $Result.Bytes += $Size
@@ -563,6 +601,7 @@ function Convert-DnsRecordToText {
 
 $script:SharedHelperNames = @(
     'Get-SafeValue', 'Get-IPv4Address', 'ConvertTo-SizeText', 'Get-FolderSizeBytes',
+    'Test-IsLink', 'Get-TreeFiles', 'Remove-TreeSafe',
     'Test-ProtectedPath', 'Write-Sink', 'New-OpResult', 'Remove-ChildItemsSafe',
     'ConvertTo-CleanToolOutput', 'Invoke-ExternalTool', 'New-RestorePointSafe',
     'Get-BlockExeFiles', 'Get-FirewallBlockMap', 'Test-PingHost', 'Convert-DnsRecordToText',
@@ -1338,7 +1377,7 @@ function Invoke-WorkerSfc {
     $Tool = Join-Path ([string]$env:SystemRoot) 'System32\sfc.exe'
     $R    = Invoke-ExternalTool -FilePath $Tool -Arguments '/scannow' -Sink $Sink -Unicode
 
-    $Summary = ('SFC finished with exit code {0}.' -f $R.ExitCode)
+    $Summary = ('SFC finished with exit code {0}. Read the output below for the result.' -f $R.ExitCode)
     $Ok      = ($R.ExitCode -eq 0)
 
     if     ($R.Output -match 'did not find any integrity violations')         { $Summary = 'SFC: no integrity violations found.'; $Ok = $true }
@@ -2954,8 +2993,16 @@ function Invoke-WorkerCustomCommand {
     $NL = [Environment]::NewLine
     $Wrapped = 'try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }' + $NL +
                "`$ErrorActionPreference = 'Continue'" + $NL +
+               '$global:LASTEXITCODE = 0' + $NL +
+               '$script:HdpFailed = $false' + $NL +
                '& {' + $NL + $Code + $NL +
-               '} 2>&1 | Out-String -Width 220'
+               '} 2>&1 | ForEach-Object {' + $NL +
+               # text that a console tool writes to stderr is not a failure by itself: its exit code decides
+               '    if ($_ -is [System.Management.Automation.ErrorRecord] -and $_.FullyQualifiedErrorId -notlike ''NativeCommandError*'') { $script:HdpFailed = $true }' + $NL +
+               '    $_' + $NL +
+               '} | Out-String -Width 220' + $NL +
+               'if ($script:HdpFailed) { exit 1 }' + $NL +
+               'exit $global:LASTEXITCODE'
 
     $Encoded  = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($Wrapped))
     $TempFile = $null
@@ -3102,7 +3149,7 @@ function Invoke-WorkerPlaybook {
             $Freed = [int64]0
             foreach ($Dir in @($env:TEMP, (Join-Path $env:SystemRoot 'Temp'))) {
                 if (-not $Dir -or -not (Test-Path -LiteralPath $Dir)) { continue }
-                foreach ($F in @(Get-ChildItem -LiteralPath $Dir -File -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $Cutoff })) {
+                foreach ($F in @(Get-TreeFiles $Dir | Where-Object { $_.LastWriteTime -lt $Cutoff })) {
                     $Len = $F.Length
                     try { Remove-Item -LiteralPath $F.FullName -Force -ErrorAction Stop; $Freed += $Len } catch { }
                 }
@@ -3113,7 +3160,7 @@ function Invoke-WorkerPlaybook {
             foreach ($Item in @(@('Windows Update download cache', (Join-Path $env:SystemRoot 'SoftwareDistribution\Download')), @('Downloads folder', (Join-Path $env:USERPROFILE 'Downloads')))) {
                 $Size = [int64]0
                 if (Test-Path -LiteralPath $Item[1]) {
-                    foreach ($F in @(Get-ChildItem -LiteralPath $Item[1] -File -Recurse -Force -ErrorAction SilentlyContinue)) { $Size += $F.Length }
+                    foreach ($F in @(Get-TreeFiles $Item[1])) { $Size += $F.Length }
                 }
                 $L.Add(('{0}: {1} MB' -f $Item[0], [math]::Round($Size / 1MB, 0)))
             }
@@ -3473,7 +3520,7 @@ function Invoke-WorkerSpeedTest {
         $Client = New-Object System.Net.WebClient
         $Data = $Client.DownloadData('https://speed.cloudflare.com/__down?bytes=' + $Bytes)
         $Watch.Stop()
-        $Mbps = [math]::Round((($Data.Length * 8) / 1MB) / $Watch.Elapsed.TotalSeconds, 1)
+        $Mbps = [math]::Round((($Data.Length * 8) / 1000000) / $Watch.Elapsed.TotalSeconds, 1)
         $L.Add(('Download speed: {0} Mbps ({1} MB in {2} s)' -f $Mbps, [math]::Round($Data.Length / 1MB, 1), [math]::Round($Watch.Elapsed.TotalSeconds, 1)))
     }
     catch { $L.Add('Download test failed: ' + $_.Exception.Message); return New-OpResult $false 'Speed test failed (check the internet connection).' ($L -join "`r`n") }
@@ -4497,7 +4544,11 @@ function Start-QuickFixById {
     if ($null -eq $Fix) { return }
 
     if ($Fix.Admin -and -not (Test-AdminOrWarn $Fix.Name)) { return }
-    if (-not (Confirm-AppAction ("Run this fix?`n`n{0}`n{1}" -f $Fix.Name, $Fix.Desc) 'Quick fix')) { return }
+    $Question = Get-UiString ("Run this fix?`n`n{0}`n{1}" -f $Fix.Name, $Fix.Desc)
+    $Note = ''
+    if ($Fix.Id -eq 'diskfull') { $Note = Get-OtherUserNote }
+    if ($Note) { $Question += "`n`n" + $Note }
+    if (-not (Confirm-AppAction $Question 'Quick fix' -Force:([bool]$Note))) { return }
 
     $script:LastFix = $Fix
     if ($GoToPage) { Show-AppPage 'Fixes' }
@@ -5961,6 +6012,11 @@ function Start-OptRun {
     $Text = "{0} {1} item(s)?`n`n{2}" -f $Verb, $Items.Count, ($Names -join "`n")
     if ($Caution -gt 0 -and $Mode -ne 'undo') { $Text += "`n`n" + (Get-UiString ('{0} item(s) are in the Advanced / Remove Apps groups and change deeper parts of Windows. A restart may be needed.' -f $Caution)) }
 
+    if (($Items | ConvertTo-Json -Depth 6) -match 'HKCU|Env:(LocalAppData|AppData|OneDrive|UserProfile)') {
+        $Note = Get-OtherUserNote
+        if ($Note) { $Text += "`n`n" + $Note }
+    }
+
     if (-not (Confirm-AppAction $Text ($Verb + ' changes') -Force)) { return }
 
     [void](Invoke-AppTask -Name 'OptRun' -Worker 'Invoke-WorkerCatalogApply' -Box 'txtOptOutput' -Title ($Verb + ' Windows Optimizer items') `
@@ -6354,9 +6410,10 @@ This uses Microsoft's generic Pro key. It changes the edition only and does NOT 
 function Start-OfficeChannel {
     if (-not (Test-AdminOrWarn 'Fix Office update channel')) { return }
 
-    if (-not (Confirm-AppAction "Remove the Office update-channel policy keys?`
-`
-Close Office apps first. Restart Windows afterwards, then run Office setup again." 'Confirm Office fix')) { return }
+    $Question = Get-UiString "Remove the Office update-channel policy keys?`n`nClose Office apps first. Restart Windows afterwards, then run Office setup again."
+    $Note = Get-OtherUserNote
+    if ($Note) { $Question += "`n`n" + $Note }
+    if (-not (Confirm-AppAction $Question 'Confirm Office fix' -Force:([bool]$Note))) { return }
 
     [void](Invoke-AppTask -Name 'OfficeChannel' -Worker 'Invoke-WorkerOfficeChannel' -Box 'txtTweaksOutput' -Title 'Office update channel fix' `
         -Arguments @{ RestorePoint = [bool]$script:Settings.CreateRestorePoint } -Buttons @('btnOfficeChannel') -Group 'Tweaks' -After $script:AfterRestartPrompt)
@@ -6382,7 +6439,10 @@ function Start-OutlookOst {
     $Label = ('Set the Outlook OST/PST size limit to {0} GB?' -f $Gb)
     if ($Mode -eq 'revert') { $Label = 'Restore the default Outlook OST/PST size limit?' }
 
-    if (-not (Confirm-AppAction $Label 'Confirm Outlook change')) { return }
+    $Question = Get-UiString $Label
+    $Note = Get-OtherUserNote
+    if ($Note) { $Question += "`n`n" + $Note }
+    if (-not (Confirm-AppAction $Question 'Confirm Outlook change' -Force:([bool]$Note))) { return }
 
     [void](Invoke-AppTask -Name 'OutlookOst' -Worker 'Invoke-WorkerOutlookOst' -Box 'txtTweaksOutput' -Title 'Outlook OST limit' `
         -Arguments @{ Mode = $Mode; MaxGb = $Gb } -Buttons @('btnOstApply', 'btnOstRevert') -Group 'Tweaks')
@@ -7208,17 +7268,21 @@ function Install-DownloadedUpdate {
         'set /a tries=0',
         ':retry',
         'ping -n 3 127.0.0.1 >nul',
-        ('move /y "{0}" "{1}" >nul 2>&1' -f $New, $script:ExePath),
+        'move /y "%HDP_UPDATE_NEW%" "%HDP_UPDATE_EXE%" >nul 2>&1',
         'if errorlevel 1 (',
         '  set /a tries+=1',
         '  if %tries% LSS 30 goto retry',
         '  exit /b 1',
         ')',
-        ('start "" "{0}"' -f $script:ExePath),
+        'start "" "%HDP_UPDATE_EXE%"',
         '(goto) 2>nul & del "%~f0"'
     )
 
     try {
+        # The paths are passed as environment variables, not written into the file: they stay Unicode,
+        # so a folder with an Arabic name works.
+        $env:HDP_UPDATE_NEW = $New
+        $env:HDP_UPDATE_EXE = $script:ExePath
         [System.IO.File]::WriteAllText($Cmd, ($Lines -join "`r`n"), [System.Text.Encoding]::ASCII)
         Write-AppLog -Source 'Update' -Message ('Installing version ' + [string]$script:UpdateInfo.Version)
         Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c "{0}"' -f $Cmd) -WindowStyle Hidden
@@ -7828,6 +7892,14 @@ function Start-ITHelpDeskApp {
 
     $script:Window.Add_Closing({
         param($Sender, $E)
+
+        # These stop a Windows service and start it again at the end: closing now could leave it stopped.
+        $Critical = @($script:ActiveOps.Keys | Where-Object { @('ClearQueue', 'WUCache', 'ResetWU') -contains $_ })
+        if ($Critical.Count -gt 0 -and -not $script:ForceExit) {
+            Show-AppMessage 'A repair that stopped a Windows service is still running. Wait for it to finish, then close the program.' 'IT Help Desk Pro' 'Warning'
+            $E.Cancel = $true
+            return
+        }
 
         if ($script:ActiveOps.Count -gt 0 -and -not $script:ForceExit) {
             $Answer = [System.Windows.MessageBox]::Show(

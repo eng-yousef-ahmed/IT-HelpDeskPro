@@ -4642,5 +4642,21 @@
  {
   "e": "Screen",
   "a": "الشاشة"
+ },
+ {
+  "e": "A repair that stopped a Windows service is still running. Wait for it to finish, then close the program.",
+  "a": "فيه عملية إصلاح موقِّفة خدمة من خدمات Windows ولسه شغالة. استنى لما تخلص وبعدين اقفل البرنامج."
+ },
+ {
+  "e": "SFC finished with exit code {0}. Read the output below for the result.",
+  "a": "انتهى فحص SFC برمز الخروج {0}. راجع النتيجة في المخرجات تحت."
+ },
+ {
+  "e": "WARNING: the program runs as '{0}', but '{1}' is signed in to Windows. Per-user changes will apply to '{0}', not to '{1}'.",
+  "a": "تحذير: البرنامج شغال بحساب '{0}' لكن المستخدم الداخل على Windows هو '{1}'. التغييرات الخاصة بالمستخدم هتتطبق على '{0}' مش على '{1}'."
+ },
+ {
+  "e": "Remove the Office update-channel policy keys?\n\nClose Office apps first. Restart Windows afterwards, then run Office setup again.",
+  "a": "حذف مفاتيح سياسة قناة تحديث Office؟\n\nاقفل برامج Office الأول، وبعدها أعد تشغيل Windows ثم شغّل إعداد Office تاني."
  }
 ]

@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased (after 10.0)
+- Fix: automatic update works when the program folder has a non-English (Arabic) name.
+- Fix: a custom command that raises a PowerShell error, or ends with a non-zero exit code of its last console tool, is reported as FAILED.
+- Fix: internet speed test shows megabits correctly (was about 5% low).
+- Safety: cleanup and folder measuring never follow junctions or symbolic links.
+- The program cannot be closed while Clear Print Queue, Windows Update cache cleanup or Windows Update reset is running.
+- Warning before per-user changes when the program runs as a different account than the signed-in user.
+- SFC: when the result text cannot be read (non-English Windows), the message says to read the output.
 - Monitors: manufacturer, model and serial number of every connected screen (EDID: WmiMonitorID, then registry EDID, then Win32_DesktopMonitor), laptop panels marked, placeholder serials ignored, honest text when a screen stores no serial. Dashboard tile, Hardware page button "Monitors (Model and Serial)", diagnostics report and device report.
 - Serial number: robust lookup (BIOS, system product, chassis, motherboard, WMI, wmic, registry). OEM placeholders ("To be filled by O.E.M.", "Default string", zeros ...) are ignored. Custom builds show the motherboard serial; hardware with no serial says so plainly and shows the machine ID. Dashboard, diagnostics report and Hardware page.
 - Language button (EN | عربي) in the window header.
