@@ -6942,26 +6942,43 @@ function Switch-UiLanguage {
 }
 
 function Set-AppTheme {
-    # Swaps every theme brush of the window for the chosen palette (Dark or Light). The XAML uses DynamicResource, so the
-    # whole window follows at once. Never throws: a failure leaves the previous colours.
+    # Recolours every theme brush of the window for the chosen palette (Dark or Light). The XAML uses DynamicResource, so the
+    # whole window follows at once. The brush objects already in the window are changed in place (safer than swapping them);
+    # a brush that cannot be changed is replaced. Never throws. Returns $true when every brush was applied, else $false and
+    # $script:ThemeError holds the reason.
     param([string]$Name)
 
     $Name = ConvertTo-ValidThemeName $Name
-    try {
-        $Palette = Get-ThemePalette $Name
-        foreach ($Key in $Palette.Keys) {
-            $Brush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString([string]$Palette[$Key]))
-            $script:Window.Resources[$Key] = $Brush
+    $script:ThemeError = ''
+    $Failed = New-Object System.Collections.Generic.List[string]
+    $Palette = Get-ThemePalette $Name
+    foreach ($Key in @($Palette.Keys)) {
+        try {
+            $K = [string]$Key
+            $Color = [System.Windows.Media.ColorConverter]::ConvertFromString([string]$Palette[$Key])
+            $Cur = $script:Window.Resources[$K]
+            if ($Cur -is [System.Windows.Media.SolidColorBrush] -and -not $Cur.IsFrozen) { $Cur.Color = $Color }
+            else { $script:Window.Resources[$K] = (New-Object System.Windows.Media.SolidColorBrush $Color) }
         }
+        catch { $Failed.Add(([string]$Key + ': ' + $_.Exception.Message)) }
+    }
+    try {
         # the sidebar text brush is a shared object held by the code
         $script:NavTextBrush.Color = [System.Windows.Media.ColorConverter]::ConvertFromString([string]$Palette['BrushNavText'])
+    }
+    catch { $Failed.Add('BrushNavText (sidebar): ' + $_.Exception.Message) }
+    try {
         # the founder credit carries its own colour in the sealed XAML tag, so it follows the theme from here
         if ($script:UI.ContainsKey('txtFounderCredit')) { $script:UI.txtFounderCredit.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'BrushDim') }
-        $script:ThemeName = $Name
     }
-    catch {
-        try { Write-AppLog -Level ERROR -Source 'Theme' -Message $_.Exception.Message } catch { }
+    catch { $Failed.Add('founder credit: ' + $_.Exception.Message) }
+    $script:ThemeName = $Name
+    if ($Failed.Count -gt 0) {
+        $script:ThemeError = ($Failed | Select-Object -First 3) -join '; '
+        try { Write-AppLog -Level ERROR -Source 'Theme' -Message $script:ThemeError } catch { }
+        return $false
     }
+    return $true
 }
 
 function Switch-Theme {
@@ -6969,10 +6986,11 @@ function Switch-Theme {
     $New = 'Light'
     if ($script:ThemeName -eq 'Light') { $New = 'Dark' }
 
-    Set-AppTheme $New
+    $Ok = Set-AppTheme $New
     $script:Settings.Theme = $script:ThemeName
     try { Save-AppSettings -Settings $script:Settings } catch { }
-    Set-Status ('Theme: ' + $script:ThemeName)
+    if ($Ok) { Set-Status ('Theme: ' + $script:ThemeName) }
+    else { Show-AppMessage ('The ' + $New + ' theme was not fully applied. Reason: ' + $script:ThemeError) 'IT Help Desk Pro' 'Warning' }
 }
 
 function ConvertTo-NormalVersion {

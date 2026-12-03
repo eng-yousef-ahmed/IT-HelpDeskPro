@@ -15,8 +15,14 @@ function New-DtWindow {
     $W.WindowStartupLocation = 'CenterScreen'
     $W.FontSize = 14
     if ($null -ne $script:Window) { try { $W.Owner = $script:Window } catch { } }
-    try { $W.SetResourceReference([System.Windows.Controls.Control]::BackgroundProperty, 'BrushWindow') } catch { }
-    try { $W.SetResourceReference([System.Windows.Controls.Control]::ForegroundProperty, 'BrushText') } catch { }
+    # A separate window does not see the main window's resources, so it gets its own copy of the current palette,
+    # and its background and text colour are set directly. This is what keeps the text readable in Dark mode.
+    $Name = 'Dark'; try { if ($script:ThemeName) { $Name = [string]$script:ThemeName } } catch { }
+    $Pal = Get-ThemePalette $Name
+    foreach ($K in @($Pal.Keys)) {
+        try { $W.Resources[[string]$K] = (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString([string]$Pal[$K]))) } catch { }
+    }
+    try { $W.Background = $W.Resources['BrushBg']; $W.Foreground = $W.Resources['BrushText'] } catch { }
     return $W
 }
 

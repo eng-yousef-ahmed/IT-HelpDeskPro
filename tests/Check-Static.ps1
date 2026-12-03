@@ -428,6 +428,12 @@ Check 'tester: the comparison report has its own title and lists the changes' ((
 Check 'tester: hands-on buttons wired once, with Arabic' ((($MainText -match 'btnDtGuided\s*=\s*\{ Start-DtGuided \}') -and ($MainText -match 'btnDtCompare\s*=\s*\{ Show-DtCompare \}') -and ($XamlNames -contains 'btnDtGuided') -and ($XamlNames -contains 'btnDtCompare') -and ($DtLang -match 'Compare two saved tests') -and ($DtLang -match 'Hands-on tests')))
 Check 'tester: the bundle contains the hands-on window module' (($SingleText -match 'function Invoke-DtGuidedChecks') -and ($SingleText -match 'function Show-DtCompare'))
 
+# ---- theme toggle and hands-on window colours (fixes after the first run on Windows) ----
+$ThemeFn = [regex]::Match($MainText, '(?s)function Set-AppTheme \{.*?\r?\nfunction Switch-Theme').Value
+Check 'theme: the toggle recolours the existing brushes in place and reports a failure instead of hiding it' (($ThemeFn -match '\$Cur\.Color = \$Color') -and ($ThemeFn -match 'return \$false') -and ($MainText -match '(?s)function Switch-Theme.*?Show-AppMessage'))
+$UiText = Get-Content -LiteralPath (Join-Path $Root 'Core/DeviceTesterUI.ps1') -Raw -Encoding UTF8
+Check 'tester windows: each window gets the current palette and sets its own background and text colour' (($UiText -match "\`$W\.Background = \`$W\.Resources\['BrushBg'\]") -and ($UiText -match "\`$W\.Foreground = \`$W\.Resources\['BrushText'\]") -and ($UiText -notmatch "SetResourceReference\(\[System\.Windows\.Controls\.Control\]::BackgroundProperty, 'BrushWindow'\)"))
+
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green
 
