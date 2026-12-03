@@ -121,3 +121,19 @@ function Copy-LogTicketText {
     try { [System.Windows.Clipboard]::SetText($Text); Set-Status 'Ticket text copied to the clipboard.' }
     catch { Show-AppMessage ('Could not copy: ' + $_.Exception.Message) 'Service log' 'Error' }
 }
+
+# When UAC was answered with another account, "current user" settings and folders belong to THAT account.
+# Returns a warning text for the confirmation dialog, or '' when it is the same user (or it cannot be told).
+function Get-OtherUserNote {
+    try {
+        $Mine = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $Session = (Get-Process -Id $PID).SessionId
+        $Shell = @(Get-CimInstance Win32_Process -Filter ("Name='explorer.exe' AND SessionId={0}" -f $Session) -ErrorAction Stop)[0]
+        if ($null -eq $Shell) { return '' }
+        $Sid = [string](Invoke-CimMethod -InputObject $Shell -MethodName GetOwnerSid -ErrorAction Stop).Sid
+        if (-not $Sid -or $Sid -eq $Mine) { return '' }
+        $User = [string](Invoke-CimMethod -InputObject $Shell -MethodName GetOwner -ErrorAction Stop).User
+        return (Get-UiString ("WARNING: the program runs as '{0}', but '{1}' is signed in to Windows. Per-user changes will apply to '{0}', not to '{1}'." -f $env:USERNAME, $User))
+    }
+    catch { return '' }
+}

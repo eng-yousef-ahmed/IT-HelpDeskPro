@@ -503,8 +503,6 @@ Check 'theme: the toggle recolours the existing brushes in place and reports a f
 $UiText = Get-Content -LiteralPath (Join-Path $Root 'Core/DeviceTesterUI.ps1') -Raw -Encoding UTF8
 Check 'tester windows: each window gets the current palette and sets its own background and text colour' (($UiText -match "\`$W\.Background = \`$W\.Resources\['BrushBg'\]") -and ($UiText -match "\`$W\.Foreground = \`$W\.Resources\['BrushText'\]") -and ($UiText -notmatch "SetResourceReference\(\[System\.Windows\.Controls\.Control\]::BackgroundProperty, 'BrushWindow'\)"))
 
-if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
-Write-Host 'All checks passed.' -ForegroundColor Green
 
 # ---- device serial number: placeholders ignored, fallbacks in order, never throws ----
 . (Join-Path $Root 'Core/DeviceSerial.ps1')
@@ -665,6 +663,50 @@ Check 'serial: the three helpers are copied into the worker runspaces' (($MainTe
 Check 'serial: the dashboard scan, the diagnostics report and the hardware page use the fallback lookup' ((([regex]::Matches($MainText, 'Get-DeviceSerialInfo')).Count -ge 3) -and ($MainText -notmatch 'Get-SafeValue \$Bios(Main)?\.SerialNumber'))
 Check 'serial: the single-file bundle contains the serial module' ((Get-Content -LiteralPath (Join-Path $Root 'build/IT-HelpDeskPro-Single.ps1') -Raw) -match 'function Get-DeviceSerialInfo')
 
+# ---- review fixes: links are never followed, custom command status ----
+foreach ($Name in 'Test-IsLink', 'Get-TreeFiles', 'Remove-TreeSafe', 'Get-FolderSizeBytes', 'Remove-ChildItemsSafe', 'Invoke-WorkerCustomCommand') {
+    $Def = $Ast.Find({ param($X) $X -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $X.Name -eq $Name }, $true)
+    Invoke-Expression $Def.Extent.Text
+}
+$LinkRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('hdp-link-' + [guid]::NewGuid().ToString('N'))
+try {
+    $Outside = Join-Path $LinkRoot 'outside'; $Clean = Join-Path $LinkRoot 'clean'; $Sub = Join-Path $Clean 'sub/deeper'
+    [void](New-Item -ItemType Directory -Path $Outside, $Sub)
+    Set-Content -LiteralPath (Join-Path $Outside 'keep.txt') -Value 'keep'
+    Set-Content -LiteralPath (Join-Path $Sub 'old.tmp') -Value 'x'
+    # a junction needs no special rights on Windows; elsewhere a symbolic link plays its part
+    $Kind = 'SymbolicLink'; if ($env:OS -eq 'Windows_NT') { $Kind = 'Junction' }
+    [void](New-Item -ItemType $Kind -Path (Join-Path $Sub 'link') -Target $Outside)
+    $Names = @(Get-TreeFiles $Clean | ForEach-Object { $_.Name })
+    Check 'cleanup: files behind a nested link are not listed' (($Names -contains 'old.tmp') -and ($Names -notcontains 'keep.txt'))
+    $R = Remove-ChildItemsSafe -Path $Clean
+    Check 'cleanup: a nested link is removed but its target is left alone' (($R.Failed -eq 0) -and -not (Test-Path (Join-Path $Clean 'sub')) -and (Test-Path (Join-Path $Outside 'keep.txt')))
+    $AsRoot = Join-Path $LinkRoot 'linkroot'
+    [void](New-Item -ItemType $Kind -Path $AsRoot -Target $Outside)
+    $R = Remove-ChildItemsSafe -Path $AsRoot
+    Check 'cleanup: a folder that is itself a link is not cleaned' (($R.Deleted -eq 0) -and (Test-Path (Join-Path $Outside 'keep.txt')))
+}
+finally { Remove-Item -LiteralPath $LinkRoot -Recurse -Force -ErrorAction SilentlyContinue }
+
+function Invoke-ExternalTool {
+    param($FilePath, $Arguments, $Sink, [switch]$Utf8)
+    $Shell = (Get-Process -Id $PID).Path
+    $P = Start-Process -FilePath $Shell -ArgumentList $Arguments -Wait -PassThru -RedirectStandardOutput $script:CmdOut -RedirectStandardError ($script:CmdOut + '.err')
+    [pscustomobject]@{ ExitCode = $P.ExitCode; Output = [string](Get-Content -LiteralPath $script:CmdOut -Raw) }
+}
+$script:CmdOut = Join-Path ([System.IO.Path]::GetTempPath()) ('hdp-cmd-' + [guid]::NewGuid().ToString('N') + '.txt')
+function Run-Command([string]$Code) { Invoke-WorkerCustomCommand -A @{ Code = $Code } -Sink $null }
+$R = Run-Command "'hello'";                        Check 'command: success is OK and keeps the output' ($R.Ok -and $R.Text -match 'hello')
+$R = Run-Command "Get-Item -LiteralPath '/no-such-item'"; Check 'command: a PowerShell error is FAILED' (-not $R.Ok)
+$R = Run-Command "no-such-command-hdp";            Check 'command: an unknown command is FAILED' (-not $R.Ok)
+$R = Run-Command "'before'; throw 'boom'";         Check 'command: a thrown error is FAILED' (-not $R.Ok)
+$R = Run-Command "exit 3";                         Check 'command: exit code is kept' ($R.Message -match 'exit code 3')
+$R = Run-Command "Get-Item -LiteralPath '/no-such-item' -ErrorAction SilentlyContinue; 'done'"; Check 'command: a silenced error stays OK' $R.Ok
+$Shell = (Get-Process -Id $PID).Path
+$R = Run-Command "& '$Shell' -NoProfile -Command 'exit 5'";  Check 'command: a failing console tool is FAILED' (-not $R.Ok)
+$R = Run-Command "& '$Shell' -NoProfile -Command '[Console]::Error.WriteLine(1)'"; Check 'command: stderr text with exit code 0 stays OK' $R.Ok
+Remove-Item -LiteralPath $script:CmdOut, ($script:CmdOut + '.err') -ErrorAction SilentlyContinue
+
 # ---- brand seal inside the single-file bundle ----
 $BLogo = [regex]::Match($SingleText, '(?m)^\$script:LogoBase64 = ''([A-Za-z0-9+/=]+)''').Groups[1].Value
 $BSeal = [regex]::Match($SingleText, '(?m)^\$script:BrandSealExpected = ''([0-9a-f]{64})''').Groups[1].Value
@@ -681,3 +723,6 @@ $script:LogoBase64 = $BLogo
 Check 'bundle seal: the bundle checks the seal at startup and stops a modified copy' (($SingleText -match 'Initialize-Branding -XamlText \$XamlText') -and ($SingleText -match '(?s)function Stop-ModifiedProgram.*?Environment\]::Exit'))
 Check 'bundle seal: the credit is put back after every language change and every minute' (($MainText -match '(?s)function Set-UiLanguage.*?Assert-FounderMark') -and ((Get-Content -LiteralPath (Join-Path $Root 'Core/Branding.ps1') -Raw) -match 'FromSeconds\(60\)'))
 
+# ---- summary: must stay LAST, otherwise later failures do not change the exit code ----
+if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }
+Write-Host 'All checks passed.' -ForegroundColor Green
