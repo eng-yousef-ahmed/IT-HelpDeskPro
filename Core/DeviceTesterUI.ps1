@@ -47,7 +47,11 @@ function New-DtWindow {
     $Name = 'Dark'; try { if ($script:ThemeName) { $Name = [string]$script:ThemeName } } catch { }
     $Pal = Get-ThemePalette $Name
     foreach ($K in @($Pal.Keys)) {
-        try { $W.Resources[[string]$K] = (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString([string]$Pal[$K]))) } catch { }
+        try {
+            # Typed variable first: storing (New-Object ...) directly puts a PSObject in the dictionary and WPF cannot cast it to Brush.
+            [System.Windows.Media.SolidColorBrush]$DtBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString([string]$Pal[$K]))
+            $W.Resources[[string]$K] = $DtBrush
+        } catch { }
     }
     try { $W.Background = $W.Resources['BrushBg']; $W.Foreground = $W.Resources['BrushText'] } catch { }
     return $W

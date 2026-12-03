@@ -106,6 +106,18 @@ $MemberNames = @('Keys', 'Values', 'Count')
 $LangMemberClash = @($LangKeys | Where-Object { $MemberNames -contains $_ })
 Check 'lang: no English key shadows a hashtable member (breaks the translator)' ($LangMemberClash.Count -eq 0) ($LangMemberClash -join ', ')
 
+# 5c. a parenthesised New-Object stored straight into a ResourceDictionary reaches WPF as a PSObject and crashes ShowDialog
+$PsObjectBrushStore = @()
+$UiSources = @((Join-Path $Root 'IT-HelpDeskPro.ps1')) + @((Get-ChildItem -LiteralPath (Join-Path $Root 'Core') -Filter *.ps1 | ForEach-Object { $_.FullName }))
+foreach ($SrcFile in $UiSources) {
+    $Ln = 0
+    foreach ($Line in [System.IO.File]::ReadAllLines($SrcFile)) {
+        $Ln++
+        if ($Line -match '\.Resources\[[^\n]*\]\s*=\s*\(\s*New-Object') { $PsObjectBrushStore += ('{0}:{1}' -f (Split-Path $SrcFile -Leaf), $Ln) }
+    }
+}
+Check 'wpf: no parenthesised New-Object is stored straight into a Resources dictionary (PSObject brush crash)' ($PsObjectBrushStore.Count -eq 0) ($PsObjectBrushStore -join ', ')
+
 # 5b. full Arabic coverage: window texts, catalog data, quick fixes, tester windows, and the Get-UiString translator itself
 $XamlStatic = @([regex]::Matches($XamlText, '(?:Text|Content|ToolTip|Header)="([^"]+)"') | ForEach-Object { $_.Groups[1].Value.Replace('&amp;', '&') } | Select-Object -Unique)
 $LangSkip = @('IT HELP DESK PRO', 'IT Support Toolkit', 'v10.0', 'EN | عربي', 'Switch language / تغيير اللغة', '-', 'English', 'العربية', '8.8.8.8', 'google.com', 'tracert google.com', 'ping -4 google.com', 'ping -6 google.com', 'tracert -4 google.com', 'tracert -6 google.com', 'tracert -6 2001:4860:4860::8888', '22,80,443,445,3389,9100', '75')

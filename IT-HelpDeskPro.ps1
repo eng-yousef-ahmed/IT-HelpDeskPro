@@ -7024,7 +7024,12 @@ function Set-AppTheme {
             $Color = [System.Windows.Media.ColorConverter]::ConvertFromString([string]$Palette[$Key])
             $Cur = $script:Window.Resources[$K]
             if ($Cur -is [System.Windows.Media.SolidColorBrush] -and -not $Cur.IsFrozen) { $Cur.Color = $Color }
-            else { $script:Window.Resources[$K] = (New-Object System.Windows.Media.SolidColorBrush $Color) }
+            else {
+                # A parenthesised New-Object result is stored in the ResourceDictionary as a PSObject, and WPF then fails to cast
+                # it to Brush at ShowDialog. A typed variable assignment unwraps it, so the dictionary gets a real brush.
+                [System.Windows.Media.SolidColorBrush]$NewBrush = New-Object System.Windows.Media.SolidColorBrush $Color
+                $script:Window.Resources[$K] = $NewBrush
+            }
         }
         catch { $Failed.Add(([string]$Key + ': ' + $_.Exception.Message)) }
     }
