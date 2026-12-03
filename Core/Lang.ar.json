@@ -1554,5 +1554,3093 @@
  {
   "e": "Compare two saved tests",
   "a": "مقارنة اختبارين محفوظين"
+ },
+ {
+  "e": "Search pages (Ctrl+K). Enter opens the first match, Esc clears.",
+  "a": "ابحث في الصفحات (Ctrl+K). زر Enter يفتح أول نتيجة، وزر Esc يمسح البحث."
+ },
+ {
+  "e": "Network tools, network scanner, port check, speed test, DNS, ping",
+  "a": "أدوات الشبكة، فحص الشبكة، فحص المنافذ، قياس السرعة، DNS، ping"
+ },
+ {
+  "e": "Record every job: who, which device, what the problem was and what you did. The log is saved next to the program and can be exported to CSV. Device report builds a printable health report for the client.",
+  "a": "سجّل كل شغلانة: مين، أي جهاز، إيه كانت المشكلة وإيه اللي اتعمل. السجل بيتخزن جنب البرنامج وممكن يتصدّر كملف CSV. تقرير الجهاز بيعمل تقرير حالة قابل للطباعة للعميل."
+ },
+ {
+  "e": "Find devices with driver problems, back up the drivers before a Windows reinstall, check the battery, list the installed programs and read the latest system errors.",
+  "a": "اكتشف الأجهزة اللي عندها مشاكل في التعريفات، وخد نسخة احتياطية من التعريفات قبل إعادة تثبيت ويندوز، وافحص البطارية، واعرض البرامج المثبتة واقرأ آخر أخطاء النظام."
+ },
+ {
+  "e": "Problem devices lists what Device Manager marks with a yellow warning. Driver backup exports every driver to the Backups folder so it can be restored after reinstalling Windows.",
+  "a": "الأجهزة المشكلة بتعرض اللي Device Manager علّم عليه بتحذير أصفر. النسخ الاحتياطي للتعريفات بيصدّر كل تعريف لمجلد Backups عشان تقدر ترجعه بعد إعادة تثبيت ويندوز."
+ },
+ {
+  "e": "Check and manage another PC on the network. Remote actions use your Windows account, so it must be an administrator on the remote PC. PowerShell actions need WinRM enabled on that PC.",
+  "a": "افحص وأدر جهاز كمبيوتر تاني على الشبكة. الأوامر عن بعد بتستخدم حساب ويندوز بتاعك، فلازم يكون مسؤول على الجهاز البعيد. أوامر PowerShell محتاجة WinRM متفعل على الجهاز ده."
+ },
+ {
+  "e": "Enable remoting turns on WinRM on THIS PC (run it on the PC you want to manage). Add to TrustedHosts is needed when the remote PC is not in the same domain.",
+  "a": "تفعيل الاتصال عن بعد بيشغّل WinRM على هذا الجهاز (شغّله على الجهاز اللي عايز تديره). الإضافة إلى TrustedHosts مطلوبة لما الجهاز البعيد مش في نفس الـ Domain."
+ },
+ {
+  "e": "Find the devices on the local network, check whether ports are open on a device (printers, servers, remote desktop) and measure the internet speed.",
+  "a": "اكتشف الأجهزة على الشبكة المحلية، وافحص هل المنافذ مفتوحة على جهاز معين (طابعات، سيرفرات، سطح مكتب بعيد) وقِس سرعة الإنترنت."
+ },
+ {
+  "e": "Ready",
+  "a": "جاهز"
+ },
+ {
+  "e": "Select one or more printers in the list above (Ctrl / Shift to select several), then press Backup. The backup keeps the printer name, driver files, port / IP address and settings. Backups are stored in the Data folder next to the program (for example on your USB drive) so you can restore them on any other PC. Restoring needs Administrator.",
+  "a": "اختار طابعة أو أكتر من القائمة فوق (Ctrl / Shift لاختيار أكتر من واحدة)، وبعدين اضغط نسخ احتياطي. النسخة بتحتفظ باسم الطابعة وملفات التعريف والمنفذ / عنوان IP والإعدادات. النسخ بتتخزن في مجلد Data جنب البرنامج (مثلًا على فلاشة USB) عشان تقدر تسترجعها على أي جهاز تاني. الاسترجاع محتاج صلاحيات مسؤول."
+ },
+ {
+  "e": "Network printer (TCP/IP): enter the IP address, pick an installed driver from the list (or install a new one from its .inf file first), then press Add Printer. For USB printers use the Windows wizard button. Requires Administrator.",
+  "a": "طابعة شبكة (TCP/IP): اكتب عنوان IP، واختار تعريف مثبت من القائمة (أو ثبّت تعريف جديد من ملف .inf الأول)، وبعدين اضغط إضافة طابعة. لطابعات USB استخدم زر معالج ويندوز. يحتاج صلاحيات مسؤول."
+ },
+ {
+  "e": "Maps the right Alt key to the left Alt key so Alt + Shift switches the language from either side of the keyboard and stops accidental layout changes. Takes effect after sign-out / restart.",
+  "a": "بيخلّي زر Alt اليمين زي Alt الشمال، عشان Alt + Shift يغيّر اللغة من أي ناحية في الكيبورد ويمنع تغيير اللغة بالغلط. بيشتغل بعد تسجيل الخروج / إعادة التشغيل."
+ },
+ {
+  "e": "Upgrades Windows 10/11 Home to Pro using Microsoft's generic Pro edition key. This changes the edition only: it does NOT activate Windows. Activation needs your own valid license. A restart is required.",
+  "a": "بيحدّث ويندوز 10/11 من Home إلى Pro باستخدام مفتاح Pro العام من مايكروسوفت. ده بيغيّر الإصدار بس: مش بيفعّل ويندوز. التفعيل محتاج ترخيص صالح خاص بيك. مطلوب إعادة تشغيل."
+ },
+ {
+  "e": "Removes the Office 16.0 update-channel policy keys (machine and current user) that make Office disappear and Microsoft 365 install in its place or fail to install. Restart Windows, then run Office setup again.",
+  "a": "بيشيل مفاتيح سياسة قناة تحديث Office 16.0 (للجهاز وللمستخدم الحالي) اللي بتخلي Office يختفي وMicrosoft 365 يتثبت مكانه أو يفشل في التثبيت. اعمل إعادة تشغيل لويندوز، وبعدين شغّل تثبيت Office من جديد."
+ },
+ {
+  "e": "Type the maximum size you want in GB (default Outlook limit is 50 GB). The warning size is set 5 GB below it. Works for Outlook 2016 / 2019 / 2021 / Microsoft 365, for the current user. Close Outlook first.",
+  "a": "اكتب أقصى حجم عايزه بالجيجا (حد Outlook الافتراضي 50 جيجا). حجم التحذير بيتحدد أقل منه بـ 5 جيجا. بيشتغل مع Outlook 2016 / 2019 / 2021 / Microsoft 365 للمستخدم الحالي. اقفل Outlook الأول."
+ },
+ {
+  "e": "Save your own PowerShell commands and run them with one click. Everything you add stays saved: it is kept in Config\\CustomCommands.json and is loaded every time the program opens. Use Edit Selected to change a command (you can also rename it), then Save Command.",
+  "a": "احفظ أوامر PowerShell بتاعتك وشغّلها بضغطة واحدة. كل اللي بتضيفه بيفضل محفوظ: بيتخزن في Config\\CustomCommands.json وبيتحمل كل مرة البرنامج يتفتح. استخدم تعديل المحدد عشان تغيّر أمر (وتقدر تعيد تسميته كمان)، وبعدين حفظ الأمر."
+ },
+ {
+  "e": "Writes BuiltinCommands.json with every command shown here. Put it in Core\\ and rebuild to make them permanent in the exe, or copy it next to the exe.",
+  "a": "بيكتب ملف BuiltinCommands.json بكل الأوامر المعروضة هنا. حطه في مجلد Core\\ واعمل rebuild عشان تبقى ثابتة في الـ exe، أو انسخه جنب الـ exe."
+ },
+ {
+  "e": "Tick the items you want, then press Apply Selected. Every item can be undone with Undo Selected. A restore point is created first when it is enabled in Settings. Items in the Advanced group change deeper parts of Windows - read the description first.",
+  "a": "علّم على العناصر اللي عايزها، وبعدين اضغط تطبيق المحدد. أي عنصر ممكن يتراجع عنه بـ تراجع عن المحدد. بيتعمل نقطة استعادة الأول لو متفعلة في الإعدادات. العناصر في مجموعة متقدم بتغيّر أجزاء أعمق في ويندوز - اقرأ الوصف الأول."
+ },
+ {
+  "e": "Install or remove common programs silently with Windows Package Manager (winget). Needs internet and winget. Type in the search box to filter by name or category, tick the programs, then press Install Selected.",
+  "a": "ثبّت أو امسح برامج شائعة بصمت باستخدام Windows Package Manager (winget). محتاج إنترنت وwinget. اكتب في مربع البحث عشان تفلتر بالاسم أو الفئة، علّم على البرامج، وبعدين اضغط تثبيت المحدد."
+ },
+ {
+  "e": "OK",
+  "a": "حسنًا"
+ },
+ {
+  "e": "Cancel",
+  "a": "إلغاء"
+ },
+ {
+  "e": "Save",
+  "a": "حفظ"
+ },
+ {
+  "e": "New password",
+  "a": "كلمة سر جديدة"
+ },
+ {
+  "e": "Confirm password",
+  "a": "تأكيد كلمة السر"
+ },
+ {
+  "e": "Enter a password.",
+  "a": "اكتب كلمة سر."
+ },
+ {
+  "e": "The passwords do not match.",
+  "a": "كلمتا السر مش متطابقتين."
+ },
+ {
+  "e": "Add Local Program",
+  "a": "إضافة برنامج محلي"
+ },
+ {
+  "e": "Program name",
+  "a": "اسم البرنامج"
+ },
+ {
+  "e": "Installer file (.exe / .msi / .bat / .cmd)",
+  "a": "ملف التثبيت (.exe / .msi / .bat / .cmd)"
+ },
+ {
+  "e": "Silent arguments (leave empty for .msi to use /qn /norestart)",
+  "a": "أوامر التثبيت الصامت (سيبه فاضي لملفات .msi عشان تستخدم /qn /norestart)"
+ },
+ {
+  "e": "Description (optional)",
+  "a": "الوصف (اختياري)"
+ },
+ {
+  "e": "Icon (optional: .png / .ico / .jpg or a program .exe to take its icon)",
+  "a": "الأيقونة (اختياري: .png / .ico / .jpg أو ملف exe لبرنامج عشان تاخد أيقونته)"
+ },
+ {
+  "e": "Keep a copy of the installer inside the program's Data folder (works even if the original file is moved or deleted)",
+  "a": "احتفظ بنسخة من ملف التثبيت جوه مجلد Data بتاع البرنامج (بيشتغل حتى لو الملف الأصلي اتنقل أو اتمسح)"
+ },
+ {
+  "e": "Copy the whole folder of the installer (for installers with extra files, e.g. Office / AutoCAD)",
+  "a": "انسخ مجلد التثبيت كله (للمثبتات اللي معاها ملفات إضافية، زي Office / AutoCAD)"
+ },
+ {
+  "e": "Choose the installer",
+  "a": "اختار ملف التثبيت"
+ },
+ {
+  "e": "Installers|*.exe;*.msi;*.bat;*.cmd|All files|*.*",
+  "a": "مثبتات|*.exe;*.msi;*.bat;*.cmd|كل الملفات|*.*"
+ },
+ {
+  "e": "Choose an icon (optional)",
+  "a": "اختار أيقونة (اختياري)"
+ },
+ {
+  "e": "Icon sources|*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.exe|All files|*.*",
+  "a": "مصادر الأيقونات|*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.exe|كل الملفات|*.*"
+ },
+ {
+  "e": "No or slow internet",
+  "a": "الإنترنت مقطوع أو بطيء"
+ },
+ {
+  "e": "Checks the adapter, router, internet and DNS and gives a diagnosis.",
+  "a": "يفحص كارت الشبكة والراوتر والإنترنت والـ DNS ويطلّع تشخيص."
+ },
+ {
+  "e": "Websites do not open (DNS)",
+  "a": "المواقع مش بتفتح (DNS)"
+ },
+ {
+  "e": "Tests every DNS server (read only).",
+  "a": "يختبر كل سيرفرات الـ DNS (قراءة فقط)."
+ },
+ {
+  "e": "Wi-Fi will not connect",
+  "a": "الواي فاي مش بيتصل"
+ },
+ {
+  "e": "Reads the Wi-Fi state, restarts the WLAN service and checks the adapter.",
+  "a": "يقرأ حالة الواي فاي، ويعيد تشغيل خدمة WLAN ويفحص كارت الشبكة."
+ },
+ {
+  "e": "PC is slow",
+  "a": "الجهاز بطيء"
+ },
+ {
+  "e": "Reports uptime, memory, heaviest programs, disk space and startup programs (read only).",
+  "a": "يعرض مدة التشغيل والذاكرة وأتقل البرامج ومساحة الهارد وبرامج بدء التشغيل (قراءة فقط)."
+ },
+ {
+  "e": "Disk almost full",
+  "a": "الهارد قرب يمتلي"
+ },
+ {
+  "e": "Cleans temporary files older than 2 days and shows the big folders.",
+  "a": "ينضف الملفات المؤقتة الأقدم من يومين ويعرض المجلدات الكبيرة."
+ },
+ {
+  "e": "No sound",
+  "a": "مفيش صوت"
+ },
+ {
+  "e": "Restarts the Windows Audio services and lists the sound devices.",
+  "a": "يعيد تشغيل خدمات الصوت في ويندوز ويعرض أجهزة الصوت."
+ },
+ {
+  "e": "Google",
+  "a": "جوجل"
+ },
+ {
+  "e": "Cloudflare",
+  "a": "كلاودفلير"
+ },
+ {
+  "e": "Cloudflare Malware",
+  "a": "كلاودفلير - حماية من البرمجيات الخبيثة"
+ },
+ {
+  "e": "Cloudflare Malware Adult",
+  "a": "كلاودفلير - حماية من البرمجيات الخبيثة والمحتوى الإباحي"
+ },
+ {
+  "e": "Open DNS",
+  "a": "Open DNS"
+ },
+ {
+  "e": "Quad9",
+  "a": "Quad9"
+ },
+ {
+  "e": "AdGuard Ads Trackers",
+  "a": "AdGuard - حجب الإعلانات والمتعقبين"
+ },
+ {
+  "e": "AdGuard Ads Trackers Malware Adult",
+  "a": "AdGuard - حجب الإعلانات والمتعقبين والبرمجيات الخبيثة والمحتوى الإباحي"
+ },
+ {
+  "e": "Computer Management",
+  "a": "إدارة الكمبيوتر"
+ },
+ {
+  "e": "Control Panel",
+  "a": "لوحة التحكم"
+ },
+ {
+  "e": "Mouse Properties",
+  "a": "خصائص الماوس"
+ },
+ {
+  "e": "Network Connections",
+  "a": "اتصالات الشبكة"
+ },
+ {
+  "e": "Power Panel",
+  "a": "خيارات الطاقة"
+ },
+ {
+  "e": "Printer Panel",
+  "a": "الطابعات"
+ },
+ {
+  "e": "Programs and Features",
+  "a": "البرامج والميزات"
+ },
+ {
+  "e": "Region",
+  "a": "المنطقة"
+ },
+ {
+  "e": "Security and Maintenance",
+  "a": "الأمان والصيانة"
+ },
+ {
+  "e": "Sound Settings",
+  "a": "إعدادات الصوت"
+ },
+ {
+  "e": "System Properties",
+  "a": "خصائص النظام"
+ },
+ {
+  "e": "Time and Date",
+  "a": "الوقت والتاريخ"
+ },
+ {
+  "e": "Windows Defender Firewall",
+  "a": "جدار حماية Windows Defender"
+ },
+ {
+  "e": "Windows Restore",
+  "a": "استعادة ويندوز"
+ },
+ {
+  "e": "Device Tester",
+  "a": "فحص الجهاز"
+ },
+ {
+  "e": "Keyboard test",
+  "a": "اختبار الكيبورد"
+ },
+ {
+  "e": "Screen test",
+  "a": "اختبار الشاشة"
+ },
+ {
+  "e": "Touchpad and mouse test",
+  "a": "اختبار التاتش باد والماوس"
+ },
+ {
+  "e": "Speaker test",
+  "a": "اختبار السماعات"
+ },
+ {
+  "e": "Camera test",
+  "a": "اختبار الكاميرا"
+ },
+ {
+  "e": "Microphone test",
+  "a": "اختبار المايك"
+ },
+ {
+  "e": "Ports test",
+  "a": "اختبار المنافذ"
+ },
+ {
+  "e": "Physical inspection",
+  "a": "الفحص الخارجي"
+ },
+ {
+  "e": "Finish",
+  "a": "إنهاء"
+ },
+ {
+  "e": "Press every key once. A key turns green when it is detected. Keys that stay grey are not working. (Fn, Windows, Delete and similar keys are optional.)",
+  "a": "اضغط على كل زر مرة واحدة. الزر بيتحول للأخضر لما يتكتشف. الأزرار اللي بتفضل رمادي مش شغالة. (أزرار Fn وWindows وDelete وشبهها اختيارية.)"
+ },
+ {
+  "e": "Look for dead pixels, bright dots, lines, stains or flicker. Click or press Space for the next colour. Esc finishes.",
+  "a": "دوّر على بكسلات ميتة أو نقط مضيئة أو خطوط أو بقع أو اهتزاز في الصورة. اضغط بالماوس أو Space للون اللي بعده. Esc بيخلّص."
+ },
+ {
+  "e": "Draw on the white area with the touchpad. Click the left button and the right button at least once. Then press Finish.",
+  "a": "ارسم على المساحة البيضا بالتاتش باد. اضغط الزر الشمال والزر اليمين مرة واحدة على الأقل. وبعدين اضغط إنهاء."
+ },
+ {
+  "e": "Plug a USB stick, headphones, a cable or a charger into each port and see if it works. Choose OK, Bad, or Skip for a port that does not exist or that you did not test.",
+  "a": "وصّل فلاشة USB أو سماعة أو كابل أو شاحن في كل منفذ وشوف هل بيشتغل. اختار شغال أو خربان أو تخطي للمنفذ اللي مش موجود أو اللي مجربتوش."
+ },
+ {
+  "e": "Look at the device. Tick every problem you see. Leave everything empty if you see none, then press Finish.",
+  "a": "بص على الجهاز. علّم على كل مشكلة تشوفها. سيب كل حاجة فاضية لو مفيش مشاكل، وبعدين اضغط إنهاء."
+ },
+ {
+  "e": "Left clicks: {0}   Right clicks: {1}",
+  "a": "ضغطات شمال: {0}   ضغطات يمين: {1}"
+ },
+ {
+  "e": "USB-A port 1",
+  "a": "منفذ USB-A رقم 1"
+ },
+ {
+  "e": "USB-A port 2",
+  "a": "منفذ USB-A رقم 2"
+ },
+ {
+  "e": "USB-C port",
+  "a": "منفذ USB-C"
+ },
+ {
+  "e": "HDMI / video out",
+  "a": "HDMI / خرج فيديو"
+ },
+ {
+  "e": "Headphone jack",
+  "a": "منفذ السماعة"
+ },
+ {
+  "e": "Card reader",
+  "a": "قارئ الكروت"
+ },
+ {
+  "e": "Ethernet (LAN)",
+  "a": "منفذ الشبكة (LAN)"
+ },
+ {
+  "e": "Charging port",
+  "a": "منفذ الشحن"
+ },
+ {
+  "e": "Turn the volume to a comfortable level. You will hear a tone on the LEFT, then on the RIGHT, then on both. Press Yes to start, No to skip.",
+  "a": "خلّي الصوت على مستوى مريح. هتسمع نغمة في الشمال، بعدين في اليمين، بعدين في الاتنين. اضغط نعم للبدء، لا للتخطي."
+ },
+ {
+  "e": "Did you hear all three tones (left, right, both), clear and without crackle?",
+  "a": "سمعت النغمات التلاتة كلهم (شمال، يمين، الاتنين) واضحين ومن غير تشويش؟"
+ },
+ {
+  "e": "The Windows Camera app will open. Check that you see a clear picture, then close it and answer. Press Yes to open it, No to skip.",
+  "a": "تطبيق الكاميرا بتاع ويندوز هيتفتح. اتأكد إنك شايف صورة واضحة، وبعدين اقفله وجاوب. اضغط نعم للفتح، لا للتخطي."
+ },
+ {
+  "e": "Did the camera show a clear, normal picture (no black screen, lines or heavy noise)?",
+  "a": "الكاميرا عرضت صورة واضحة وطبيعية (من غير شاشة سودا أو خطوط أو تشويش تقيل)؟"
+ },
+ {
+  "e": "The Windows sound settings will open. Speak or tap near the microphone and watch the Input volume bar move. Press Yes to open it, No to skip.",
+  "a": "إعدادات الصوت بتاعة ويندوز هتتفتح. اتكلم أو انقر جنب المايك وراقب شريط مستوى الإدخال بيتحرك. اضغط نعم للفتح، لا للتخطي."
+ },
+ {
+  "e": "Did the Input volume bar move when you spoke?",
+  "a": "شريط مستوى الإدخال اتحرك لما اتكلمت؟"
+ },
+ {
+  "e": "Did the screen show any dead pixels, bright dots, lines, stains, uneven brightness or flicker?",
+  "a": "الشاشة عرضت أي بكسلات ميتة أو نقط مضيئة أو خطوط أو بقع أو إضاءة غير متساوية أو اهتزاز؟"
+ },
+ {
+  "e": "Cracked or badly damaged screen",
+  "a": "شاشة مكسورة أو متضررة بشدة"
+ },
+ {
+  "e": "Dents or cracks in the body",
+  "a": "طعجات أو شروخ في جسم الجهاز"
+ },
+ {
+  "e": "Visible scratches or wear on the lid, palm rest or screen",
+  "a": "خدوش أو تآكل واضح على الغطا أو مكان الرسغ أو الشاشة"
+ },
+ {
+  "e": "Loose or cracked hinges",
+  "a": "مفصلات مرخية أو مكسورة"
+ },
+ {
+  "e": "Missing or damaged screws",
+  "a": "مسامير ناقصة أو تالفة"
+ },
+ {
+  "e": "The bottom cover shows signs of having been opened or repaired",
+  "a": "الغطا السفلي عليه علامات إنه اتفتح أو اتصلّح قبل كده"
+ },
+ {
+  "e": "Signs of liquid damage or corrosion",
+  "a": "علامات ضرر من سوائل أو صدأ"
+ },
+ {
+  "e": "Shiny, worn or replaced keys",
+  "a": "أزرار لمّاعة أو مهترية أو متغيرة"
+ },
+ {
+  "e": "Damaged or loose ports",
+  "a": "منافذ تالفة أو مرخية"
+ },
+ {
+  "e": "No original charger included",
+  "a": "مفيش شاحن أصلي مع الجهاز"
+ },
+ {
+  "e": "BIOS/UEFI setup is password protected",
+  "a": "إعدادات BIOS/UEFI محمية بكلمة سر"
+ },
+ {
+  "e": "BIOS/UEFI setup is password protected (the seller must remove it)",
+  "a": "إعدادات BIOS/UEFI محمية بكلمة سر (البائع لازم يشيلها)"
+ },
+ {
+  "e": "Missing or tampered serial or warranty stickers",
+  "a": "ملصقات السيريال أو الضمان ناقصة أو متعبث فيها"
+ },
+ {
+  "e": "No physical problem was ticked in the checklist.",
+  "a": "مفيش أي مشكلة خارجية اتعلم عليها في القائمة."
+ },
+ {
+  "e": "No port was tested.",
+  "a": "مفيش أي منفذ اتختبر."
+ },
+ {
+  "e": "Not working: {0}",
+  "a": "مش شغال: {0}"
+ },
+ {
+  "e": "{0} port(s) tested and working.",
+  "a": "تم اختبار {0} منفذ وشغالين."
+ },
+ {
+  "e": "No key was pressed, so the keyboard was not tested.",
+  "a": "مفيش أي زر اتضغط، فالكيبورد ماتختبرش."
+ },
+ {
+  "e": "No key list was available.",
+  "a": "قائمة الأزرار مش متاحة."
+ },
+ {
+  "e": "All {0} keys were detected.",
+  "a": "تم اكتشاف كل الأزرار الـ {0}."
+ },
+ {
+  "e": "{0} of {1} keys not detected: {2}",
+  "a": "{0} من {1} زر ماتكتشفوش: {2}"
+ },
+ {
+  "e": "The screen test was skipped.",
+  "a": "تم تخطي اختبار الشاشة."
+ },
+ {
+  "e": "You reported a screen defect (dead pixels, bright dots, lines, stains or flicker).",
+  "a": "أنت بلّغت عن عيب في الشاشة (بكسلات ميتة أو نقط مضيئة أو خطوط أو بقع أو اهتزاز)."
+ },
+ {
+  "e": "No screen defect was reported on the colour test.",
+  "a": "مفيش أي عيب في الشاشة اتبلّغ عنه في اختبار الألوان."
+ },
+ {
+  "e": "No input was made, so the touchpad was not tested.",
+  "a": "مفيش أي إدخال اتعمل، فالتاتش باد ماتختبرش."
+ },
+ {
+  "e": "Movement and both buttons worked (left {0}, right {1}).",
+  "a": "الحركة والزرارين شغالين (شمال {0}، يمين {1})."
+ },
+ {
+  "e": "Not detected: {0}. This may also be a mouse and not the touchpad.",
+  "a": "مش متكتشف: {0}. ممكن يكون ده ماوس مش التاتش باد."
+ },
+ {
+  "e": "movement",
+  "a": "الحركة"
+ },
+ {
+  "e": "left click",
+  "a": "الضغطة الشمال"
+ },
+ {
+  "e": "right click",
+  "a": "الضغطة اليمين"
+ },
+ {
+  "e": "The speaker test was skipped.",
+  "a": "تم تخطي اختبار السماعات."
+ },
+ {
+  "e": "The speaker answer was skipped.",
+  "a": "تم تخطي إجابة السماعات."
+ },
+ {
+  "e": "All three tones were heard clearly.",
+  "a": "النغمات التلاتة اتسمعوا بوضوح."
+ },
+ {
+  "e": "The tones were missing on a side or were distorted.",
+  "a": "النغمات كانت ناقصة في ناحية أو مشوشة."
+ },
+ {
+  "e": "The camera test was skipped.",
+  "a": "تم تخطي اختبار الكاميرا."
+ },
+ {
+  "e": "The Camera app could not be opened: {0}",
+  "a": "تطبيق الكاميرا مقدرش يتفتح: {0}"
+ },
+ {
+  "e": "The camera answer was skipped.",
+  "a": "تم تخطي إجابة الكاميرا."
+ },
+ {
+  "e": "The camera showed a clear picture.",
+  "a": "الكاميرا عرضت صورة واضحة."
+ },
+ {
+  "e": "The camera did not show a clear picture.",
+  "a": "الكاميرا معرضتش صورة واضحة."
+ },
+ {
+  "e": "The microphone test was skipped.",
+  "a": "تم تخطي اختبار المايك."
+ },
+ {
+  "e": "The sound settings could not be opened: {0}",
+  "a": "إعدادات الصوت مقدرتش تتفتح: {0}"
+ },
+ {
+  "e": "The microphone answer was skipped.",
+  "a": "تم تخطي إجابة المايك."
+ },
+ {
+  "e": "The input level moved when speaking (checked by eye).",
+  "a": "مستوى الإدخال اتحرك وقت الكلام (اتفحص بالعين)."
+ },
+ {
+  "e": "The input level did not move.",
+  "a": "مستوى الإدخال ماتحركش."
+ },
+ {
+  "e": "Hands-on test: {0}",
+  "a": "اختبار يدوي: {0}"
+ },
+ {
+  "e": "This test window stopped with an error: {0}",
+  "a": "نافذة الاختبار دي وقفت بسبب خطأ: {0}"
+ },
+ {
+  "e": "Could not open: {0}",
+  "a": "مش قادر أفتح: {0}"
+ },
+ {
+  "e": "Working: {0}",
+  "a": "بشتغل على: {0}"
+ },
+ {
+  "e": "[{0}] {1}: {2}",
+  "a": "[{0}] {1}: {2}"
+ },
+ {
+  "e": "{0} started...",
+  "a": "{0} بدأ..."
+ },
+ {
+  "e": "{0} was not started because another task in this area is still running.",
+  "a": "{0} مابدأش لأن في مهمة تانية في نفس القسم لسه شغالة."
+ },
+ {
+  "e": "A restart is required to finish. Restart the PC now (60 second countdown)?",
+  "a": "مطلوب إعادة تشغيل عشان يتم. تعيد تشغيل الجهاز دلوقتي (عد تنازلي 60 ثانية)؟"
+ },
+ {
+  "e": "Restarting in 60 seconds. Cancel with:  shutdown /a",
+  "a": "هيعيد التشغيل بعد 60 ثانية. للإلغاء اكتب:  shutdown /a"
+ },
+ {
+  "e": "The script path is unknown. Start PowerShell as Administrator manually and run the script again.",
+  "a": "مسار السكربت غير معروف. افتح PowerShell كمسؤول يدويًا وشغّل السكربت من جديد."
+ },
+ {
+  "e": "Elevation was cancelled or failed.{0}",
+  "a": "تم إلغاء رفع الصلاحيات أو فشل.{0}"
+ },
+ {
+  "e": "Summary scan failed: {0}",
+  "a": "الفحص الملخص فشل: {0}"
+ },
+ {
+  "e": "Diagnostics copied to the clipboard.",
+  "a": "تم نسخ بيانات التشخيص إلى الحافظة."
+ },
+ {
+  "e": "Could not copy: {0}",
+  "a": "مش قادر أنسخ: {0}"
+ },
+ {
+  "e": "Select a problem from the list first.",
+  "a": "اختار مشكلة من القائمة الأول."
+ },
+ {
+  "e": "Quick fix",
+  "a": "حل سريع"
+ },
+ {
+  "e": "Run a quick fix first.",
+  "a": "شغّل حل سريع الأول."
+ },
+ {
+  "e": "Ran the quick fix \"{0}\" (see the result in IT Help Desk Pro).",
+  "a": "تم تشغيل الحل السريع \"{0}\" (شوف النتيجة في IT Help Desk Pro)."
+ },
+ {
+  "e": "The fix was copied to the Service Log form. Press Add Entry to save it.",
+  "a": "تم نسخ الحل إلى نموذج سجل الصيانة. اضغط إضافة سجل عشان تحفظه."
+ },
+ {
+  "e": "Write the problem (Issue) first.",
+  "a": "اكتب المشكلة (Issue) الأول."
+ },
+ {
+  "e": "Could not save: {0}",
+  "a": "مش قادر أحفظ: {0}"
+ },
+ {
+  "e": "Entry added to the Service Log.",
+  "a": "تمت إضافة السجل إلى سجل الصيانة."
+ },
+ {
+  "e": "Select an entry from the list first.",
+  "a": "اختار سجل من القائمة الأول."
+ },
+ {
+  "e": "Replace the selected entry with the form values?",
+  "a": "تستبدل السجل المحدد بالقيم اللي في النموذج؟"
+ },
+ {
+  "e": "Entry updated.",
+  "a": "تم تحديث السجل."
+ },
+ {
+  "e": "Entry deleted.",
+  "a": "تم مسح السجل."
+ },
+ {
+  "e": "The Service Log is empty.",
+  "a": "سجل الصيانة فاضي."
+ },
+ {
+  "e": "Service log exported: {0}",
+  "a": "تم تصدير سجل الصيانة: {0}"
+ },
+ {
+  "e": "Could not export: {0}",
+  "a": "مش قادر أصدّر: {0}"
+ },
+ {
+  "e": "The inventory folder could not be created: {0}",
+  "a": "مجلد الجرد مقدرش يتعمل: {0}"
+ },
+ {
+  "e": "The device test folder could not be created: {0}",
+  "a": "مجلد فحص الجهاز مقدرش يتعمل: {0}"
+ },
+ {
+  "e": "Guided hands-on tests: physical inspection, keyboard, screen, touchpad, speakers, microphone, camera and ports. You can skip any step. A skipped step is reported as not tested, never as a pass.",
+  "a": "اختبارات يدوية موجهة: الفحص الخارجي، الكيبورد، الشاشة، التاتش باد، السماعات، المايك، الكاميرا والمنافذ. تقدر تتخطى أي خطوة. الخطوة المتخطاة بتتسجل كـ لم تُختبر، أبدًا ليست ناجحة."
+ },
+ {
+  "e": "The two tests could not be compared: {0}",
+  "a": "الاختبارين مقدروش يتقارنوا: {0}"
+ },
+ {
+  "e": "Could not request a stop: {0}",
+  "a": "مش قادر أطلب الإيقاف: {0}"
+ },
+ {
+  "e": "The tests finished but the report could not be written: {0}",
+  "a": "الاختبارات خلصت بس التقرير مقدرش يتكتب: {0}"
+ },
+ {
+  "e": "VERDICT: {0}",
+  "a": "النتيجة النهائية: {0}"
+ },
+ {
+  "e": "Adapter scan failed: {0}",
+  "a": "فحص كروت الشبكة فشل: {0}"
+ },
+ {
+  "e": "Loading network adapters...",
+  "a": "بيحمل كروت الشبكة..."
+ },
+ {
+  "e": "Unable to read domain information:{0}",
+  "a": "مش قادر يقرأ معلومات الـ Domain:{0}"
+ },
+ {
+  "e": "Loading domain information...",
+  "a": "بيحمل معلومات الـ Domain..."
+ },
+ {
+  "e": "Administrator",
+  "a": "مسؤول"
+ },
+ {
+  "e": "Standard user",
+  "a": "مستخدم عادي"
+ },
+ {
+  "e": "No files in: {0}",
+  "a": "مفيش ملفات في: {0}"
+ },
+ {
+  "e": "This clears the local Windows DNS resolver cache. Continue?",
+  "a": "ده بيمسح ذاكرة التخزين المؤقت لـ DNS المحلية في ويندوز. تكمل؟"
+ },
+ {
+  "e": "Confirm DNS change",
+  "a": "تأكيد تغيير الـ DNS"
+ },
+ {
+  "e": "Select a DNS provider first.",
+  "a": "اختار مزود DNS الأول."
+ },
+ {
+  "e": "Enter the network like 192.168.1.0/24 (only /24 networks are scanned).",
+  "a": "اكتب الشبكة بالشكل 192.168.1.0/24 (بيُفحص بس شبكات /24)."
+ },
+ {
+  "e": "Enter a host name or IP address.",
+  "a": "اكتب اسم مضيف أو عنوان IP."
+ },
+ {
+  "e": "Download a 25 MB test file to measure the internet speed?",
+  "a": "تحمّل ملف اختبار 25 ميجا عشان نقيس سرعة الإنترنت؟"
+ },
+ {
+  "e": "Delete temporary files from Windows and from every user profile?",
+  "a": "تمسح الملفات المؤقتة من ويندوز ومن كل حسابات المستخدمين؟"
+ },
+ {
+  "e": "Permanently empty the Recycle Bin?",
+  "a": "تفضّي سلة المحذوفات نهائيًا؟"
+ },
+ {
+  "e": "Clear the browser cache of every user profile?",
+  "a": "تمسح ذاكرة التخزين المؤقت للمتصفح لكل حسابات المستخدمين؟"
+ },
+ {
+  "e": "Clear the Windows Update download cache? (Windows Update services are stopped briefly.)",
+  "a": "تمسح ذاكرة التخزين المؤقت لتنزيلات Windows Update؟ (خدمات Windows Update بتقف لفترة قصيرة.)"
+ },
+ {
+  "e": "Run System File Checker? It can take 10-20 minutes.",
+  "a": "تشغّل System File Checker؟ ممكن ياخد 10-20 دقيقة."
+ },
+ {
+  "e": "Run DISM RestoreHealth? It needs internet access and can take a long time.",
+  "a": "تشغّل DISM RestoreHealth؟ محتاج إنترنت وممكن ياخد وقت طويل."
+ },
+ {
+  "e": "Run DISM RestoreHealth and then SFC? This can take 30 minutes or more.",
+  "a": "تشغّل DISM RestoreHealth وبعدين SFC؟ ده ممكن ياخد 30 دقيقة أو أكتر."
+ },
+ {
+  "e": "Confirm network reset",
+  "a": "تأكيد إعادة ضبط الشبكة"
+ },
+ {
+  "e": "Reset the Windows Update components? The old folders are kept with a .bak suffix.",
+  "a": "تعيد ضبط مكونات Windows Update؟ المجلدات القديمة بتتحفظ بامتداد .bak."
+ },
+ {
+  "e": "Unable to read printers: {0}",
+  "a": "مش قادر يقرأ الطابعات: {0}"
+ },
+ {
+  "e": "Unable to read printer drivers: {0}",
+  "a": "مش قادر يقرأ تعريفات الطابعات: {0}"
+ },
+ {
+  "e": "Select a printer in the list first.",
+  "a": "اختار طابعة من القائمة الأول."
+ },
+ {
+  "e": "Restart the Print Spooler service? Active print jobs may be interrupted.",
+  "a": "تعيد تشغيل خدمة Print Spooler؟ مهام الطباعة الشغالة ممكن تتقطع."
+ },
+ {
+  "e": "Delete ALL pending print jobs of ALL printers? This cannot be undone.",
+  "a": "تمسح كل مهام الطباعة المعلقة لكل الطابعات؟ ده مش ممكن يتراجع عنه."
+ },
+ {
+  "e": "Select one or more printers in the list first (Ctrl or Shift to select several).",
+  "a": "اختار طابعة أو أكتر من القائمة الأول (Ctrl أو Shift لاختيار أكتر من واحدة)."
+ },
+ {
+  "e": "Backup printers",
+  "a": "نسخ احتياطي للطابعات"
+ },
+ {
+  "e": "Full backup",
+  "a": "نسخة احتياطية كاملة"
+ },
+ {
+  "e": "Restore printers",
+  "a": "استرجاع الطابعات"
+ },
+ {
+  "e": "Select a backup in the list first.",
+  "a": "اختار نسخة احتياطية من القائمة الأول."
+ },
+ {
+  "e": "That backup is outside the backups folder and will not be deleted.",
+  "a": "النسخة دي بره مجلد النسخ الاحتياطية ومش هتمسح."
+ },
+ {
+  "e": "Could not delete the backup:{0}",
+  "a": "مش قادر يمسح النسخة الاحتياطية:{0}"
+ },
+ {
+  "e": "Enter the printer IP address or host name.",
+  "a": "اكتب عنوان IP بتاع الطابعة أو اسم المضيف."
+ },
+ {
+  "e": "Select a driver from the list first (or install one from a .inf file).",
+  "a": "اختار تعريف من القائمة الأول (أو ثبّت واحد من ملف .inf)."
+ },
+ {
+  "e": "Could not open the wizard:{0}",
+  "a": "مش قادر يفتح المعالج:{0}"
+ },
+ {
+  "e": "Export all drivers installed on this PC to the Backups folder? It can take several minutes.",
+  "a": "تصدّر كل التعريفات المثبتة على الجهاز ده لمجلد Backups؟ ممكن ياخد كذا دقيقة."
+ },
+ {
+  "e": "Choose an application folder first (Browse...).",
+  "a": "اختار مجلد التطبيق الأول (استعراض...)."
+ },
+ {
+  "e": "The selected folder no longer exists.",
+  "a": "المجلد المحدد مش موجود دلوقتي."
+ },
+ {
+  "e": "This is a protected system folder and cannot be blocked.",
+  "a": "ده مجلد نظام محمي ومش ممكن يتحظر."
+ },
+ {
+  "e": "Confirm block",
+  "a": "تأكيد الحظر"
+ },
+ {
+  "e": "Confirm unblock",
+  "a": "تأكيد إلغاء الحظر"
+ },
+ {
+  "e": "Turn Windows Firewall on for the Domain, Private and Public profiles?",
+  "a": "تشغّل جدار حماية ويندوز للملفات Domain وPrivate وPublic؟"
+ },
+ {
+  "e": "Unable to read local accounts: {0}",
+  "a": "مش قادر يقرأ الحسابات المحلية: {0}"
+ },
+ {
+  "e": "Select a local account first.",
+  "a": "اختار حساب محلي الأول."
+ },
+ {
+  "e": "You cannot disable the account you are currently signed in with.",
+  "a": "مش ممكن تعطّل الحساب اللي أنت مسجل دخول بيه دلوقتي."
+ },
+ {
+  "e": "Accounts",
+  "a": "الحسابات"
+ },
+ {
+  "e": "Confirm account change",
+  "a": "تأكيد تغيير الحساب"
+ },
+ {
+  "e": "Enter a valid computer name or IP address first.",
+  "a": "اكتب اسم كمبيوتر صحيح أو عنوان IP الأول."
+ },
+ {
+  "e": "Write the PowerShell command first.",
+  "a": "اكتب أمر PowerShell الأول."
+ },
+ {
+  "e": "Enable PowerShell remoting on THIS PC? It opens the WinRM service for administrator accounts.",
+  "a": "تفعّل PowerShell Remoting على هذا الجهاز؟ ده بيفتح خدمة WinRM لحسابات المسؤولين."
+ },
+ {
+  "e": "Status refreshed.",
+  "a": "تم تحديث الحالة."
+ },
+ {
+  "e": "Status check failed: {0}",
+  "a": "فحص الحالة فشل: {0}"
+ },
+ {
+  "e": "Enable the local account '{0}'?",
+  "a": "تفعيل الحساب المحلي '{0}'؟"
+ },
+ {
+  "e": "Disable the local account '{0}'?",
+  "a": "تعطيل الحساب المحلي '{0}'؟"
+ },
+ {
+  "e": "Tick at least one item first.",
+  "a": "علّم على عنصر واحد على الأقل الأول."
+ },
+ {
+  "e": "... and {0} more",
+  "a": "... و {0} كمان"
+ },
+ {
+  "e": "Apply {0} item(s)?{1}",
+  "a": "تطبيق {0} عنصر؟{1}"
+ },
+ {
+  "e": "Undo {0} item(s)?{1}",
+  "a": "التراجع عن {0} عنصر؟{1}"
+ },
+ {
+  "e": "{0} item(s) are in the Advanced / Remove Apps groups and change deeper parts of Windows. A restart may be needed.",
+  "a": "{0} عنصر في مجموعات متقدم / إزالة التطبيقات وبتغيّر أجزاء أعمق في ويندوز. ممكن تحتاج إعادة تشغيل."
+ },
+ {
+  "e": "Apply changes",
+  "a": "تأكيد التطبيق"
+ },
+ {
+  "e": "Undo changes",
+  "a": "تأكيد التراجع"
+ },
+ {
+  "e": "Apply Windows Optimizer items",
+  "a": "تطبيق عناصر مُحسّن ويندوز"
+ },
+ {
+  "e": "Undo Windows Optimizer items",
+  "a": "التراجع عن عناصر مُحسّن ويندوز"
+ },
+ {
+  "e": "Installer not found: {0}",
+  "a": "ملف التثبيت مش موجود: {0}"
+ },
+ {
+  "e": "Copy {0} MB into the program's Data folder?{1}From: {2}",
+  "a": "تناسخ {0} ميجا جوه مجلد Data بتاع البرنامج؟{1}من: {2}"
+ },
+ {
+  "e": "The installer could not be copied, so nothing was added:{0}",
+  "a": "ملف التثبيت ماتنسخش، فمفيش حاجة اتضافت:{0}"
+ },
+ {
+  "e": "The icon could not be used and was skipped:{0}",
+  "a": "الأيقونة ماتستخدمتش واتتخطت:{0}"
+ },
+ {
+  "e": "'{0}' was added under the category 'My Programs'. Tick it and press Install Selected.",
+  "a": "'{0}' اتضاف تحت فئة 'برامجي'. علّم عليه واضغط تثبيت المحدد."
+ },
+ {
+  "e": "Tick one or more programs from the 'My Programs' category first.",
+  "a": "علّم على برنامج أو أكتر من فئة 'برامجي' الأول."
+ },
+ {
+  "e": "Remove {0} local program(s) from the list? (your original installer files are not deleted; copies kept inside the program's Data folder are)",
+  "a": "تمسح {0} برنامج محلي من القائمة؟ (ملفات التثبيت الأصلية بتاعتك مش بتتمسح؛ بس النسخ المحتفظ بيها جوه مجلد Data بتاع البرنامج بتتمسح)"
+ },
+ {
+  "e": "Local installer: {0}",
+  "a": "مثبت محلي: {0}"
+ },
+ {
+  "e": "Tick at least one program first.",
+  "a": "علّم على برنامج واحد على الأقل الأول."
+ },
+ {
+  "e": "Confirm programs",
+  "a": "تأكيد البرامج"
+ },
+ {
+  "e": "Confirm keyboard change",
+  "a": "تأكيد تغيير الكيبورد"
+ },
+ {
+  "e": "Switch to Windows Pro",
+  "a": "التحويل إلى ويندوز Pro"
+ },
+ {
+  "e": "Outlook is running. Close Outlook first, then try again.",
+  "a": "برنامج Outlook شغال. اقفل Outlook الأول، وبعدين حاول تاني."
+ },
+ {
+  "e": "Enter the size in GB as a whole number between 5 and 1000.",
+  "a": "اكتب الحجم بالجيجا كرقم صحيح بين 5 و 1000."
+ },
+ {
+  "e": "Confirm Outlook change",
+  "a": "تأكيد تغيير Outlook"
+ },
+ {
+  "e": "Check the WMI repository and try a safe repair if it is damaged? The WMI service is stopped briefly.",
+  "a": "تفحص مخزن WMI وتجرب إصلاح آمن لو تالف؟ خدمة WMI بتقف لفترة قصيرة."
+ },
+ {
+  "e": "Replace the Windows time server with pool.ntp.org and resync the clock?",
+  "a": "تستبدل سيرفر الوقت بتاع ويندوز بـ pool.ntp.org وتعيد مزامنة الساعة؟"
+ },
+ {
+  "e": "Power plan",
+  "a": "خطة الطاقة"
+ },
+ {
+  "e": "Add and activate the Ultimate Performance power plan? (Not recommended for laptops on battery.)",
+  "a": "تضيف وتفعّل خطة الأداء النهائي (Ultimate Performance)؟ (مش مستحسن للابتوبات على البطارية.)"
+ },
+ {
+  "e": "Reset all power plans to the Windows defaults? Custom plans are removed.",
+  "a": "ترجّع كل خطط الطاقة للوضع الافتراضي بتاع ويندوز؟ الخطط المخصصة بتتمسح."
+ },
+ {
+  "e": "Select a saved command first.",
+  "a": "اختار أمر محفوظ الأول."
+ },
+ {
+  "e": "Enter a name for the command.",
+  "a": "اكتب اسم للأمر."
+ },
+ {
+  "e": "The name is too long (80 characters maximum).",
+  "a": "الاسم طويل أوي (80 حرف كحد أقصى)."
+ },
+ {
+  "e": "Enter the PowerShell code to save.",
+  "a": "اكتب كود PowerShell اللي عايز تحفظه."
+ },
+ {
+  "e": "Could not save the command:{0}",
+  "a": "مش قادر يحفظ الأمر:{0}"
+ },
+ {
+  "e": "There is no code to run.",
+  "a": "مفيش كود للتشغيل."
+ },
+ {
+  "e": "There are no saved commands to export.",
+  "a": "مفيش أوامر محفوظة للتصدير."
+ },
+ {
+  "e": "{0} command(s) exported.",
+  "a": "تم تصدير {0} أمر."
+ },
+ {
+  "e": "Export failed:{0}",
+  "a": "التصدير فشل:{0}"
+ },
+ {
+  "e": "No valid commands were found in that file.",
+  "a": "مفيش أوامر صالحة اتلاقت في الملف ده."
+ },
+ {
+  "e": "{0} command(s) imported.",
+  "a": "تم استيراد {0} أمر."
+ },
+ {
+  "e": "Import failed:{0}",
+  "a": "الاستيراد فشل:{0}"
+ },
+ {
+  "e": "Could not delete the command:{0}",
+  "a": "مش قادر يمسح الأمر:{0}"
+ },
+ {
+  "e": "No saved commands yet. Add one from the Custom Commands page and it will appear here.",
+  "a": "مفيش أوامر محفوظة لسه. ضيف واحد من صفحة الأوامر المخصصة وهيظهر هنا."
+ },
+ {
+  "e": "Select a file first.",
+  "a": "اختار ملف الأول."
+ },
+ {
+  "e": "That file is outside the reports folder and will not be deleted.",
+  "a": "الملف ده بره مجلد التقارير ومش هتمسح."
+ },
+ {
+  "e": "Could not delete the file:{0}",
+  "a": "مش قادر يمسح الملف:{0}"
+ },
+ {
+  "e": "{0} old file(s) deleted.",
+  "a": "تم مسح {0} ملف قديم."
+ },
+ {
+  "e": "Error: {0}",
+  "a": "خطأ: {0}"
+ },
+ {
+  "e": "Theme: {0}",
+  "a": "الثيم: {0}"
+ },
+ {
+  "e": "Dark",
+  "a": "داكن"
+ },
+ {
+  "e": "Light",
+  "a": "فاتح"
+ },
+ {
+  "e": "The {0} theme was not fully applied. Reason: {1}",
+  "a": "ثيم {0} ماتطبقش بالكامل. السبب: {1}"
+ },
+ {
+  "e": "Arabic translation is not available.",
+  "a": "الترجمة العربية غير متاحة."
+ },
+ {
+  "e": "Update checks are turned off (Update mode: Disabled). Choose another mode in Settings first.",
+  "a": "فحص التحديثات مقفول (وضع التحديث: معطّل). اختار وضع تاني من الإعدادات الأول."
+ },
+ {
+  "e": "Update checks are turned off (Update mode: Disabled).",
+  "a": "فحص التحديثات مقفول (وضع التحديث: معطّل)."
+ },
+ {
+  "e": "Enter an update folder or an online update address first (Settings > Updates).",
+  "a": "اكتب مجلد التحديث أو عنوان التحديث أونلاين الأول (الإعدادات > التحديثات)."
+ },
+ {
+  "e": "Installing update {0}...",
+  "a": "بيثبّت التحديث {0}..."
+ },
+ {
+  "e": "A new version ({0}) is available.",
+  "a": "في إصدار جديد ({0}) متاح."
+ },
+ {
+  "e": "Version {0} is available (you have {1}).{2}Install it now? The program will restart.",
+  "a": "الإصدار {0} متاح (أنت معاك {1}).{2}تثبّته دلوقتي؟ البرنامج هيعيد التشغيل."
+ },
+ {
+  "e": "Update available",
+  "a": "تحديث متاح"
+ },
+ {
+  "e": "No online update address is set yet. Ask your administrator, or enter it in Settings > Updates.",
+  "a": "مفيش عنوان تحديث أونلاين متعين لسه. اسأل المسؤول، أو اكتبه في الإعدادات > التحديثات."
+ },
+ {
+  "e": "Could not start the update: {0}",
+  "a": "مش قادر يبدأ التحديث: {0}"
+ },
+ {
+  "e": "Settings not saved",
+  "a": "الإعدادات ماتحفظتش"
+ },
+ {
+  "e": "Settings saved.",
+  "a": "تم حفظ الإعدادات."
+ },
+ {
+  "e": "Could not save settings:{0}",
+  "a": "مش قادر يحفظ الإعدادات:{0}"
+ },
+ {
+  "e": "Restore all settings to their defaults? Safe mode stays as it is.",
+  "a": "ترجّع كل الإعدادات للوضع الافتراضي؟ الوضع الآمن بيفضل زي ما هو."
+ },
+ {
+  "e": "Default settings restored.",
+  "a": "تمت استعادة الإعدادات الافتراضية."
+ },
+ {
+  "e": "This page is hidden for the current mode or profile. Ask your administrator.",
+  "a": "الصفحة دي مخفية في الوضع أو الملف الحالي. اسأل المسؤول."
+ },
+ {
+  "e": "Unexpected error: {0}",
+  "a": "خطأ غير متوقع: {0}"
+ },
+ {
+  "e": "Could not open the panel: {0}",
+  "a": "مش قادر يفتح اللوحة: {0}"
+ },
+ {
+  "e": "IT Help Desk Pro",
+  "a": "IT Help Desk Pro"
+ },
+ {
+  "e": "Printer backup",
+  "a": "النسخ الاحتياطي للطابعات"
+ },
+ {
+  "e": "'{0}' needs Administrator rights.{1}Use 'Restart as Administrator' at the top of the window.",
+  "a": "'{0}' محتاج صلاحيات مسؤول.{1}استخدم زر 'إعادة التشغيل كمسؤول' فوق في النافذة."
+ },
+ {
+  "e": "Administrator required",
+  "a": "صلاحيات مسؤول مطلوبة"
+ },
+ {
+  "e": "Confirm",
+  "a": "تأكيد"
+ },
+ {
+  "e": "Back up drivers",
+  "a": "النسخ الاحتياطي للتعريفات"
+ },
+ {
+  "e": "Block applications",
+  "a": "حظر التطبيقات"
+ },
+ {
+  "e": "Change DNS servers",
+  "a": "تغيير سيرفرات DNS"
+ },
+ {
+  "e": "Change TrustedHosts",
+  "a": "تغيير TrustedHosts"
+ },
+ {
+  "e": "Enable / disable account",
+  "a": "تفعيل / تعطيل حساب"
+ },
+ {
+  "e": "Enable PowerShell remoting",
+  "a": "تفعيل PowerShell Remoting"
+ },
+ {
+  "e": "Enable firewall",
+  "a": "تفعيل جدار الحماية"
+ },
+ {
+  "e": "Full printer backup",
+  "a": "نسخة احتياطية كاملة للطابعات"
+ },
+ {
+  "e": "Full repair",
+  "a": "إصلاح كامل"
+ },
+ {
+  "e": "Install printer driver",
+  "a": "تثبيت تعريف طابعة"
+ },
+ {
+  "e": "Keyboard layout fix",
+  "a": "إصلاح تخطيط الكيبورد"
+ },
+ {
+  "e": "Network reset",
+  "a": "إعادة ضبط الشبكة"
+ },
+ {
+  "e": "Time server",
+  "a": "سيرفر الوقت"
+ },
+ {
+  "e": "Unblock applications",
+  "a": "إلغاء حظر التطبيقات"
+ },
+ {
+  "e": "Activity History - Disable",
+  "a": "سجل النشاط - تعطيل"
+ },
+ {
+  "e": "Stops Windows from publishing or uploading user activities while preserving clipboard history.",
+  "a": "يوقف ويندوز عن نشر أو رفع أنشطة المستخدم مع الحفاظ على سجل الحافظة."
+ },
+ {
+  "e": "Hibernation - Disable",
+  "a": "السبات - تعطيل"
+ },
+ {
+  "e": "Hibernation is really meant for laptops as it saves what's in memory before turning the PC off. It really should never be used.",
+  "a": "السبات مصمم للابتوبات لأنه بيحفظ اللي في الذاكرة قبل قفل الجهاز. الأفضل أصلًا إنه مايُستخدمش."
+ },
+ {
+  "e": "Widgets - Remove",
+  "a": "الودجت - إزالة"
+ },
+ {
+  "e": "Removes the annoying widgets in the bottom left of the Taskbar.",
+  "a": "بيمسح الودجت المزعجة اللي تحت شمال شريط المهام."
+ },
+ {
+  "e": "Start Menu Previous Layout - Enable",
+  "a": "قائمة Start بالشكل القديم - تفعيل"
+ },
+ {
+  "e": "Bring back the old Start Menu layout from before the gradual rollout of the new one in 25H2. On newer versions of Windows !!THIS TWEAK WILL NOT WORK!!",
+  "a": "بيرجع شكل قائمة Start القديم من قبل التحديث التدريجي الجديد في 25H2. على إصدارات ويندوز الأحدث !!هذا التعديل لن يعمل!!"
+ },
+ {
+  "e": "Microsoft Store Recommended Search Results - Disable",
+  "a": "نتائج مقترحة من Microsoft Store في البحث - تعطيل"
+ },
+ {
+  "e": "Will not display recommended Microsoft Store apps when searching for apps in the Start menu.",
+  "a": "مش هيعرض تطبيقات مقترحة من Microsoft Store لما تدور على تطبيقات في قائمة Start."
+ },
+ {
+  "e": "Location Tracking - Disable",
+  "a": "تتبع الموقع - تعطيل"
+ },
+ {
+  "e": "Disables Location Tracking.",
+  "a": "يعطّل تتبع الموقع."
+ },
+ {
+  "e": "Services - Set to Manual",
+  "a": "الخدمات - ضبط على يدوي"
+ },
+ {
+  "e": "Sets some services to Manual startup and adjusts the SvcHostSplitThresholdInKB registry value to better match system memory, which can significantly reduce the number of svchost.exe processes.",
+  "a": "بيضبط بعض الخدمات على تشغيل يدوي وبيظبط قيمة SvcHostSplitThresholdInKB في الريجستري عشان تناسب ذاكرة الجهاز، وده ممكن يقلل عدد عمليات svchost.exe بشكل ملحوظ."
+ },
+ {
+  "e": "Brave Browser - Debloat",
+  "a": "متصفح Brave - تنضيف"
+ },
+ {
+  "e": "Disables various annoyances like Brave Rewards, Leo AI, Crypto Wallet and VPN.",
+  "a": "يعطّل حاجات مزعجة زي Brave Rewards وLeo AI ومحفظة العملات الرقمية وVPN."
+ },
+ {
+  "e": "RDP Unsigned File Warnings - Disable",
+  "a": "تحذيرات ملفات RDP غير الموقعة - تعطيل"
+ },
+ {
+  "e": "Disables warnings shown when launching unsigned RDP files introduced with the latest Windows 10 and 11 updates.",
+  "a": "يعطّل التحذيرات اللي بتظهر عند تشغيل ملفات RDP غير موقعة، واللي ظهرت مع آخر تحديثات ويندوز 10 و11."
+ },
+ {
+  "e": "Microsoft Edge - Debloat",
+  "a": "متصفح Microsoft Edge - تنضيف"
+ },
+ {
+  "e": "Disables various telemetry options, popups, and other annoyances in Edge.",
+  "a": "يعطّل خيارات التتبع والنوافذ المنبثقة وحاجات مزعجة تانية في Edge."
+ },
+ {
+  "e": "ConsumerFeatures - Disable",
+  "a": "ميزات المستهلك - تعطيل"
+ },
+ {
+  "e": "Stops promoted app installs and reduces app suggestions from Microsoft Store content.",
+  "a": "يوقف تثبيت التطبيقات المروّجة ويقلل اقتراحات التطبيقات من محتوى Microsoft Store."
+ },
+ {
+  "e": "Telemetry - Disable",
+  "a": "التتبع (Telemetry) - تعطيل"
+ },
+ {
+  "e": "Disables Microsoft Telemetry.",
+  "a": "يعطّل تتبع مايكروسوفت (Telemetry)."
+ },
+ {
+  "e": "Delivery Optimization - Disable",
+  "a": "تحسين التسليم - تعطيل"
+ },
+ {
+  "e": "Stops Windows from using your bandwidth to upload updates to other PCs on the internet or local network.",
+  "a": "يوقف ويندوز عن استخدام باقة الإنترنت بتاعتك في رفع التحديثات لأجهزة تانية على الإنترنت أو الشبكة المحلية."
+ },
+ {
+  "e": "BitLocker - Disable",
+  "a": "BitLocker - تعطيل"
+ },
+ {
+  "e": "Disables BitLocker.",
+  "a": "يعطّل تشفير BitLocker."
+ },
+ {
+  "e": "Date & Time - Set Time to UTC",
+  "a": "التاريخ والوقت - ضبط الوقت على UTC"
+ },
+ {
+  "e": "Essential for computers that are dual booting. Fixes the time sync with Linux systems.",
+  "a": "ضروري للأجهزة اللي عليها نظامين (dual boot). بيصلح مشكلة اختلاف الوقت مع أنظمة لينكس."
+ },
+ {
+  "e": "Microsoft OneDrive - Remove",
+  "a": "Microsoft OneDrive - إزالة"
+ },
+ {
+  "e": "Denies permission to remove OneDrive user files, then uses its own uninstaller to remove it and restores the original permission afterward.",
+  "a": "بيمنع صلاحية مسح ملفات المستخدم بتاعة OneDrive، وبعدين بيستخدم برنامج الإزالة بتاعه نفسه عشان يمسحه وبيرجع الصلاحية الأصلية بعدها."
+ },
+ {
+  "e": "File Explorer Home and Gallery - Disable",
+  "a": "الرئيسية والمعرض في مستكشف الملفات - تعطيل"
+ },
+ {
+  "e": "Removes the Home and Gallery from Explorer and sets This PC as default.",
+  "a": "بيشيل الرئيسية والمعرض من المستكشف ويخلّي This PC هو الافتراضي."
+ },
+ {
+  "e": "Visual Effects - Set to Best Performance",
+  "a": "التأثيرات البصرية - أفضل أداء"
+ },
+ {
+  "e": "Sets the system preferences to performance. You can do this manually with sysdm.cpl as well.",
+  "a": "بيضبط تفضيلات النظام على الأداء. تقدر تعملها يدويًا كمان بـ sysdm.cpl."
+ },
+ {
+  "e": "Disable Reserved Storage",
+  "a": "تعطيل التخزين المحجوز"
+ },
+ {
+  "e": "Disables Windows Reserved Storage (7-10 GB held for updates/temp files). Recommended only on small drives. Re-enable before major Windows feature updates to avoid installation failures.",
+  "a": "يعطّل التخزين المحجوز في ويندوز (7-10 جيجا محجوزة للتحديثات/الملفات المؤقتة). مستحسن بس على الأقراص الصغيرة. أعد تفعيله قبل تحديثات ويندوز الكبيرة عشان تتجنب فشل التثبيت."
+ },
+ {
+  "e": "End Task With Right Click - Enable",
+  "a": "إنهاء المهمة بزر الماوس اليمين - تفعيل"
+ },
+ {
+  "e": "Enables option to end task when right-clicking a program in the taskbar.",
+  "a": "يفعّل خيار إنهاء المهمة لما تضغط بزر الماوس اليمين على برنامج في شريط المهام."
+ },
+ {
+  "e": "Storage Sense - Disable",
+  "a": "Storage Sense - تعطيل"
+ },
+ {
+  "e": "Storage Sense deletes temp files automatically.",
+  "a": "Storage Sense بيمسح الملفات المؤقتة تلقائيًا."
+ },
+ {
+  "e": "Windows Platform Binary Table (WPBT) - Disable",
+  "a": "جدول Windows Platform Binary (WPBT) - تعطيل"
+ },
+ {
+  "e": "If enabled, WPBT allows your computer vendor to execute programs at boot time, such as anti-theft software, software drivers, as well as force install software without user consent. Poses potential security risk.",
+  "a": "لو متفعل، WPBT بيسمح للشركة المصنعة للجهاز بتشغيل برامج وقت الإقلاع، زي برامج مكافحة السرقة والتعريفات، وكمان تثبيت برامج بالإجبار من غير موافقتك. ده خطر أمني محتمل."
+ },
+ {
+  "e": "Prevent Device Companion Apps",
+  "a": "منع التطبيقات المرافقة للأجهزة"
+ },
+ {
+  "e": "Prevents additional software from being installed when plugging in devices (e.g. Ads when plugging in a monitor). Poses potential security risk.",
+  "a": "بيمنع تثبيت برامج إضافية لما توصل أجهزة (مثلًا إعلانات لما توصل شاشة). ده خطر أمني محتمل."
+ },
+ {
+  "e": "Razer Software Auto-Install - Disable",
+  "a": "التثبيت التلقائي لبرامج Razer - تعطيل"
+ },
+ {
+  "e": "Blocks ALL Razer Software installations. The hardware works fine without any software.",
+  "a": "بيمنع كل تثبيتات برامج Razer. الجهاز بيشتغل كويس من غير أي برامج."
+ },
+ {
+  "e": "Logitech Download Assistant Auto-Install - Disable",
+  "a": "التثبيت التلقائي لـ Logitech Download Assistant - تعطيل"
+ },
+ {
+  "e": "Blocks the Logi Download Assistant that Windows Update keeps reinstalling with Logitech device drivers. Logitech hardware keeps working without it.",
+  "a": "بيمنع Logi Download Assistant اللي Windows Update بيفضل يعيد تثبيته مع تعريفات أجهزة Logitech. أجهزة Logitech بتفضل شغالة من غيره."
+ },
+ {
+  "e": "System Tray Notifications & Calendar - Disable",
+  "a": "إشعارات وتقويم شريط المهام - تعطيل"
+ },
+ {
+  "e": "Disables all Notifications INCLUDING Calendar.",
+  "a": "يعطّل كل الإشعارات بما فيها التقويم."
+ },
+ {
+  "e": "Right-Click Menu Previous Layout - Enable",
+  "a": "قائمة زر الماوس اليمين بالشكل القديم - تفعيل"
+ },
+ {
+  "e": "Restores the classic context menu when right-clicking in File Explorer, replacing the simplified Windows 11 version.",
+  "a": "بيرجع القائمة الكلاسيكية عند الضغط بزر الماوس اليمين في مستكشف الملفات، بدل النسخة المبسطة بتاعة ويندوز 11."
+ },
+ {
+  "e": "IPv6 - Set IPv4 as Preferred",
+  "a": "IPv6 - تفضيل IPv4"
+ },
+ {
+  "e": "Setting the IPv4 preference can have latency and security benefits on private networks where IPv6 is not configured.",
+  "a": "تفضيل IPv4 ممكن يحسّن السرعة والأمان في الشبكات الخاصة اللي IPv6 مش متظبط فيها."
+ },
+ {
+  "e": "Teredo - Disable",
+  "a": "Teredo - تعطيل"
+ },
+ {
+  "e": "Teredo network tunneling is an IPv6 feature that can cause additional latency, but may cause problems with some games.",
+  "a": "Teredo ميزة أنفاق شبكية في IPv6 ممكن تزود التأخير، وتعطيلها ممكن يسبب مشاكل مع بعض الألعاب."
+ },
+ {
+  "e": "IPv6 - Disable",
+  "a": "IPv6 - تعطيل"
+ },
+ {
+  "e": "Disables IPv6.",
+  "a": "يعطّل IPv6."
+ },
+ {
+  "e": "Background Apps - Disable",
+  "a": "تطبيقات الخلفية - تعطيل"
+ },
+ {
+  "e": "Disables all Microsoft Store apps from running in the background, which has to be done individually since Windows 11.",
+  "a": "يعطّل كل تطبيقات Microsoft Store من الشغل في الخلفية، وده لازم يتعمل لكل تطبيق لوحده منذ ويندوز 11."
+ },
+ {
+  "e": "File Explorer Automatic Folder Discovery - Disable",
+  "a": "الاكتشاف التلقائي لنوع المجلد في المستكشف - تعطيل"
+ },
+ {
+  "e": "Windows Explorer automatically tries to guess the type of the folder based on its contents, slowing down the browsing experience. WARNING! Will disable File Explorer grouping.",
+  "a": "مستكشف ويندوز بيحاول يخمن نوع المجلد تلقائيًا من محتواه، وده بيبطئ التصفح. تحذير! ده هيعطّل تجميع الملفات في المستكشف."
+ },
+ {
+  "e": "BSoD Verbose Mode",
+  "a": "وضع التفاصيل لشاشة الموت الزرقاء"
+ },
+ {
+  "e": "Gives more information when you blue screen.",
+  "a": "بيدي معلومات أكتر لما تحصل شاشة زرقا."
+ },
+ {
+  "e": "System Tray Battery Percentage",
+  "a": "نسبة البطارية في شريط المهام"
+ },
+ {
+  "e": "Shows numeric battery percentage next to the battery icon in the system tray.",
+  "a": "بيعرض نسبة البطارية رقميًا جنب أيقونة البطارية في شريط المهام."
+ },
+ {
+  "e": "Dark Theme for Windows",
+  "a": "الثيم الداكن لويندوز"
+ },
+ {
+  "e": "Dark Mode for the system and applications.",
+  "a": "الوضع الداكن للنظام والتطبيقات."
+ },
+ {
+  "e": "File Explorer File Extensions",
+  "a": "امتدادات الملفات في المستكشف"
+ },
+ {
+  "e": "Shows .file extensions in Explorer (.exe, .png, etc.)",
+  "a": "بيعرض امتدادات الملفات في المستكشف (.exe, .png, إلخ)"
+ },
+ {
+  "e": "File Explorer Hidden Files",
+  "a": "الملفات المخفية في المستكشف"
+ },
+ {
+  "e": "Reveals hidden files in Explorer.",
+  "a": "بيظهر الملفات المخفية في المستكشف."
+ },
+ {
+  "e": "Logon Verbose Mode",
+  "a": "وضع الرسائل التفصيلية عند تسجيل الدخول"
+ },
+ {
+  "e": "Show detailed messages during startup/shutdown.",
+  "a": "بيعرض رسائل تفصيلية أثناء بدء التشغيل/الإيقاف."
+ },
+ {
+  "e": "Microsoft Outlook New Version",
+  "a": "الإصدار الجديد من Microsoft Outlook"
+ },
+ {
+  "e": "This will ensure the new Outlook application is used.",
+  "a": "ده بيضمن استخدام تطبيق Outlook الجديد."
+ },
+ {
+  "e": "Scrollbars Always Visible",
+  "a": "أشرطة التمرير ظاهرة دائمًا"
+ },
+ {
+  "e": "If enabled, scrollbars will always be visible. If disabled, Windows will automatically hide scrollbars when not in use.",
+  "a": "لو متفعل، أشرطة التمرير بتفضل ظاهرة دائمًا. لو معطّل، ويندوز بيخفي أشرطة التمرير تلقائيًا لما مش مستخدمة."
+ },
+ {
+  "e": "Mouse Acceleration",
+  "a": "تسارع الماوس"
+ },
+ {
+  "e": "Makes it so Cursor movement is affected by the speed of your physical mouse movements.",
+  "a": "بيخلّي حركة المؤشر متأثرة بسرعة حركة الماوس الفعلية."
+ },
+ {
+  "e": "Num Lock on Startup",
+  "a": "Num Lock عند بدء التشغيل"
+ },
+ {
+  "e": "Toggle the Num Lock key state when your computer starts.",
+  "a": "بيغيّر حالة زر Num Lock لما الجهاز يشتغل."
+ },
+ {
+  "e": "Window Snapping",
+  "a": "التصاق النوافذ"
+ },
+ {
+  "e": "Toggles the window snapping feature when dragging windows.",
+  "a": "بيفعّل/يعطّل ميزة التصاق النوافذ لما تسحب نافذة."
+ },
+ {
+  "e": "S0 Sleep Network Connectivity",
+  "a": "اتصال الشبكة أثناء سكون S0"
+ },
+ {
+  "e": "Toggles network connectivity during S0 Sleep which is low power idle in modern laptops.",
+  "a": "بيفعّل/يعطّل اتصال الشبكة أثناء سكون S0، وهو وضع الخمول منخفض الطاقة في اللابتوبات الحديثة."
+ },
+ {
+  "e": "S3 Sleep",
+  "a": "سكون S3"
+ },
+ {
+  "e": "Toggles between Modern Standby and S3 Sleep, which cuts off power to the CPU while continuing to refresh the memory.",
+  "a": "بيحوّل بين Modern Standby وسكون S3، اللي بيفصل الكهربا عن المعالج مع استمرار تحديث الذاكرة."
+ },
+ {
+  "e": "Settings Home Page",
+  "a": "الصفحة الرئيسية للإعدادات"
+ },
+ {
+  "e": "Toggles the Home Page in the Windows Settings app.",
+  "a": "بيفعّل/يعطّل الصفحة الرئيسية في تطبيق إعدادات ويندوز."
+ },
+ {
+  "e": "Start Menu Bing Search",
+  "a": "بحث Bing في قائمة Start"
+ },
+ {
+  "e": "Toggles Bing web search results in Windows Search.",
+  "a": "بيفعّل/يعطّل نتائج بحث الويب من Bing في بحث ويندوز."
+ },
+ {
+  "e": "Logon Screen Acrylic Blur",
+  "a": "تمويه خلفية شاشة تسجيل الدخول"
+ },
+ {
+  "e": "Toggles the acrylic blur effect on login screen background.",
+  "a": "بيفعّل/يعطّل تأثير التمويه الضبابي على خلفية شاشة تسجيل الدخول."
+ },
+ {
+  "e": "Lock Screen - Disable",
+  "a": "شاشة القفل - تعطيل"
+ },
+ {
+  "e": "Skips the lock screen entirely and goes directly to the sign-in screen on boot and wake.",
+  "a": "بيتخطى شاشة القفل تمامًا وبيروح مباشرة لشاشة تسجيل الدخول عند الإقلاع والاستيقاظ."
+ },
+ {
+  "e": "Start Menu Recommendations",
+  "a": "توصيات قائمة Start"
+ },
+ {
+  "e": "Toggles the recommendations section in the Start Menu. WARNING: This will also disable Windows Spotlight on your Lock Screen as a side effect.",
+  "a": "بيفعّل/يعطّل قسم التوصيات في قائمة Start. تحذير: ده كمان هيعطّل Windows Spotlight على شاشة القفل كأثر جانبي."
+ },
+ {
+  "e": "Sticky Keys",
+  "a": "Sticky Keys"
+ },
+ {
+  "e": "Toggles the Sticky Keys, which activate when clicking shift rapidly.",
+  "a": "بيفعّل/يعطّل Sticky Keys، اللي بتشتغل لما تضغط Shift بسرعة ورا بعض."
+ },
+ {
+  "e": "Taskbar Centered Icons",
+  "a": "أيقونات شريط المهام في النص"
+ },
+ {
+  "e": "Toggles the Taskbar alignment either to the left or center.",
+  "a": "بيحوّل محاذاة شريط المهام بين الشمال والنص."
+ },
+ {
+  "e": "Taskbar Search Icon",
+  "a": "أيقونة البحث في شريط المهام"
+ },
+ {
+  "e": "Toggles the Search Button on the Taskbar.",
+  "a": "بيفعّل/يعطّل زر البحث في شريط المهام."
+ },
+ {
+  "e": "Taskbar Task View Icon",
+  "a": "أيقونة عرض المهام في شريط المهام"
+ },
+ {
+  "e": "Toggles the Task View Button in the Taskbar.",
+  "a": "بيفعّل/يعطّل زر عرض المهام في شريط المهام."
+ },
+ {
+  "e": "Game Mode",
+  "a": "وضع الألعاب"
+ },
+ {
+  "e": "Toggles Windows prioritizes gaming performance by allocating system resources to games.",
+  "a": "بيفعّل/يعطّل أولوية ويندوز لأداء الألعاب عن طريق تخصيص موارد النظام ليها."
+ },
+ {
+  "e": "Enable Long Paths",
+  "a": "تفعيل المسارات الطويلة"
+ },
+ {
+  "e": "Toggles support for file paths longer than 260 characters in Explorer.",
+  "a": "بيفعّل/يعطّل دعم مسارات الملفات الأطول من 260 حرف في المستكشف."
+ },
+ {
+  "e": ".NET Framework (Versions 2, 3, 4) - Enable",
+  "a": ".NET Framework (الإصدارات 2، 3، 4) - تفعيل"
+ },
+ {
+  "e": ".NET and .NET Framework is a developer platform made up of tools, programming languages, and libraries for building many different types of applications.",
+  "a": ".NET و.NET Framework منصة مطورين مكوّنة من أدوات ولغات برمجة ومكتبات لبناء أنواع كتير من التطبيقات."
+ },
+ {
+  "e": "Hyper-V - Enable",
+  "a": "Hyper-V - تفعيل"
+ },
+ {
+  "e": "Hyper-V is a hardware virtualization product developed by Microsoft that allows users to create and manage virtual machines.",
+  "a": "Hyper-V منتج افتراضية من مايكروسوفت بيسمح للمستخدمين ينشئوا ويديروا أجهزة افتراضية."
+ },
+ {
+  "e": "Legacy Media Components (WMP, DirectPlay) - Enable",
+  "a": "مكونات الوسائط القديمة (WMP, DirectPlay) - تفعيل"
+ },
+ {
+  "e": "Enables legacy programs from previous versions of Windows.",
+  "a": "يفعّل البرامج القديمة من إصدارات ويندوز السابقة."
+ },
+ {
+  "e": "Windows Subsystem for Linux (WSL) - Enable",
+  "a": "نظام لينكس الفرعي (WSL) - تفعيل"
+ },
+ {
+  "e": "Windows Subsystem for Linux is an optional feature of Windows that allows Linux programs to run natively on Windows without the need for a separate virtual machine or dual booting.",
+  "a": "WSL ميزة اختيارية في ويندوز بتسمح لبرامج لينكس تشتغل مباشرة على ويندوز من غير جهاز افتراضي منفصل أو نظامين."
+ },
+ {
+  "e": "Network File System (NFS) - Enable",
+  "a": "نظام ملفات الشبكة (NFS) - تفعيل"
+ },
+ {
+  "e": "Network File System (NFS) is a mechanism for storing files on a network.",
+  "a": "NFS آلية لتخزين الملفات على الشبكة."
+ },
+ {
+  "e": "Registry Backup (Daily Task 12:30am) - Enable",
+  "a": "النسخ الاحتياطي للريجستري (مهمة يومية 12:30 ص) - تفعيل"
+ },
+ {
+  "e": "Enables daily registry backup, previously disabled by Microsoft in Windows 10 1803.",
+  "a": "يفعّل النسخ الاحتياطي اليومي للريجستري، اللي مايكروسوفت عطّلته قبل كده في ويندوز 10 إصدار 1803."
+ },
+ {
+  "e": "Legacy F8 Boot Recovery - Enable",
+  "a": "استعادة الإقلاع القديمة F8 - تفعيل"
+ },
+ {
+  "e": "Enables Advanced Boot Options screen that lets you start Windows in advanced troubleshooting modes.",
+  "a": "يفعّل شاشة خيارات الإقلاع المتقدمة اللي بتخليك تبدأ ويندوز في أوضاع استكشاف الأخطاء المتقدمة."
+ },
+ {
+  "e": "Legacy F8 Boot Recovery - Disable",
+  "a": "استعادة الإقلاع القديمة F8 - تعطيل"
+ },
+ {
+  "e": "Disables Advanced Boot Options screen that lets you start Windows in advanced troubleshooting modes.",
+  "a": "يعطّل شاشة خيارات الإقلاع المتقدمة اللي بتخليك تبدأ ويندوز في أوضاع استكشاف الأخطاء المتقدمة."
+ },
+ {
+  "e": "Windows Sandbox - Enable",
+  "a": "Windows Sandbox - تفعيل"
+ },
+ {
+  "e": "Windows Sandbox is a lightweight virtual machine that provides a temporary desktop environment to safely run applications and programs in isolation.",
+  "a": "Windows Sandbox جهاز افتراضي خفيف بيدي بيئة سطح مكتب مؤقتة لتشغيل البرامج بأمان وفي عزلة."
+ },
+ {
+  "e": "Feedback Hub",
+  "a": "مركز الملاحظات"
+ },
+ {
+  "e": "Allows users to submit bug reports, feature suggestions, and diagnostic data directly to Microsoft.",
+  "a": "بيسمح للمستخدمين يرسلوا بلاغات أعطال واقتراحات ميزات وبيانات تشخيص مباشرة لمايكروسوفت."
+ },
+ {
+  "e": "Get Help",
+  "a": "الحصول على مساعدة"
+ },
+ {
+  "e": "Provides access to automated troubleshooting guides, support documentation, and direct Microsoft customer assistance.",
+  "a": "بيدي وصول لأدلة استكشاف أخطاء آلية ووثائق دعم ومساعدة مباشرة من مايكروسوفت."
+ },
+ {
+  "e": "Outlook for Windows",
+  "a": "Outlook لويندوز"
+ },
+ {
+  "e": "Provides modern email management, calendar scheduling, and contact organization features.",
+  "a": "بيدي إدارة حديثة للإيميلات وجدولة للتقويم وتنظيم لجهات الاتصال."
+ },
+ {
+  "e": "Microsoft Teams",
+  "a": "Microsoft Teams"
+ },
+ {
+  "e": "Facilitates instant messaging, video conferencing, file sharing, and workspace collaboration.",
+  "a": "بيسهّل المراسلة الفورية ومكالمات الفيديو ومشاركة الملفات والتعاون في مساحات العمل."
+ },
+ {
+  "e": "Clipchamp",
+  "a": "Clipchamp"
+ },
+ {
+  "e": "Provides a user-friendly video editor with built-in templates, effects, and timeline editing tools.",
+  "a": "محرر فيديو سهل الاستخدام فيه قوالب جاهزة وتأثيرات وأدوات تعديل على الخط الزمني."
+ },
+ {
+  "e": "Microsoft 365",
+  "a": "Microsoft 365"
+ },
+ {
+  "e": "Serves as a centralized launcher and dashboard for accessing cloud-based Microsoft 365 apps and recent documents.",
+  "a": "بيشتغل كمشغّل مركزي ولوحة تحكم للوصول لتطبيقات Microsoft 365 السحابية والمستندات الأخيرة."
+ },
+ {
+  "e": "Media Player",
+  "a": "مشغل الوسائط"
+ },
+ {
+  "e": "Plays local audio and video files with modern playlist management and casting capabilities.",
+  "a": "بيشغّل ملفات الصوت والفيديو المحلية مع إدارة حديثة لقوائم التشغيل وإمكانية البث."
+ },
+ {
+  "e": "Bing Search",
+  "a": "بحث Bing"
+ },
+ {
+  "e": "Integrates Microsoft Bing search capabilities and web services directly into the operating system.",
+  "a": "بيدمج قدرات بحث Bing وخدمات الويب مباشرة في نظام التشغيل."
+ },
+ {
+  "e": "Quick Assist",
+  "a": "المساعدة السريعة"
+ },
+ {
+  "e": "Enables secure remote technical support and screen sharing over an internet connection.",
+  "a": "بيفعّل الدعم الفني عن بعد ومشاركة الشاشة بشكل آمن عبر الإنترنت."
+ },
+ {
+  "e": "Dev Home",
+  "a": "Dev Home"
+ },
+ {
+  "e": "Provides a specialized dashboard for software developer environment setups, repository syncing, and hardware widgets.",
+  "a": "لوحة تحكم مخصصة لتجهيز بيئات تطوير البرمجيات ومزامنة المستودعات وودجت للعتاد."
+ },
+ {
+  "e": "Mobile Devices",
+  "a": "الأجهزة المحمولة"
+ },
+ {
+  "e": "Manages system-level background connectivity with paired mobile devices. Removing this may disable cross-device features such as phone screen mirroring, file transfer, and mobile hotspot handoff integrated into Windows Settings.",
+  "a": "بيدير الاتصال الخلفي على مستوى النظام مع الأجهزة المحمولة المقترنة. إزالته ممكن يعطّل ميزات مشتركة زي عرض شاشة الموبايل ونقل الملفات وتسليم نقطة الاتصال المتكاملة في إعدادات ويندوز."
+ },
+ {
+  "e": "To Do",
+  "a": "To Do"
+ },
+ {
+  "e": "Creates, tracks, and synchronizes personal tasks, smart lists, and daily reminders.",
+  "a": "بينشئ ويتتبع ويزامن المهام الشخصية والقوائم الذكية والتذكيرات اليومية."
+ },
+ {
+  "e": "Power Automate",
+  "a": "Power Automate"
+ },
+ {
+  "e": "Automates repetitive workflows and desktop tasks using low-code visual scripting.",
+  "a": "بيؤتمت سير العمل المتكرر ومهام سطح المكتب باستخدام برمجة مرئية قليلة الكود."
+ },
+ {
+  "e": "Phone Link",
+  "a": "ربط الهاتف"
+ },
+ {
+  "e": "Synchronizes text messages, phone notifications, photos, and calls from a mobile device to the desktop.",
+  "a": "بيزامن الرسايل النصية وإشعارات الموبايل والصور والمكالمات من الموبايل لسطح المكتب."
+ },
+ {
+  "e": "Sticky Notes",
+  "a": "الملاحظات اللاصقة"
+ },
+ {
+  "e": "Creates quick, floating text notes on the desktop that automatically sync across devices.",
+  "a": "بينشئ ملاحظات نصية سريعة عائمة على سطح المكتب بتتزامن تلقائيًا عبر الأجهزة."
+ },
+ {
+  "e": "Sound Recorder",
+  "a": "مسجل الصوت"
+ },
+ {
+  "e": "Records and trims live audio inputs with simple microphone adjustment controls.",
+  "a": "بيسجل ويقص المدخلات الصوتية الحية مع أدوات بسيطة لضبط المايك."
+ },
+ {
+  "e": "Clock",
+  "a": "الساعة"
+ },
+ {
+  "e": "Features world clocks, alarms, countdown timers, stopwatches, and dedicated focus session tracking.",
+  "a": "فيه ساعات عالمية ومنبهات ومؤقتات عد تنازلي وساعات إيقاف وتتبع لجلسات التركيز."
+ },
+ {
+  "e": "Paint",
+  "a": "الرسام"
+ },
+ {
+  "e": "Provides built-in digital sketching, basic image editing, and pixel-level graphic manipulation tools.",
+  "a": "بيدي أدوات رسم رقمي مدمجة وتعديل صور أساسي وتعديل على مستوى البكسل."
+ },
+ {
+  "e": "Notepad",
+  "a": "المفكرة"
+ },
+ {
+  "e": "Provides a lightweight text editor with multi-tab support for plain text files and code snippets.",
+  "a": "محرر نصوص خفيف بيدعم تبويبات متعددة للملفات النصية العادية ومقاطع الكود."
+ },
+ {
+  "e": "Snipping Tool",
+  "a": "أداة القصاصة"
+ },
+ {
+  "e": "Captures screenshots or screen recordings with built-in markup, image cropping, and optical character recognition (OCR).",
+  "a": "بياخد لقطات شاشة أو تسجيلات للشاشة مع أدوات تعليق وقص الصور والتعرف الضوئي على الحروف (OCR)."
+ },
+ {
+  "e": "Copilot",
+  "a": "Copilot"
+ },
+ {
+  "e": "Launches the Microsoft AI companion for contextual answers, creative writing assistance, and intelligent web search.",
+  "a": "بيشغّل مساعد الذكاء الاصطناعي بتاع مايكروسوفت للإجابات السياقية والمساعدة في الكتابة الإبداعية والبحث الذكي في الويب."
+ },
+ {
+  "e": "Calculator",
+  "a": "الآلة الحاسبة"
+ },
+ {
+  "e": "Performs standard arithmetic, scientific operations, programming calculations, and unit conversions.",
+  "a": "بيقوم بالعمليات الحسابية العادية والعلمية وحسابات البرمجة وتحويل الوحدات."
+ },
+ {
+  "e": "Camera",
+  "a": "الكاميرا"
+ },
+ {
+  "e": "Captures photographs and records video files via connected webcams or imaging hardware.",
+  "a": "بيلتقط الصور ويسجل ملفات فيديو عن طريق كاميرات الويب المتصلة أو أجهزة التصوير."
+ },
+ {
+  "e": "Photos",
+  "a": "الصور"
+ },
+ {
+  "e": "Organizes, views, and crops local images with basic color adjustment and album creation tools.",
+  "a": "بينظم ويعرض ويقص الصور المحلية مع أدوات أساسية لتعديل الألوان وإنشاء الألبومات."
+ },
+ {
+  "e": "News",
+  "a": "الأخبار"
+ },
+ {
+  "e": "Aggregates breaking news headlines, personalized article feeds, and world current events.",
+  "a": "بيجمع عناوين الأخبار العاجلة وموجز مقالات مخصص وأحداث العالم الحالية."
+ },
+ {
+  "e": "Weather",
+  "a": "الطقس"
+ },
+ {
+  "e": "Displays local real-time weather tracking, radar maps, and historical meteorological forecasts.",
+  "a": "بيعرض تتبع الطقس المحلي لحظيًا وخرايط رادار وتوقعات جوية تاريخية."
+ },
+ {
+  "e": "Xbox App",
+  "a": "تطبيق Xbox"
+ },
+ {
+  "e": "Serves as the primary gaming library manager, social community interface, and PC Game Pass dashboard.",
+  "a": "بيشتغل كمدير مكتبة الألعاب الأساسي وواجهة مجتمع اللاعبين ولوحة تحكم PC Game Pass."
+ },
+ {
+  "e": "Xbox Game Bar",
+  "a": "شريط ألعاب Xbox"
+ },
+ {
+  "e": "Provides customizable in-game status widgets, audio balancing sliders, system monitoring tools, and gameplay recording.",
+  "a": "بيدي ودجت حالة داخل اللعبة قابلة للتخصيص ومتحكمات في توازن الصوت وأدوات مراقبة النظام وتسجيل اللعب."
+ },
+ {
+  "e": "Xbox Identity Provider",
+  "a": "موفر هوية Xbox"
+ },
+ {
+  "e": "Manages Xbox network user authentication and background account validation for connected titles. Warning: removing this may break Microsoft account sign-in for non-Xbox games and apps that rely on this authentication pipeline.",
+  "a": "بيدير مصادقة مستخدمي شبكة Xbox والتحقق الخلفي من الحساب للألعاب المتصلة. تحذير: إزالته ممكن يخرّب تسجيل الدخول بحساب مايكروسوفت للألعاب والتطبيقات غير التابعة لـ Xbox اللي بتعتمد على قناة المصادقة دي."
+ },
+ {
+  "e": "Xbox Speech To Text Overlay",
+  "a": "تراكب تحويل الكلام لنص Xbox"
+ },
+ {
+  "e": "Provides system-level live accessibility captions and voice-to-text translation for gaming chat networks.",
+  "a": "بيدي ترجمة نصية حية على مستوى النظام وتحويل الصوت لنص لدردشات الألعاب."
+ },
+ {
+  "e": "Xbox TCUI",
+  "a": "Xbox TCUI"
+ },
+ {
+  "e": "Provides core account connection UI modules for single sign-on flows within game titles. Warning: removing this may break Microsoft account authentication in games and apps that do not otherwise require the Xbox app.",
+  "a": "بيدي وحدات واجهة اتصال الحساب الأساسية لتسجيل الدخول الموحد داخل الألعاب. تحذير: إزالته ممكن يخرّب مصادقة حساب مايكروسوفت في الألعاب والتطبيقات اللي مش محتاجة تطبيق Xbox."
+ },
+ {
+  "e": "Start Experiences App",
+  "a": "تطبيق تجارب Start"
+ },
+ {
+  "e": "Powers the Windows Widgets board, delivering a personalized feed of news, weather, sports, and finance content.",
+  "a": "بيشغّل لوحة ودجت ويندوز، وبيقدم موجز مخصص من الأخبار والطقس والرياضة والمال."
+ },
+ {
+  "e": "Solitaire Collection",
+  "a": "مجموعة سوليتير"
+ },
+ {
+  "e": "Bundles built-in card game modes including Klondike, Spider, FreeCell, Pyramid, and TriPeaks alongside daily challenges.",
+  "a": "بتجمع أوضاع ألعاب ورق مدمجة زي Klondike وSpider وFreeCell وPyramid وTriPeaks مع تحديات يومية."
+ },
+ {
+  "e": "Movies & TV",
+  "a": "الأفلام والتلفزيون"
+ },
+ {
+  "e": "The default video player and storefront for purchasing or renting media.",
+  "a": "مشغل الفيديو الافتراضي والمتجر لشراء أو تأجير الوسائط."
+ },
+ {
+  "e": ".NET Desktop Runtime 10 is a runtime environment required for running applications developed with .NET 10.",
+  "a": "بيئة التشغيل .NET Desktop Runtime 10 مطلوبة لتشغيل التطبيقات المطورة بـ .NET 10."
+ },
+ {
+  "e": ".NET Desktop Runtime 6 is a runtime environment required for running applications developed with .NET 6.",
+  "a": "بيئة التشغيل .NET Desktop Runtime 6 مطلوبة لتشغيل التطبيقات المطورة بـ .NET 6."
+ },
+ {
+  "e": ".NET Desktop Runtime 8 is a runtime environment required for running applications developed with .NET 8.",
+  "a": "بيئة التشغيل .NET Desktop Runtime 8 مطلوبة لتشغيل التطبيقات المطورة بـ .NET 8."
+ },
+ {
+  "e": ".NET Desktop Runtime 9 is a runtime environment required for running applications developed with .NET 9.",
+  "a": "بيئة التشغيل .NET Desktop Runtime 9 مطلوبة لتشغيل التطبيقات المطورة بـ .NET 9."
+ },
+ {
+  "e": "1Password is a password manager that allows you to store and manage your passwords securely.",
+  "a": "1Password مدير كلمات سر بيسمحلك تخزن وتدير كلمات السر بتاعتك بأمان."
+ },
+ {
+  "e": "2FA app from Proton to securely sync and backup 2FA codes.",
+  "a": "تطبيق تحقق بخطوتين من Proton لمزامنة ونسخ رموز التحقق احتياطيًا بأمان."
+ },
+ {
+  "e": "7-Zip is a free and open-source file archiver utility. It supports several compression formats and provides a high compression ratio, making it a popular choice",
+  "a": "7-Zip أداة أرشفة ملفات مجانية ومفتوحة المصدر. بتدعم صيغ ضغط كتير وبتدّي نسبة ضغط عالية، وعشان كده اختيار شائع."
+ },
+ {
+  "e": "A 'batteries included environment' for the Lua scripting language on Windows.",
+  "a": "بيئة متكاملة جاهزة للغة البرمجة Lua على ويندوز."
+ },
+ {
+  "e": "A Ruby language execution environment with a MSYS2 installation.",
+  "a": "بيئة تشغيل لغة Ruby مع تثبيت MSYS2."
+ },
+ {
+  "e": "A Tool to Redirect News, Search, Widgets, Weather, and More to your default browser.",
+  "a": "أداة بتحوّل الأخبار والبحث والودجت والطقس وأكتر للمتصفح الافتراضي بتاعك."
+ },
+ {
+  "e": "A comprehensive Windows-based software suite and editor for creating, viewing, editing, annotating, and signing PDF files.",
+  "a": "حزمة برامج ومحرر متكامل لويندوز لإنشاء وعرض وتعديل والتعليق على وتوقيع ملفات PDF."
+ },
+ {
+  "e": "A cross-platform electron-based desktop app aiming to give you a snappier Discord experience with Vencord pre-installed.",
+  "a": "تطبيق سطح مكتب مبني على Electron بيشتغل على أنظمة متعددة وهدفه تجربة Discord أسرع مع Vencord مثبت مسبقًا."
+ },
+ {
+  "e": "A free, powerful, multi-purpose tool that helps you monitor system resources, debug software and detect malware.",
+  "a": "أداة مجانية قوية متعددة الأغراض بتساعدك تراقب موارد النظام وتنقّح البرامج وتكتشف البرمجيات الخبيثة."
+ },
+ {
+  "e": "A full-fledged autoclicker with two modes of autoclicking, at your dynamic cursor location or at a prespecified location.",
+  "a": "أداة ضغط تلقائي كاملة بوضعين: على مكان المؤشر المتحرك أو على مكان محدد مسبقًا."
+ },
+ {
+  "e": "AB Download Manager is an open-source download accelerator and manager with multi-threaded downloads, queue scheduling, speed limiting, and browser integration.",
+  "a": "AB Download Manager مدير ومسرّع تنزيلات مفتوح المصدر فيه تنزيلات متعددة الخيوط وجدولة قوائم وتحديد السرعة وتكامل مع المتصفح."
+ },
+ {
+  "e": "AI-powered code editor (VS Code-based) with agentic coding features and integrated AI assistance for development workflows.",
+  "a": "محرر أكواد بالذكاء الاصطناعي (مبني على VS Code) فيه ميزات برمجة ذكية ومساعدة AI مدمجة لسير عمل التطوير."
+ },
+ {
+  "e": "AIMP is a feature-rich music player with support for various audio formats, playlists, and customizable user interface.",
+  "a": "AIMP مشغل موسيقى غني بالميزات بيدعم صيغ صوت متنوعة وقوائم تشغيل وواجهة قابلة للتخصيص."
+ },
+ {
+  "e": "Adobe Acrobat Reader is a free PDF viewer with essential features for viewing, printing, and annotating PDF documents.",
+  "a": "Adobe Acrobat Reader عارض PDF مجاني فيه الميزات الأساسية لعرض وطباعة والتعليق على مستندات PDF."
+ },
+ {
+  "e": "Advanced IP Scanner is a fast and easy-to-use network scanner. It is designed to analyze LAN networks and provides information about connected devices.",
+  "a": "Advanced IP Scanner فاحص شبكات سريع وسهل الاستخدام. مصمم لتحليل شبكات LAN وبيدّي معلومات عن الأجهزة المتصلة."
+ },
+ {
+  "e": "Alternative file explorer.",
+  "a": "مستكشف ملفات بديل."
+ },
+ {
+  "e": "Amazon Corretto is a no-cost, multiplatform, production-ready distribution of the Open Java Development Kit (OpenJDK).",
+  "a": "Amazon Corretto توزيعة مجانية جاهزة للإنتاج متعددة المنصات من OpenJDK."
+ },
+ {
+  "e": "An Auto-clicker with a few advanced features and generally better performance than popular alternatives.",
+  "a": "أداة ضغط تلقائي فيها شوية ميزات متقدمة وأداء أفضل عمومًا من البدائل الشائعة."
+ },
+ {
+  "e": "An open-source cross-platform alternative to AirDrop.",
+  "a": "بديل مفتوح المصدر متعدد المنصات لـ AirDrop."
+ },
+ {
+  "e": "Angry IP Scanner is an open-source and cross-platform network scanner. It is used to scan IP addresses and ports, providing information about network connectivi",
+  "a": "Angry IP Scanner فاحص شبكات مفتوح المصدر متعدد المنصات. بيُستخدم لفحص عناوين IP والمنافذ وبيدّي معلومات عن اتصال الشبكة."
+ },
+ {
+  "e": "Anthropic's Claude desktop application for focused AI-assisted work and chat.",
+  "a": "تطبيق Claude المكتبي من Anthropic للشغل والدردشة بمساعدة الذكاء الاصطناعي بتركيز."
+ },
+ {
+  "e": "Anthropic's agentic coding tool for terminal and IDE development workflows.",
+  "a": "أداة البرمجة الذكية من Anthropic لسير عمل التطوير في الطرفية وبيئات التطوير."
+ },
+ {
+  "e": "AnyDesk is a remote desktop software that enables users to access and control computers remotely. It is known for its fast connection and low latency.",
+  "a": "AnyDesk برنامج سطح مكتب بعيد بيمكّن المستخدمين من الوصول والتحكم في الأجهزة عن بعد. معروف بسرعة الاتصال وقلة التأخير."
+ },
+ {
+  "e": "Audacity is a free and open-source audio editing software known for its powerful recording and editing capabilities.",
+  "a": "Audacity برنامج تعديل صوت مجاني ومفتوح المصدر معروف بقدراته القوية في التسجيل والتعديل."
+ },
+ {
+  "e": "AutoHotkey is a scripting language for Windows that allows users to create custom automation scripts and macros. It is often used for automating repetitive task",
+  "a": "AutoHotkey لغة سكربتات لويندوز بتسمح للمستخدمين ينشئوا سكربتات أتمتة وماكرو مخصصة. بتُستخدم كتير لأتمتة المهام المتكررة."
+ },
+ {
+  "e": "Battle.net is a launcher for games created and developed by Activision Blizzard",
+  "a": "Battle.net مشغّل للألعاب اللي طورتها Activision Blizzard."
+ },
+ {
+  "e": "Betterbird is a fork of Mozilla Thunderbird with additional features and bugfixes.",
+  "a": "Betterbird نسخة معدلة من Mozilla Thunderbird فيها ميزات إضافية وإصلاحات أخطاء."
+ },
+ {
+  "e": "Bitwarden is an open-source password management solution. It allows users to store and manage their passwords in a secure and encrypted vault, accessible across",
+  "a": "Bitwarden حل إدارة كلمات سر مفتوح المصدر. بيسمح للمستخدمين يخزنوا ويديروا كلمات السر في خزنة آمنة ومشفرة يقدروا يوصلولها من أي مكان."
+ },
+ {
+  "e": "Blender is a powerful open-source 3D creation suite, offering modeling, sculpting, animation, and rendering tools.",
+  "a": "Blender حزمة إنشاء ثلاثية الأبعاد قوية ومفتوحة المصدر، فيها أدوات نمذجة ونحت وتحريك وإخراج."
+ },
+ {
+  "e": "Brave is a privacy-focused web browser that blocks ads and trackers, offering a faster and safer browsing experience.",
+  "a": "Brave متصفح ويب مركز على الخصوصية بيحجب الإعلانات والمتعقبين، وبيدّي تجربة تصفح أسرع وأأمن."
+ },
+ {
+  "e": "Bruno is a local-first API client that stores collections as plain text files for version control and collaboration.",
+  "a": "Bruno عميل API محلي أولًا بيخزن المجموعات كملفات نصية عادية لإدارة الإصدارات والتعاون."
+ },
+ {
+  "e": "Bulk Crap Uninstaller is a free and open-source uninstaller utility for Windows. It helps users remove unwanted programs and clean up their system by uninstalli",
+  "a": "Bulk Crap Uninstaller أداة إزالة برامج مجانية ومفتوحة المصدر لويندوز. بتساعد المستخدمين يمسحوا البرامج غير المرغوبة وينضفوا النظام."
+ },
+ {
+  "e": "CMake is an open-source, cross-platform family of tools designed to build, test and package software.",
+  "a": "CMake عائلة أدوات مفتوحة المصدر متعددة المنصات مصممة لبناء واختبار وتعبئة البرمجيات."
+ },
+ {
+  "e": "CPU-Z is a system monitoring and diagnostic tool for Windows. It provides detailed information about the computer's hardware components, including the CPU, memo",
+  "a": "CPU-Z أداة مراقبة وتشخيص نظام لويندوز. بتدّي معلومات تفصيلية عن مكونات الجهاز، منها المعالج والذاكرة."
+ },
+ {
+  "e": "Calibre is a powerful and easy-to-use e-book manager, viewer, and converter.",
+  "a": "Calibre مدير وعارض ومحوّل كتب إلكترونية قوي وسهل الاستخدام."
+ },
+ {
+  "e": "Cemu is a highly experimental software to emulate Wii U applications on PC.",
+  "a": "Cemu برنامج تجريبي جدًا لمحاكاة تطبيقات Wii U على الكمبيوتر."
+ },
+ {
+  "e": "Chatterino is a chat client for Twitch chat that offers a clean and customizable interface for a better streaming experience.",
+  "a": "Chatterino عميل دردشة لدردشة Twitch بيدّي واجهة نضيفة وقابلة للتخصيص لتجربة بث أفضل."
+ },
+ {
+  "e": "Chromium is the open-source project that serves as the foundation for various web browsers, including Chrome.",
+  "a": "Chromium المشروع مفتوح المصدر اللي بيكوّن الأساس لمتصفحات ويب كتير منها Chrome."
+ },
+ {
+  "e": "Cinebench R23 is a benchmark tool for comparing CPU rendering performance across systems.",
+  "a": "Cinebench R23 أداة قياس أداء لمقارنة أداء المعالجات في الإخراج عبر الأنظمة."
+ },
+ {
+  "e": "Codex CLI is an OpenAI coding agent that runs locally in your terminal.",
+  "a": "Codex CLI وكيل برمجة من OpenAI بيشتغل محليًا في الطرفية بتاعتك."
+ },
+ {
+  "e": "Comprehensive free partition manager that performs advanced operations Windows natively cannot, such as merging partitions, converting file systems, and organiz",
+  "a": "مدير أقسام قرص مجاني شامل بيعمل عمليات متقدمة ويندوز مش بيعملها لوحده، زي دمج الأقسام وتحويل أنظمة الملفات وتنظيمها."
+ },
+ {
+  "e": "Crystal Disk Info is a disk health monitoring tool that provides information about the status and performance of hard drives. It helps users anticipate potentia",
+  "a": "Crystal Disk Info أداة مراقبة صحة القرص بتدّي معلومات عن حالة وأداء الأقراص الصلبة. بتساعد المستخدمين يتوقعوا المشاكل المحتملة."
+ },
+ {
+  "e": "Crystal Disk Mark is a disk benchmarking tool that measures the read and write speeds of storage devices. It helps users assess the performance of their hard dr",
+  "a": "Crystal Disk Mark أداة قياس أداء أقراص بتقيس سرعات القراءة والكتابة لأجهزة التخزين. بتساعد المستخدمين يقيّموا أداء أقراصهم."
+ },
+ {
+  "e": "CurseForge is a desktop application for managing mods and modpacks across multiple games, powered by Overwolf.",
+  "a": "CurseForge تطبيق سطح مكتب لإدارة المودات وحزم المودات لألعاب متعددة، مدعوم من Overwolf."
+ },
+ {
+  "e": "DISMTools is a fast, customizable GUI for the DISM utility, supporting Windows images from Windows 7 onward. It handles installations on any drive, offers proje",
+  "a": "DISMTools واجهة رسومية سريعة وقابلة للتخصيص لأداة DISM، بتدعم صور ويندوز من ويندوز 7 وأحدث. بتتعامل مع تثبيتات على أي قرص."
+ },
+ {
+  "e": "Deskflow is a free and open-source software KVM that lets you share a single keyboard and mouse across multiple computers.",
+  "a": "Deskflow برنامج KVM مجاني ومفتوح المصدر بيخليك تشارك كيبورد وماوس واحد عبر أجهزة متعددة."
+ },
+ {
+  "e": "Discord is a popular communication platform with voice, video, and text chat, designed for gamers but used by a wide range of communities.",
+  "a": "Discord منصة تواصل شهيرة فيها دردشة صوتية وفيديو ونصية، مصممة للاعبين بس بتستخدمها مجتمعات كتير."
+ },
+ {
+  "e": "Display Driver Uninstaller (DDU) is a tool for completely uninstalling graphics drivers from NVIDIA, AMD, and Intel. It is useful for troubleshooting graphics d",
+  "a": "Display Driver Uninstaller (DDU) أداة لإزالة تعريفات كروت الشاشة من NVIDIA وAMD وIntel بالكامل. مفيدة لحل مشاكل تعريفات الشاشة."
+ },
+ {
+  "e": "Docker Desktop provides a local environment for building, running, and testing containerized applications on Windows.",
+  "a": "Docker Desktop بيدي بيئة محلية لبناء وتشغيل واختبار التطبيقات المعبأة في حاويات على ويندوز."
+ },
+ {
+  "e": "Dropbox is a cloud storage client for syncing files, sharing content, and keeping documents available across devices.",
+  "a": "Dropbox عميل تخزين سحابي لمزامنة الملفات ومشاركة المحتوى وإبقاء المستندات متاحة عبر الأجهزة."
+ },
+ {
+  "e": "EA App is a platform for accessing and playing Electronic Arts games.",
+  "a": "EA App منصة للوصول ولعب ألعاب Electronic Arts."
+ },
+ {
+  "e": "EarTrumpet is an audio control app for Windows, providing a simple and intuitive interface for managing sound settings.",
+  "a": "EarTrumpet تطبيق تحكم في الصوت لويندوز، بيدّي واجهة بسيطة وبديهية لإدارة إعدادات الصوت."
+ },
+ {
+  "e": "Element is a client for Matrix; an open network for secure, decentralized communication.",
+  "a": "Element عميل لشبكة Matrix؛ شبكة مفتوحة للتواصل الآمن اللامركزي."
+ },
+ {
+  "e": "EmulationStation Desktop Edition is a frontend for browsing and launching games from your multi-platform game collection.",
+  "a": "EmulationStation Desktop Edition واجهة أمامية لتصفح وتشغيل الألعاب من مجموعة ألعابك متعددة المنصات."
+ },
+ {
+  "e": "Ente Auth is a free, cross-platform, end-to-end encrypted authenticator app.",
+  "a": "Ente Auth تطبيق مصادقة مجاني متعدد المنصات مشفر من الطرف للطرف."
+ },
+ {
+  "e": "Epic Games Launcher is the client for accessing and playing games from the Epic Games Store.",
+  "a": "Epic Games Launcher هو العميل للوصول ولعب ألعاب من متجر Epic Games."
+ },
+ {
+  "e": "Everything is a search engine that locates files and folders by filename instantly for Windows. Unlike Windows search Everything initially displays every file a",
+  "a": "Everything محرك بحث بيلاقي الملفات والمجلدات بالاسم فورًا لويندوز. بعكس بحث ويندوز، Everything بيعرض كل ملف ومجلد من البداية."
+ },
+ {
+  "e": "Fast Node Manager (fnm) is a fast, cross-platform tool for installing and switching between Node.js versions.",
+  "a": "Fast Node Manager (fnm) أداة سريعة متعددة المنصات لتثبيت إصدارات Node.js والتبديل بينها."
+ },
+ {
+  "e": "File Converter converts and compresses files from the Windows Explorer context menu.",
+  "a": "File Converter بيحوّل ويضغط الملفات من قائمة زر الماوس اليمين في مستكشف ويندوز."
+ },
+ {
+  "e": "File syncing across devices all tied to your Google account.",
+  "a": "مزامنة ملفات عبر الأجهزة مربوطة كلها بحساب جوجل بتاعك."
+ },
+ {
+  "e": "Floorp is an open-source web browser project that aims to provide a simple and fast browsing experience.",
+  "a": "Floorp مشروع متصفح ويب مفتوح المصدر هدفه تجربة تصفح بسيطة وسريعة."
+ },
+ {
+  "e": "Foxit PDF Editor (formerly PhantomPDF): edit, annotate, sign and convert PDF files. Runs as a trial until a licence is entered.",
+  "a": "Foxit PDF Editor (سابقًا PhantomPDF): تعديل وتعليق وتوقيع وتحويل ملفات PDF. بيشتغل كتجربة لحد ما تدخل الترخيص."
+ },
+ {
+  "e": "Foxit PDF Reader is a free PDF viewer with a familiar ribbon-style interface.",
+  "a": "Foxit PDF Reader عارض PDF مجاني بواجهة شريط أدوات مألوفة."
+ },
+ {
+  "e": "Free and easy-to-use online/desktop PDF tools that make you more productive",
+  "a": "أدوات PDF أونلاين/مكتبية مجانية وسهلة الاستخدام بتخليك أكتر إنتاجية."
+ },
+ {
+  "e": "GIMP is a versatile open-source raster graphics editor used for tasks such as photo retouching, image editing, and image composition.",
+  "a": "GIMP محرر رسوميات نقطية مفتوح المصدر متعدد الاستخدامات لمهام زي تحسين الصور وتعديلها وتركيبها."
+ },
+ {
+  "e": "GOG Galaxy is a gaming client that offers DRM-free games, additional content, and more.",
+  "a": "GOG Galaxy عميل ألعاب بيقدم ألعاب بدون حماية DRM ومحتوى إضافي وأكتر."
+ },
+ {
+  "e": "GPU-Z provides detailed information about your graphics card and GPU.",
+  "a": "GPU-Z بيدّي معلومات تفصيلية عن كرت الشاشة والمعالج الرسومي بتاعك."
+ },
+ {
+  "e": "GUI Tool to remove ads from various places around Windows 11",
+  "a": "أداة رسومية لإزالة الإعلانات من أماكن مختلفة في ويندوز 11."
+ },
+ {
+  "e": "GeForce NOW is a cloud gaming service that allows you to play high-quality PC games on your device.",
+  "a": "GeForce NOW خدمة ألعاب سحابية بتخليك تلعب ألعاب كمبيوتر عالية الجودة على جهازك."
+ },
+ {
+  "e": "Git Extensions is a graphical Git client for Windows with repository, history, and commit management tools.",
+  "a": "Git Extensions عميل Git رسومي لويندوز فيه أدوات إدارة المستودعات والسجل والتعديلات."
+ },
+ {
+  "e": "Git is a distributed version control system widely used for tracking changes in source code during software development.",
+  "a": "Git نظام إدارة إصدارات موزع مستخدم على نطاق واسع لتتبع تغييرات الكود المصدري أثناء تطوير البرمجيات."
+ },
+ {
+  "e": "GitHub CLI brings pull requests, issues, releases, and other GitHub workflows to the terminal.",
+  "a": "GitHub CLI بيجيب طلبات السحب والمشاكل والإصدارات وسير عمل GitHub التاني للطرفية."
+ },
+ {
+  "e": "GitHub Desktop is a visual Git client that simplifies collaboration on GitHub repositories with an easy-to-use interface.",
+  "a": "GitHub Desktop عميل Git مرئي بيسهّل التعاون على مستودعات GitHub بواجهة سهلة الاستخدام."
+ },
+ {
+  "e": "GlazeWM is a tiling window manager for Windows inspired by i3 and Polybar.",
+  "a": "GlazeWM مدير نوافذ متجاور لويندوز مستوحى من i3 وPolybar."
+ },
+ {
+  "e": "Go (or Golang) is a statically typed, compiled programming language designed for simplicity, reliability, and efficiency.",
+  "a": "Go (أو Golang) لغة برمجة مترجمة ثابتة الأنواع مصممة للبساطة والاعتمادية والكفاءة."
+ },
+ {
+  "e": "Google Chrome is a widely used web browser known for its speed, simplicity, and seamless integration with Google services.",
+  "a": "Google Chrome متصفح ويب مستخدم على نطاق واسع معروف بسرعته وبساطته وتكامله السلس مع خدمات جوجل."
+ },
+ {
+  "e": "HWMonitor is a hardware monitoring program that reads PC systems main health sensors.",
+  "a": "HWMonitor برنامج مراقبة عتاد بيقرأ حساسات الحالة الرئيسية للجهاز."
+ },
+ {
+  "e": "HWiNFO provides comprehensive hardware information and diagnostics for Windows.",
+  "a": "HWiNFO بيدّي معلومات عتاد شاملة وتشخيصات لويندوز."
+ },
+ {
+  "e": "HandBrake is an open-source video transcoder, allowing you to convert video from nearly any format to a selection of widely supported codecs.",
+  "a": "HandBrake محوّل فيديو مفتوح المصدر، بيسمحلك تحوّل الفيديو من تقريبًا أي صيغة لمجموعة من الترميزات المدعومة على نطاق واسع."
+ },
+ {
+  "e": "Heroic Games Launcher is an open-source alternative game launcher for Epic Games Store.",
+  "a": "Heroic Games Launcher مشغّل ألعاب بديل مفتوح المصدر لمتجر Epic Games."
+ },
+ {
+  "e": "HxD is a free hex editor that allows you to edit, view, search, and analyze binary files.",
+  "a": "HxD محرر hex مجاني بيسمحلك تعدّل وتعرض وتبحث وتحلّل الملفات الثنائية."
+ },
+ {
+  "e": "ImageGlass is a versatile image viewer with support for various image formats and a focus on simplicity and speed.",
+  "a": "ImageGlass عارض صور متعدد الاستخدامات بيدعم صيغ صور متنوعة مع تركيز على البساطة والسرعة."
+ },
+ {
+  "e": "Integrate updates, drivers, automate Windows and application setup, speedup Windows deployment process and have it all set for the next time.",
+  "a": "يدمج التحديثات والتعريفات، ويؤتمت إعداد ويندوز والتطبيقات، ويسرّع عملية نشر ويندوز ويخلي كل حاجة جاهزة للمرة الجاية."
+ },
+ {
+  "e": "Internet Download Manager is a download manager for accelerating, resuming, and scheduling file downloads.",
+  "a": "Internet Download Manager مدير تنزيلات لتسريع واستئناف وجدولة تنزيل الملفات."
+ },
+ {
+  "e": "IrfanView is a lightweight, fast, and free image viewer and editor. Supports multiple formats, batch processing, and powerful plugins.",
+  "a": "IrfanView عارض ومحرر صور خفيف وسريع ومجاني. بيدعم صيغ متعددة ومعالجة بالدفعات وإضافات قوية."
+ },
+ {
+  "e": "Itch.io is a digital distribution platform for indie games and creative projects.",
+  "a": "Itch.io منصة توزيع رقمية للألعاب المستقلة والمشاريع الإبداعية."
+ },
+ {
+  "e": "JPEGView is a lean, fast and highly configurable viewer/editor for JPEG, BMP, PNG, WEBP, TGA, GIF, JXL, HEIC, HEIF, AVIF, and TIFF images with a minimal GUI.",
+  "a": "JPEGView عارض/محرر خفيف وسريع وقابل للضبط بشكل عالي لصور JPEG وBMP وPNG وWEBP وTGA وGIF وJXL وHEIC وHEIF وAVIF وTIFF بواجهة بسيطة."
+ },
+ {
+  "e": "Jellyfin Media Player is a client application for the Jellyfin media server, providing access to your media library.",
+  "a": "Jellyfin Media Player تطبيق عميل لسيرفر Jellyfin للوسائط، بيدّي وصول لمكتبة الوسائط بتاعتك."
+ },
+ {
+  "e": "Jellyfin Server is an open-source media server software, allowing you to organize and stream your media library.",
+  "a": "Jellyfin Server برنامج سيرفر وسائط مفتوح المصدر، بيسمحلك تنظّم وتبث مكتبة الوسائط بتاعتك."
+ },
+ {
+  "e": "Jetbrains Toolbox is a platform for easy installation and management of JetBrains developer tools.",
+  "a": "Jetbrains Toolbox منصة للتثبيت السهل وإدارة أدوات تطوير JetBrains."
+ },
+ {
+  "e": "Joplin is an open-source note-taking and to-do application with synchronization capabilities.",
+  "a": "Joplin تطبيق ملاحظات ومهام مفتوح المصدر بإمكانيات مزامنة."
+ },
+ {
+  "e": "K-Lite Codec Pack Standard is a collection of audio and video codecs and related tools, providing essential components for media playback.",
+  "a": "K-Lite Codec Pack Standard مجموعة ترميزات صوت وفيديو وأدوات مرتبطة، بتوفّر المكونات الأساسية لتشغيل الوسائط."
+ },
+ {
+  "e": "KeePassXC is a modern, secure, and open-source password manager that stores and manages your most sensitive information. You can run KeePassXC on Windows, macOS",
+  "a": "KeePassXC مدير كلمات سر حديث وآمن ومفتوح المصدر بيخزن ويدير أكتر معلوماتك حساسية. تقدر تشغّل KeePassXC على ويندوز وmacOS."
+ },
+ {
+  "e": "Kodi is an open-source media center application that allows you to play and view most videos, music, podcasts, and other digital media files.",
+  "a": "Kodi تطبيق مركز وسائط مفتوح المصدر بيسمحلك تشغّل وتعرض معظم الفيديوهات والموسيقى والبودكاست وملفات الوسائط الرقمية التانية."
+ },
+ {
+  "e": "Latest Foxit PDF Editor subscription build. Needs a Foxit subscription / sign-in to use all features.",
+  "a": "أحدث إصدار اشتراك من Foxit PDF Editor. محتاج اشتراك / تسجيل دخول Foxit لاستخدام كل الميزات."
+ },
+ {
+  "e": "LibreOffice is a powerful and free office suite, compatible with other major office suites.",
+  "a": "LibreOffice حزمة مكتبية قوية ومجانية، متوافقة مع الحزم المكتبية الكبيرة التانية."
+ },
+ {
+  "e": "LibreWolf is a privacy-focused web browser based on Firefox, with additional privacy and security enhancements.",
+  "a": "LibreWolf متصفح ويب مركز على الخصوصية مبني على Firefox، مع تحسينات إضافية للخصوصية والأمان."
+ },
+ {
+  "e": "Local Group Policy Editor plus more, for all Windows editions.",
+  "a": "محرر نهج المجموعة المحلي وأكتر، لكل إصدارات ويندوز."
+ },
+ {
+  "e": "MSI Afterburner is a graphics card overclocking utility with advanced features.",
+  "a": "MSI Afterburner أداة رفع تردد كرت الشاشة بميزات متقدمة."
+ },
+ {
+  "e": "Media Player Classic - Home Cinema (MPC-HC) is a free and open-source video and audio player for Windows. MPC-HC is based on the original Guliverkli project and",
+  "a": "Media Player Classic - Home Cinema (MPC-HC) مشغل فيديو وصوت مجاني ومفتوح المصدر لويندوز. MPC-HC مبني على مشروع Guliverkli الأصلي."
+ },
+ {
+  "e": "Media Player Classic Qute Theater",
+  "a": "Media Player Classic Qute Theater"
+ },
+ {
+  "e": "Microsoft 365 Apps (Word, Excel, PowerPoint, Outlook...). Installs through the Office Deployment Tool; a Microsoft 365 licence/sign-in is needed to activate.",
+  "a": "تطبيقات Microsoft 365 (Word، Excel، PowerPoint، Outlook...). بتتثبت عن طريق Office Deployment Tool؛ محتاج ترخيص / تسجيل دخول Microsoft 365 للتفعيل."
+ },
+ {
+  "e": "Microsoft Edge is a modern web browser built on Chromium, offering performance, security, and integration with Microsoft services.",
+  "a": "Microsoft Edge متصفح ويب حديث مبني على Chromium، بيقدم أداء وأمان وتكامل مع خدمات مايكروسوفت."
+ },
+ {
+  "e": "Microsoft Teams is a collaboration platform that integrates with Office 365 and offers chat, video conferencing, file sharing, and more.",
+  "a": "Microsoft Teams منصة تعاون بتتكامل مع Office 365 وبتقدم دردشة ومكالمات فيديو ومشاركة ملفات وأكتر."
+ },
+ {
+  "e": "Modrinth App is a desktop application for managing Minecraft mods and modpacks.",
+  "a": "Modrinth App تطبيق سطح مكتب لإدارة مودات وحزم مودات Minecraft."
+ },
+ {
+  "e": "Moonlight/GameStream Client allows you to stream PC games to other devices over your local network.",
+  "a": "عميل Moonlight/GameStream بيسمحلك تبث ألعاب الكمبيوتر لأجهزة تانية عبر شبكتك المحلية."
+ },
+ {
+  "e": "Mozilla Firefox is an open-source web browser known for its customization options, privacy features, and extensions.",
+  "a": "Mozilla Firefox متصفح ويب مفتوح المصدر معروف بخيارات التخصيص وميزات الخصوصية والإضافات."
+ },
+ {
+  "e": "Mozilla Firefox is an open-source web browser known for its customization options, privacy features, and extensions. Firefox ESR (Extended Support Release) rece",
+  "a": "Mozilla Firefox متصفح ويب مفتوح المصدر معروف بخيارات التخصيص وميزات الخصوصية والإضافات. إصدار Firefox ESR (الدعم الممتد) بيستقبل تحديثات أمان لفترة أطول."
+ },
+ {
+  "e": "Mozilla Thunderbird is a free and open-source email client, news client, and chat client with advanced features.",
+  "a": "Mozilla Thunderbird عميل بريد إلكتروني وأخبار ودردشة مجاني ومفتوح المصدر بميزات متقدمة."
+ },
+ {
+  "e": "Mullvad Browser is a privacy-focused web browser, developed in partnership with the Tor Project.",
+  "a": "Mullvad Browser متصفح ويب مركز على الخصوصية، مطور بالشراكة مع مشروع Tor."
+ },
+ {
+  "e": "NAPS2 is a document scanning application that simplifies the process of creating electronic documents.",
+  "a": "NAPS2 تطبيق مسح مستندات ضوئي بيبسّط عملية إنشاء المستندات الإلكترونية."
+ },
+ {
+  "e": "NVCleanstall is a tool designed to customize NVIDIA driver installations, allowing advanced users to control more aspects of the installation process.",
+  "a": "NVCleanstall أداة مصممة لتخصيص تثبيت تعريفات NVIDIA، بتسمح للمستخدمين المتقدمين يتحكموا في جوانب أكتر من عملية التثبيت."
+ },
+ {
+  "e": "NanaZip is a fast and efficient file compression and decompression tool.",
+  "a": "NanaZip أداة ضغط وفك ضغط ملفات سريعة وكفوءة."
+ },
+ {
+  "e": "Neovim is a highly extensible text editor and an improvement over the original Vim editor.",
+  "a": "Neovim محرر نصوص عالي القابلية للتوسعة وتحسين على محرر Vim الأصلي."
+ },
+ {
+  "e": "NetBird is an open-source alternative comparable to TailScale that can be connected to a self-hosted server.",
+  "a": "NetBird بديل مفتوح المصدر مشابه لـ TailScale ممكن يتصل بسيرفر ذاتي الاستضافة."
+ },
+ {
+  "e": "Nextcloud Desktop is the official desktop client for the Nextcloud file synchronization and sharing platform.",
+  "a": "Nextcloud Desktop العميل المكتبي الرسمي لمنصة مزامنة ومشاركة ملفات Nextcloud."
+ },
+ {
+  "e": "Nmap (Network Mapper) is an open-source tool for network exploration and security auditing. It discovers devices on a network and provides information about the",
+  "a": "Nmap (Network Mapper) أداة مفتوحة المصدر لاستكشاف الشبكات والتدقيق الأمني. بتكتشف الأجهزة على الشبكة وبتدّي معلومات عنها."
+ },
+ {
+  "e": "NodeJS LTS provides Long-Term Support releases for stable and reliable server-side JavaScript development.",
+  "a": "NodeJS LTS بيوفّر إصدارات دعم طويل المدى لتطوير JavaScript مستقر وموثوق على السيرفر."
+ },
+ {
+  "e": "NodeJS is a JavaScript runtime built on Chrome's V8 JavaScript engine for building server-side and networking applications.",
+  "a": "NodeJS بيئة تشغيل JavaScript مبنية على محرك V8 بتاع Chrome لبناء تطبيقات السيرفر والشبكات."
+ },
+ {
+  "e": "Notepad++ is a free, open-source code editor and Notepad replacement with support for multiple languages.",
+  "a": "Notepad++ محرر أكواد مجاني ومفتوح المصدر وبديل للمفكرة بيدعم لغات متعددة."
+ },
+ {
+  "e": "NuGet is a package manager for the .NET framework, enabling developers to manage and share libraries in their .NET applications.",
+  "a": "NuGet مدير حزم لإطار عمل .NET، بيمكّن المطورين يديروا ويشاركوا المكتبات في تطبيقات .NET بتاعتهم."
+ },
+ {
+  "e": "OBS Studio is a free and open-source software for video recording and live streaming. It supports real-time video/audio capturing and mixing, making it popular ",
+  "a": "OBS Studio برنامج مجاني ومفتوح المصدر لتسجيل الفيديو والبث المباشر. بيدعم التقاط ومزج الفيديو/الصوت لحظيًا، وعشان كده شائع."
+ },
+ {
+  "e": "ONLYOFFICE Desktop is a comprehensive office suite for document editing and collaboration.",
+  "a": "ONLYOFFICE Desktop حزمة مكتبية شاملة لتعديل المستندات والتعاون."
+ },
+ {
+  "e": "Obsidian is a powerful note-taking and knowledge management application.",
+  "a": "Obsidian تطبيق قوي لتدوين الملاحظات وإدارة المعرفة."
+ },
+ {
+  "e": "Oh My Posh is a cross-platform prompt theme engine for any shell.",
+  "a": "Oh My Posh محرك ثيمات لسطر الأوامر متعدد المنصات لأي shell."
+ },
+ {
+  "e": "Okular is a versatile document viewer with advanced features.",
+  "a": "Okular عارض مستندات متعدد الاستخدامات بميزات متقدمة."
+ },
+ {
+  "e": "OneDrive is a cloud storage service provided by Microsoft, allowing users to store and share files securely across devices.",
+  "a": "OneDrive خدمة تخزين سحابي من مايكروسوفت، بتسمح للمستخدمين يخزنوا ويشاركوا الملفات بأمان عبر الأجهزة."
+ },
+ {
+  "e": "OpenRGB is an open-source RGB lighting control software designed to manage and control RGB lighting for various components and peripherals.",
+  "a": "OpenRGB برنامج تحكم في إضاءة RGB مفتوح المصدر مصمم لإدارة والتحكم في إضاءة RGB لمكونات وملحقات مختلفة."
+ },
+ {
+  "e": "OpenVPN Connect is a VPN client that allows you to connect securely to a VPN server. It provides a secure and encrypted connection for protecting your online pr",
+  "a": "OpenVPN Connect عميل VPN بيسمحلك تتصل بأمان بسيرفر VPN. بيدّي اتصال آمن ومشفر لحماية خصوصيتك على الإنترنت."
+ },
+ {
+  "e": "Oracle VirtualBox is a powerful and free open-source virtualization tool for x86 and AMD64/Intel64 architectures.",
+  "a": "Oracle VirtualBox أداة افتراضية قوية ومجانية ومفتوحة المصدر لمعماريات x86 وAMD64/Intel64."
+ },
+ {
+  "e": "PDFgear is a piece of full-featured PDF management software for Windows, macOS, and mobile, and it's completely free to use.",
+  "a": "PDFgear برنامج إدارة PDF كامل الميزات لويندوز وmacOS والموبايل، ومجاني تمامًا للاستخدام."
+ },
+ {
+  "e": "PDFsam Basic is a free and open-source tool for splitting, merging, and rotating PDF files.",
+  "a": "PDFsam Basic أداة مجانية ومفتوحة المصدر لتقسيم ودمج وتدوير ملفات PDF."
+ },
+ {
+  "e": "Paint.NET is a free image and photo editing software for Windows. It features an intuitive user interface and supports a wide range of powerful editing tools.",
+  "a": "Paint.NET برنامج مجاني لتعديل الصور والفوتوغرافيا لويندوز. فيه واجهة بديهية وبيدعم مجموعة واسعة من أدوات التعديل القوية."
+ },
+ {
+  "e": "Parsec is a low-latency, high-quality remote desktop sharing application for collaborating and gaming across devices.",
+  "a": "Parsec تطبيق مشاركة سطح مكتب عن بعد بزمن استجابة منخفض وجودة عالية للتعاون والألعاب عبر الأجهزة."
+ },
+ {
+  "e": "PeaZip is a free, open-source file archiver utility that supports multiple archive formats and provides encryption features.",
+  "a": "PeaZip أداة أرشفة ملفات مجانية ومفتوحة المصدر بتدعم صيغ أرشيف متعددة وبتوفر ميزات تشفير."
+ },
+ {
+  "e": "Playnite is an open-source video game library manager with one simple goal: To provide a unified interface for all of your games.",
+  "a": "Playnite مدير مكتبة ألعاب مفتوح المصدر بهدف واحد بسيط: يوفر واجهة موحدة لكل ألعابك."
+ },
+ {
+  "e": "Plex Desktop for Windows is the front end for Plex Media Server.",
+  "a": "Plex Desktop لويندوز هو الواجهة الأمامية لـ Plex Media Server."
+ },
+ {
+  "e": "Plex Media Server is a media server software that allows you to organize and stream your media library. It supports various media formats and offers a wide rang",
+  "a": "Plex Media Server برنامج سيرفر وسائط بيسمحلك تنظّم وتبث مكتبة الوسائط بتاعتك. بيدعم صيغ وسائط متنوعة."
+ },
+ {
+  "e": "Postman is an API platform and desktop client for designing, testing, documenting, and collaborating on APIs.",
+  "a": "Postman منصة API وعميل سطح مكتب لتصميم واختبار وتوثيق والتعاون على واجهات API."
+ },
+ {
+  "e": "PowerShell is a task automation framework and scripting language designed for system administrators, offering powerful command-line capabilities.",
+  "a": "PowerShell إطار عمل أتمتة مهام ولغة سكربتات مصمم لمسؤولي الأنظمة، بيقدم قدرات سطر أوامر قوية."
+ },
+ {
+  "e": "PowerToys is a set of utilities for power users to enhance productivity, featuring tools like FancyZones, PowerRename, and more.",
+  "a": "PowerToys مجموعة أدوات للمستخدمين المتقدمين لتحسين الإنتاجية، فيها أدوات زي FancyZones وPowerRename وأكتر."
+ },
+ {
+  "e": "Prism Launcher is an open-source Minecraft launcher with the ability to manage multiple instances, accounts, and mods.",
+  "a": "Prism Launcher مشغّل Minecraft مفتوح المصدر بإمكانية إدارة نسخ وحسابات ومودات متعددة."
+ },
+ {
+  "e": "Private, fast, and honest web browser.",
+  "a": "متصفح ويب خاص وسريع وصادق."
+ },
+ {
+  "e": "Process Explorer is a task manager and system monitor.",
+  "a": "Process Explorer مدير مهام ومراقب نظام."
+ },
+ {
+  "e": "Process Lasso is a system optimization and automation tool that improves system responsiveness and stability by adjusting process priorities and CPU affinities.",
+  "a": "Process Lasso أداة تحسين وأتمتة نظام بتحسّن استجابة واستقرار النظام عن طريق ضبط أولويات العمليات وارتباطات المعالج."
+ },
+ {
+  "e": "Proton Drive is an end-to-end encrypted Swiss vault for your files that protects your data.",
+  "a": "Proton Drive خزنة سويسرية مشفرة من الطرف للطرف لملفاتك بتحمي بياناتك."
+ },
+ {
+  "e": "Proton Mail is an end-to-end encrypted email service by Proton, protecting your privacy with zero-access encryption.",
+  "a": "Proton Mail خدمة بريد إلكتروني مشفرة من الطرف للطرف من Proton، بتحمي خصوصيتك بتشفير صفري الوصول."
+ },
+ {
+  "e": "Proton Pass is a cloud-based password manager with end-to-end encryption and unique email aliases.",
+  "a": "Proton Pass مدير كلمات سر سحابي بتشفير من الطرف للطرف وأسماء بريد مستعارة فريدة."
+ },
+ {
+  "e": "Proton VPN is a no-logs VPN service that protects your privacy online with features like Secure Core and Tor over VPN.",
+  "a": "Proton VPN خدمة VPN بدون سجلات بتحمي خصوصيتك أونلاين بميزات زي Secure Core وTor عبر VPN."
+ },
+ {
+  "e": "PuTTY is a free and open-source terminal emulator, serial console, and network file transfer application. It supports various network protocols such as SSH, Tel",
+  "a": "PuTTY محاكي طرفية وكونسول تسلسلي وتطبيق نقل ملفات شبكي مجاني ومفتوح المصدر. بيدعم بروتوكولات شبكة متنوعة زي SSH وTelnet."
+ },
+ {
+  "e": "Python is a versatile programming language used for web development, data analysis, artificial intelligence, and more.",
+  "a": "Python لغة برمجة متعددة الاستخدامات بتُستخدم في تطوير الويب وتحليل البيانات والذكاء الاصطناعي وأكتر."
+ },
+ {
+  "e": "QOwnNotes is a free open-source note-taking app with Nextcloud/ownCloud integration.",
+  "a": "QOwnNotes تطبيق ملاحظات مجاني ومفتوح المصدر مع تكامل Nextcloud/ownCloud."
+ },
+ {
+  "e": "QTox is a free and open-source messaging app that prioritizes user privacy and security in its design.",
+  "a": "QTox تطبيق مراسلة مجاني ومفتوح المصدر بيقدّم خصوصية وأمان المستخدم في تصميمه."
+ },
+ {
+  "e": "RDCMan manages multiple remote desktop connections. It is useful for managing server labs where you need regular access to each machine such as automated checki",
+  "a": "RDCMan بيدير اتصالات سطح مكتب بعيد متعددة. مفيد لإدارة معامل السيرفرات لما تحتاج وصول منتظم لكل جهاز زي الفحص الآلي."
+ },
+ {
+  "e": "Revo Uninstaller is an advanced uninstaller tool that helps you remove unwanted software and clean up your system.",
+  "a": "Revo Uninstaller أداة إزالة برامج متقدمة بتساعدك تمسح البرامج غير المرغوبة وتنضف نظامك."
+ },
+ {
+  "e": "Roblox is a platform and game creation system that allows users to create and play games developed by the community.",
+  "a": "Roblox منصة ونظام إنشاء ألعاب بيسمح للمستخدمين ينشئوا ويلعبوا ألعاب طوّرها المجتمع."
+ },
+ {
+  "e": "Rufus is a utility that helps format and create bootable USB drives, such as USB keys or pen drives.",
+  "a": "Rufus أداة بتساعد في تهيئة وإنشاء أقراص USB قابلة للإقلاع، زي مفاتيح USB."
+ },
+ {
+  "e": "Rust is a programming language designed for safety and performance, particularly focused on systems programming.",
+  "a": "Rust لغة برمجة مصممة للأمان والأداء، بتركيز خاص على برمجة الأنظمة."
+ },
+ {
+  "e": "ShareX is a free and open-source screen capture and file sharing tool. It supports various capture methods and offers advanced features for editing and sharing ",
+  "a": "ShareX أداة التقاط شاشة ومشاركة ملفات مجانية ومفتوحة المصدر. بتدعم طرق التقاط متنوعة وبتقدم ميزات متقدمة للتعديل والمشاركة."
+ },
+ {
+  "e": "Shell is an expanded context menu tool that adds extra functionality and customization options to the Windows context menu.",
+  "a": "Shell أداة قائمة سياق موسّعة بتضيف وظائف وخيارات تخصيص إضافية لقائمة زر الماوس اليمين في ويندوز."
+ },
+ {
+  "e": "Signal is a privacy-focused messaging app that offers end-to-end encryption for secure and private communication.",
+  "a": "Signal تطبيق مراسلة مركز على الخصوصية بيقدم تشفير من الطرف للطرف لتواصل آمن وخاص."
+ },
+ {
+  "e": "SignalRGB lets you control and sync your favorite RGB devices with one free application.",
+  "a": "SignalRGB بيخليك تتحكم وتزامن أجهزة RGB المفضلة بتاعتك بتطبيق واحد مجاني."
+ },
+ {
+  "e": "Simple terminal UI for git commands.",
+  "a": "واجهة طرفية بسيطة لأوامر git."
+ },
+ {
+  "e": "Simplenote is an easy way to keep notes, lists, ideas and more.",
+  "a": "Simplenote طريقة سهلة تحتفظ بيها بالملاحظات والقوائم والأفكار وأكتر."
+ },
+ {
+  "e": "Simplewall is a free and open-source firewall application for Windows. It allows users to control and manage the inbound and outbound network traffic of applica",
+  "a": "Simplewall تطبيق جدار حماية مجاني ومفتوح المصدر لويندوز. بيسمح للمستخدمين يتحكموا ويديروا حركة الشبكة الصادرة والواردة للتطبيقات."
+ },
+ {
+  "e": "Slack is a collaboration hub that connects teams and facilitates communication through channels, messaging, and file sharing.",
+  "a": "Slack مركز تعاون بيربط الفرق وبيسهّل التواصل عبر القنوات والمراسلة ومشاركة الملفات."
+ },
+ {
+  "e": "Snappy Driver Installer Origin is a free and open-source driver updater with a vast driver database for Windows.",
+  "a": "Snappy Driver Installer Origin أداة تحديث تعريفات مجانية ومفتوحة المصدر بقاعدة بيانات تعريفات ضخمة لويندوز."
+ },
+ {
+  "e": "Starship is a fast, customizable, cross-platform prompt for PowerShell and other shells.",
+  "a": "Starship سطر أوامر سريع وقابل للتخصيص ومتعدد المنصات لـ PowerShell وغيرها."
+ },
+ {
+  "e": "StartAllBack restores and improves Windows taskbar, Start menu, File Explorer, and shell UI behavior.",
+  "a": "StartAllBack بيرجّع ويحسّن شريط مهام ويندوز وقائمة Start ومستكشف الملفات وسلوك واجهة النظام."
+ },
+ {
+  "e": "Steam is a digital distribution platform for purchasing and playing video games, offering multiplayer gaming, video streaming, and more.",
+  "a": "Steam منصة توزيع رقمية لشراء ولعب ألعاب الفيديو، بتقدم لعب جماعي وبث فيديو وأكتر."
+ },
+ {
+  "e": "Sublime Text is a sophisticated text editor for code, markup, and prose.",
+  "a": "Sublime Text محرر نصوص متطور للكود والتوصيف والنثر."
+ },
+ {
+  "e": "Sumatra PDF is a lightweight and fast PDF viewer with minimalistic design.",
+  "a": "Sumatra PDF عارض PDF خفيف وسريع بتصميم بسيط."
+ },
+ {
+  "e": "Sunshine is a GameStream server that allows you to remotely play PC games on Android devices, offering low-latency streaming.",
+  "a": "Sunshine سيرفر GameStream بيسمحلك تلعب ألعاب الكمبيوتر عن بعد على أجهزة أندرويد، ببث منخفض التأخير."
+ },
+ {
+  "e": "SyncTrayzor is a Windows tray utility that bundles and wraps Syncthing, making it behave like a native application to easily manage and monitor file synchroniza",
+  "a": "SyncTrayzor أداة شريط مهام لويندوز بتغلّف Syncthing، بتخليه يشتغل زي تطبيق أصلي عشان تدير وتراقب مزامنة الملفات بسهولة."
+ },
+ {
+  "e": "Syncthing is a decentralized, peer-to-peer file synchronization tool that securely syncs files directly across devices without cloud servers, managed via a loca",
+  "a": "Syncthing أداة مزامنة ملفات لامركزية من نظير لنظير بتزامن الملفات بأمان مباشرة بين الأجهزة من غير سيرفرات سحابية، بتُدار عبر واجهة محلية."
+ },
+ {
+  "e": "SysInternals Process Monitor is an advanced monitoring tool that shows real-time file system, registry, and process/thread activity.",
+  "a": "SysInternals Process Monitor أداة مراقبة متقدمة بتعرض نشاط نظام الملفات والريجستري والعمليات/الخيوط لحظيًا."
+ },
+ {
+  "e": "SysInternals TCPView is a network monitoring tool that displays a detailed list of all TCP and UDP endpoints on your system.",
+  "a": "SysInternals TCPView أداة مراقبة شبكة بتعرض قائمة تفصيلية بكل نقاط نهاية TCP وUDP على نظامك."
+ },
+ {
+  "e": "TEAMSPEAK. YOUR TEAM. YOUR RULES. Use crystal clear sound to communicate with your teammates cross-platform with military-grade security, lag-free performance &",
+  "a": "TEAMSPEAK. فريقك. قواعدك. استخدم صوت فائق الوضوح للتواصل مع فريقك عبر المنصات بأمان بمستوى عسكري وأداء بدون تقطيع."
+ },
+ {
+  "e": "TeamViewer is a popular remote access and support software that allows you to connect to and control remote devices.",
+  "a": "TeamViewer برنامج وصول ودعم عن بعد شهير بيسمحلك تتصل وتتحكم في الأجهزة البعيدة."
+ },
+ {
+  "e": "Telegram is a cloud-based instant messaging app known for its security features, speed, and simplicity.",
+  "a": "Telegram تطبيق مراسلة فورية سحابي معروف بميزات أمانه وسرعته وبساطته."
+ },
+ {
+  "e": "The Tailscale client allows you to connect all your devices using WireGuard®, without the hassle. Tailscale makes it as easy as installing an app and signing in",
+  "a": "عميل Tailscale بيسمحلك توصّل كل أجهزتك باستخدام WireGuard® من غير عناء. Tailscale بيخلّي الموضوع بسهولة تثبيت تطبيق وتسجيل دخول."
+ },
+ {
+  "e": "The modern, privacy-focused, performance-driven browser built on Firefox.",
+  "a": "المتصفح الحديث المركز على الخصوصية والمدفوع بالأداء المبني على Firefox."
+ },
+ {
+  "e": "The official ChatGPT desktop app for Windows, distributed through the Microsoft Store.",
+  "a": "تطبيق ChatGPT المكتبي الرسمي لويندوز، موزع عبر متجر Microsoft Store."
+ },
+ {
+  "e": "The world's fastest framework for building websites.",
+  "a": "أسرع إطار عمل في العالم لبناء المواقع."
+ },
+ {
+  "e": "This is the VPN client software for the Mullvad VPN service.",
+  "a": "ده برنامج عميل VPN لخدمة Mullvad VPN."
+ },
+ {
+  "e": "This utility shows you what programs are configured to run during system bootup or login.",
+  "a": "الأداة دي بتعرضلك البرامج المضبوطة تشتغل أثناء إقلاع النظام أو تسجيل الدخول."
+ },
+ {
+  "e": "TightVNC is a free and open-source remote desktop software that lets you access and control a computer over the network. With its intuitive interface, you can i",
+  "a": "TightVNC برنامج سطح مكتب بعيد مجاني ومفتوح المصدر بيخليك توصل وتتحكم في جهاز كمبيوتر عبر الشبكة. بواجهته البديهية تقدر تبدأ بسرعة."
+ },
+ {
+  "e": "Tiny alternative Discord client with a smaller footprint, snappier startup, themes, plugins and more!",
+  "a": "عميل Discord بديل صغير باستهلاك أقل وبدء أسرع وثيمات وإضافات وأكتر!"
+ },
+ {
+  "e": "Tor Browser is designed for anonymous web browsing, utilizing the Tor network to protect user privacy and security.",
+  "a": "Tor Browser مصمم للتصفح المجهول للويب، بيستخدم شبكة Tor لحماية خصوصية وأمان المستخدم."
+ },
+ {
+  "e": "Total Commander is a file manager for Windows that provides a powerful and intuitive interface for file management.",
+  "a": "Total Commander مدير ملفات لويندوز بيدّي واجهة قوية وبديهية لإدارة الملفات."
+ },
+ {
+  "e": "TranslucentTB is a tool that allows you to customize the transparency of the Windows Taskbar.",
+  "a": "TranslucentTB أداة بتسمحلك تخصص شفافية شريط مهام ويندوز."
+ },
+ {
+  "e": "TreeSize Free is a disk space manager that helps you analyze and visualize the space usage on your drives.",
+  "a": "TreeSize Free مدير مساحة قرص بيساعدك تحلّل وتتخيل استخدام المساحة على أقراصك."
+ },
+ {
+  "e": "Ubisoft Connect is Ubisoft's digital distribution and online gaming service, providing access to Ubisoft's games and services.",
+  "a": "Ubisoft Connect خدمة التوزيع الرقمي والألعاب أونلاين بتاعة Ubisoft، بتوفر وصول لألعاب وخدمات Ubisoft."
+ },
+ {
+  "e": "Ungoogled Chromium is a version of Chromium without Google's integration for enhanced privacy and control.",
+  "a": "Ungoogled Chromium نسخة من Chromium بدون تكامل جوجل لخصوصية وتحكم أحسن."
+ },
+ {
+  "e": "UniGetUI is a GUI for WinGet, Chocolatey, and other Windows CLI package managers.",
+  "a": "UniGetUI واجهة رسومية لـ WinGet وChocolatey ومديري حزم سطر الأوامر التانيين لويندوز."
+ },
+ {
+  "e": "Unity is a powerful game development platform for creating 2D, 3D, augmented reality, and virtual reality games.",
+  "a": "Unity منصة تطوير ألعاب قوية لإنشاء ألعاب ثنائية وثلاثية الأبعاد والواقع المعزز والافتراضي."
+ },
+ {
+  "e": "VLC Media Player is a free and open-source multimedia player that supports a wide range of audio and video formats. It is known for its versatility and cross-pl",
+  "a": "VLC Media Player مشغل وسائط متعددة مجاني ومفتوح المصدر بيدعم مجموعة واسعة من صيغ الصوت والفيديو. معروف بتنوعه وشغله عبر المنصات."
+ },
+ {
+  "e": "VSCodium is a community-driven, freely-licensed binary distribution of Microsoft's VS Code.",
+  "a": "VSCodium توزيعة ثنائية مرخصة بحرية ومدعومة من المجتمع لـ VS Code بتاع مايكروسوفت."
+ },
+ {
+  "e": "Vagrant builds and manages reproducible virtual machine development environments from declarative configuration.",
+  "a": "Vagrant بيبني ويدير بيئات تطوير أجهزة افتراضية قابلة لإعادة الإنتاج من إعدادات تعريفية."
+ },
+ {
+  "e": "Ventoy is an open-source tool for creating bootable USB drives. It supports multiple ISO files on a single USB drive, making it a versatile solution for install",
+  "a": "Ventoy أداة مفتوحة المصدر لإنشاء أقراص USB قابلة للإقلاع. بتدعم ملفات ISO متعددة على قرص USB واحد، فهي حل متعدد الاستخدامات للتثبيت."
+ },
+ {
+  "e": "Viber is a free messaging and calling app with features like group chats, video calls, and more.",
+  "a": "Viber تطبيق مراسلة ومكالمات مجاني بميزات زي الدردشات الجماعية ومكالمات الفيديو وأكتر."
+ },
+ {
+  "e": "Virtual Desktop Streamer is a tool that allows you to stream your desktop screen to VR devices.",
+  "a": "Virtual Desktop Streamer أداة بتسمحلك تبث شاشة سطح المكتب لأجهزة الواقع الافتراضي."
+ },
+ {
+  "e": "Visual C++ 2015-2022 32-bit redistributable package installs runtime components of Visual C++ libraries required to run 32-bit applications.",
+  "a": "حزمة Visual C++ 2015-2022 القابلة لإعادة التوزيع 32-بت بتثبت مكونات تشغيل مكتبات Visual C++ المطلوبة لتشغيل تطبيقات 32-بت."
+ },
+ {
+  "e": "Visual C++ 2015-2022 64-bit redistributable package installs runtime components of Visual C++ libraries required to run 64-bit applications.",
+  "a": "حزمة Visual C++ 2015-2022 القابلة لإعادة التوزيع 64-بت بتثبت مكونات تشغيل مكتبات Visual C++ المطلوبة لتشغيل تطبيقات 64-بت."
+ },
+ {
+  "e": "Visual Studio 2022 is an integrated development environment (IDE) for building, debugging, and deploying applications.",
+  "a": "Visual Studio 2022 بيئة تطوير متكاملة (IDE) لبناء وتنقيح ونشر التطبيقات."
+ },
+ {
+  "e": "Visual Studio 2026 is an integrated development environment (IDE) for building, debugging, and deploying applications.",
+  "a": "Visual Studio 2026 بيئة تطوير متكاملة (IDE) لبناء وتنقيح ونشر التطبيقات."
+ },
+ {
+  "e": "Visual Studio Code is a free, open-source code editor with support for multiple programming languages.",
+  "a": "Visual Studio Code محرر أكواد مجاني ومفتوح المصدر بيدعم لغات برمجة متعددة."
+ },
+ {
+  "e": "Vivaldi is a highly customizable web browser with a focus on user personalization and productivity features.",
+  "a": "Vivaldi متصفح ويب عالي القابلية للتخصيص بتركيز على التخصيص الشخصي وميزات الإنتاجية."
+ },
+ {
+  "e": "WARP is a freemium VPN service provided by Cloudflare. Includes usage of Cloudflare's DNS",
+  "a": "WARP خدمة VPN مجانية/مدفوعة من Cloudflare. بتشمل استخدام DNS بتاع Cloudflare."
+ },
+ {
+  "e": "Waterfox is a fast, privacy-focused web browser based on Firefox, designed to preserve user choice and privacy.",
+  "a": "Waterfox متصفح ويب سريع مركز على الخصوصية مبني على Firefox، مصمم للحفاظ على اختيار وخصوصية المستخدم."
+ },
+ {
+  "e": "WhatsApp Desktop is the official Windows desktop messaging app from Meta, distributed through the Microsoft Store.",
+  "a": "WhatsApp Desktop تطبيق المراسلة المكتبي الرسمي لويندوز من Meta، موزع عبر متجر Microsoft Store."
+ },
+ {
+  "e": "WinRAR is a powerful archive manager that allows you to create, manage, and extract compressed files.",
+  "a": "WinRAR مدير أرشيف قوي بيسمحلك تنشئ وتدير وتفك ضغط الملفات المضغوطة."
+ },
+ {
+  "e": "WinSCP is a popular open-source SFTP, FTP, and SCP client for Windows. It allows secure file transfers between a local and a remote computer.",
+  "a": "WinSCP عميل SFTP وFTP وSCP شهير ومفتوح المصدر لويندوز. بيسمح بنقل ملفات آمن بين جهاز محلي وجهاز بعيد."
+ },
+ {
+  "e": "Windows Terminal is a modern, fast, and efficient terminal application for command-line users, supporting multiple tabs, panes, and more.",
+  "a": "Windows Terminal تطبيق طرفية حديث وسريع وكفوء لمستخدمي سطر الأوامر، بيدعم تبويبات وأجزاء متعددة وأكتر."
+ },
+ {
+  "e": "WireGuard is a fast and modern VPN (Virtual Private Network) protocol. It aims to be simpler and more efficient than other VPN protocols, providing secure and r",
+  "a": "WireGuard بروتوكول VPN سريع وحديث. هدفه يكون أبسط وأكفأ من بروتوكولات VPN التانية، مع توفير اتصال آمن وموثوق."
+ },
+ {
+  "e": "Wireshark is a widely-used open-source network protocol analyzer. It allows users to capture and analyze network traffic in real-time, providing detailed insigh",
+  "a": "Wireshark محلل بروتوكولات شبكة مفتوح المصدر مستخدم على نطاق واسع. بيسمح للمستخدمين يلتقطوا ويحلّلوا حركة الشبكة لحظيًا بتفاصيل دقيقة."
+ },
+ {
+  "e": "Wise Program Uninstaller is the perfect solution for uninstalling Windows programs, allowing you to uninstall applications quickly and completely using its simp",
+  "a": "Wise Program Uninstaller الحل المثالي لإزالة برامج ويندوز، بيسمحلك تزيل التطبيقات بسرعة وبالكامل بواجهته البسيطة."
+ },
+ {
+  "e": "WizTree is a fast disk space analyzer that helps you quickly find the files and folders consuming the most space on your hard drive.",
+  "a": "WizTree محلل مساحة قرص سريع بيساعدك تلاقي بسرعة الملفات والمجلدات اللي بتاكل أكتر مساحة على الهارد بتاعك."
+ },
+ {
+  "e": "Xournal++ is an open-source handwriting notetaking software with PDF annotation capabilities.",
+  "a": "Xournal++ برنامج تدوين ملاحظات بخط اليد مفتوح المصدر بإمكانيات تعليق على PDF."
+ },
+ {
+  "e": "Yarn is a fast, reliable, and secure dependency management tool for JavaScript projects.",
+  "a": "Yarn أداة إدارة تبعيات سريعة وموثوقة وآمنة لمشاريع JavaScript."
+ },
+ {
+  "e": "Zed is a modern, high-performance code editor designed from the ground up for speed and collaboration.",
+  "a": "Zed محرر أكواد حديث عالي الأداء مصمم من الصفر للسرعة والتعاون."
+ },
+ {
+  "e": "Zoom is a popular video conferencing and web conferencing service for online meetings, webinars, and collaborative projects.",
+  "a": "Zoom خدمة مؤتمرات فيديو شهيرة للاجتماعات أونلاين والندوات والمشاريع التعاونية."
+ },
+ {
+  "e": "Zotero is a free, easy-to-use tool to help you collect, organize, cite, and share your research materials.",
+  "a": "Zotero أداة مجانية وسهلة الاستخدام بتساعدك تجمع وتنظّم وتستشهد وتشارك مواد بحثك."
+ },
+ {
+  "e": "f.lux adjusts the color temperature of your screen to reduce eye strain during nighttime use.",
+  "a": "f.lux بيظبط درجة حرارة ألوان الشاشة عشان يقلل إجهاد العين أثناء الاستخدام الليلي."
+ },
+ {
+  "e": "foobar2000 is a highly customizable and extensible music player for Windows, known for its modular design and advanced features.",
+  "a": "foobar2000 مشغل موسيقى لويندوز عالي القابلية للتخصيص والتوسعة، معروف بتصميمه المعياري وميزاته المتقدمة."
+ },
+ {
+  "e": "gsudo is a sudo equivalent for Windows. It allows you to run commands with elevated administrative privileges directly within the current console window.",
+  "a": "gsudo مكافئ sudo لويندوز. بيسمحلك تشغّل أوامر بصلاحيات مسؤول مرتفعة مباشرة جوه نافذة الكونسول الحالية."
+ },
+ {
+  "e": "iTunes is a media player, media library, and online radio broadcaster application developed by Apple Inc.",
+  "a": "iTunes تطبيق مشغل وسائط ومكتبة وسائط وإذاعة أونلاين طوّرته شركة Apple."
+ },
+ {
+  "e": "mpv is a free, open source, and cross-platform media player supporting a wide variety of media formats, codecs, and subtitle types.",
+  "a": "mpv مشغل وسائط مجاني ومفتوح المصدر ومتعدد المنصات بيدعم مجموعة كبيرة من صيغ الوسائط والترميزات وأنواع الترجمة."
+ },
+ {
+  "e": "nomacs is a free, open-source image viewer, which supports multiple platforms. You can use it for viewing all common image formats, including RAW and .psd image",
+  "a": "nomacs عارض صور مجاني ومفتوح المصدر بيدعم منصات متعددة. تقدر تستخدمه لعرض كل صيغ الصور الشائعة، بما فيها صور RAW و.psd."
+ },
+ {
+  "e": "pnpm is a fast and disk space efficient package manager for JavaScript and Node.js applications.",
+  "a": "pnpm مدير حزم سريع وموفّر لمساحة القرص لتطبيقات JavaScript وNode.js."
+ },
+ {
+  "e": "qBittorrent is a free and open-source BitTorrent client that aims to provide a feature-rich and lightweight alternative to other torrent clients.",
+  "a": "qBittorrent عميل BitTorrent مجاني ومفتوح المصدر هدفه يوفر بديل غني بالميزات وخفيف لعملاء التورنت التانيين."
+ },
+ {
+  "e": "uv is a fast Python package and project manager written in Rust.",
+  "a": "uv مدير حزم ومشاريع Python سريع مكتوب بلغة Rust."
+ },
+ {
+  "e": "Restart required",
+  "a": "مطلوب إعادة تشغيل"
+ },
+ {
+  "e": "Enter the name and choose the installer file.",
+  "a": "اكتب الاسم واختار ملف التثبيت."
+ },
+ {
+  "e": "Enter the new password for the local account '{0}':",
+  "a": "اكتب كلمة السر الجديدة للحساب المحلي '{0}':"
+ },
+ {
+  "e": "Colours",
+  "a": "الألوان"
+ },
+ {
+  "e": "Speakers",
+  "a": "السماعات"
+ },
+ {
+  "e": "Microphone",
+  "a": "المايك"
+ },
+ {
+  "e": "Touchpad",
+  "a": "التاتش باد"
+ },
+ {
+  "e": "Ports",
+  "a": "المنافذ"
+ },
+ {
+  "e": "Keyboard",
+  "a": "الكيبورد"
+ },
+ {
+  "e": "Screen",
+  "a": "الشاشة"
  }
 ]

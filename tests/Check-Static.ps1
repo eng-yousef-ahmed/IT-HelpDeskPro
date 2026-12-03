@@ -100,6 +100,62 @@ $NoAr = @($NavTexts | Where-Object { $LangKeys -notcontains $_ })
 Check 'lang: every sidebar button has an Arabic entry' ($NoAr.Count -eq 0) ($NoAr -join ', ')
 $DupLang = @($LangKeys | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
 Check 'lang: no duplicate English keys' ($DupLang.Count -eq 0) ($DupLang -join ', ')
+# Only property-style members the language table is read through: a key like 'Keys' would make $Table.Keys return the
+# Arabic text instead of the key collection. Method calls (ContainsKey) and the $Table[$x] indexer are unaffected.
+$MemberNames = @('Keys', 'Values', 'Count')
+$LangMemberClash = @($LangKeys | Where-Object { $MemberNames -contains $_ })
+Check 'lang: no English key shadows a hashtable member (breaks the translator)' ($LangMemberClash.Count -eq 0) ($LangMemberClash -join ', ')
+
+# 5b. full Arabic coverage: window texts, catalog data, quick fixes, tester windows, and the Get-UiString translator itself
+$XamlStatic = @([regex]::Matches($XamlText, '(?:Text|Content|ToolTip|Header)="([^"]+)"') | ForEach-Object { $_.Groups[1].Value.Replace('&amp;', '&') } | Select-Object -Unique)
+$LangSkip = @('IT HELP DESK PRO', 'IT Support Toolkit', 'v10.0', 'EN | عربي', 'Switch language / تغيير اللغة', '-', 'English', 'العربية', '8.8.8.8', 'google.com', 'tracert google.com', 'ping -4 google.com', 'ping -6 google.com', 'tracert -4 google.com', 'tracert -6 google.com', 'tracert -6 2001:4860:4860::8888', '22,80,443,445,3389,9100', '75')
+$NoArStatic = @($XamlStatic | Where-Object { $_ -notmatch '^\{' -and $LangKeys -notcontains $_ -and $LangSkip -notcontains $_ })
+Check 'lang: every static window text has an Arabic entry' ($NoArStatic.Count -eq 0) (($NoArStatic | Select-Object -First 5) -join ' | ')
+$BadPh = @()
+foreach ($Pair in $Lang) {
+    $En = @([regex]::Matches([string]$Pair.e, '\{(\d)\}') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    $Ar = @([regex]::Matches([string]$Pair.a, '\{(\d)\}') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    if (($En -join ',') -ne ($Ar -join ',')) { $BadPh += [string]$Pair.e }
+}
+Check 'lang: {n} placeholders match between English and Arabic' ($BadPh.Count -eq 0) (($BadPh | Select-Object -First 5) -join ' | ')
+$Cat = Get-Content -LiteralPath (Join-Path $Root 'Core/Catalog.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$CatStrings = @()
+foreach ($T in @($Cat.tweaks) + @($Cat.debloat)) { $CatStrings += [string]$T.name; $CatStrings += [string]$T.desc }
+foreach ($T in @($Cat.dns)) { $CatStrings += [string]$T.name }
+foreach ($T in @($Cat.panels)) { $CatStrings += [string]$T.name }
+foreach ($T in @($Cat.apps)) { $CatStrings += [string]$T.desc }
+$CatStrings = @($CatStrings | Where-Object { $_ -ne '' } | Select-Object -Unique)
+$NoArCat = @($CatStrings | Where-Object { $LangKeys -notcontains $_ })
+Check 'lang: every catalog name and description has an Arabic entry' ($NoArCat.Count -eq 0) (($NoArCat | Select-Object -First 5) -join ' | ')
+$PbBlock = [regex]::Match($MainText, '(?s)\$script:Playbooks = @\((.*?)\r?\n\)').Groups[1].Value
+$Pb = @([regex]::Matches($PbBlock, "Name = '([^']+)'\s*;\s*Desc = '([^']+)'") | ForEach-Object { $_.Groups[1].Value; $_.Groups[2].Value })
+$NoArPb = @($Pb | Where-Object { $LangKeys -notcontains $_ })
+Check 'lang: every quick fix name and description has an Arabic entry' ($NoArPb.Count -eq 0) ($NoArPb -join ' | ')
+$DtUi = Get-Content -LiteralPath (Join-Path $Root 'Core/DeviceTesterUI.ps1') -Raw -Encoding UTF8
+$DtStrings = @([regex]::Matches($DtUi, "Get-DtUiText\s+\(?\s*'([^']+)'") | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+$NoArDt = @($DtStrings | Where-Object { $LangKeys -notcontains $_ -and $LangKeys -notcontains ($_ + '{0}') -and @('OK', 'Bad', 'Skip', 'Keys') -notcontains $_ })
+Check 'lang: every tester window text has an Arabic entry' ($NoArDt.Count -eq 0) ($NoArDt -join ' | ')
+$UiFn = [regex]::Match($MainText, '(?ms)^function Get-UiString \{.*?^\}').Value
+Invoke-Expression $UiFn
+function Get-LangTable { $script:TestLangTable }
+$script:LangPatterns = $null
+$script:TestLangTable = @{ 'Ready' = 'جاهز'; 'Theme: {0}' = 'الثيم: {0}'; "Enable the local account '{0}'?" = "تفعيل الحساب المحلي '{0}'؟"; 'Add Local Program' = 'إضافة برنامج محلي'; 'Cancel' = 'إلغاء'; 'New password' = 'كلمة سر جديدة' }
+$script:LangCode = 'ar'
+Check 'lang: Get-UiString translates exact text' ((Get-UiString 'Ready') -eq 'جاهز')
+$script:LangPatterns = $null
+Check 'lang: Get-UiString fills a {0} template' ((Get-UiString 'Theme: Dark') -eq 'الثيم: Dark')
+Check 'lang: Get-UiString fills a template with a name inside' ((Get-UiString "Enable the local account 'ali'?") -eq "تفعيل الحساب المحلي 'ali'؟")
+$script:LangCode = 'en'
+Check 'lang: Get-UiString leaves text alone in English' ((Get-UiString 'Ready') -eq 'Ready')
+$XamlFn = [regex]::Match($MainText, '(?ms)^function ConvertTo-ArXaml \{.*?^\}').Value
+Invoke-Expression $XamlFn
+$script:LangCode = 'ar'
+$Dlg = ConvertTo-ArXaml '<Window Title="Add Local Program"><Button Content="Cancel"/><TextBlock Text="New password"/></Window>'
+Check 'lang: ConvertTo-ArXaml translates dialog attributes' (($Dlg -match 'Title="إضافة برنامج محلي"') -and ($Dlg -match 'Content="إلغاء"') -and ($Dlg -match 'Text="كلمة سر جديدة"')) $Dlg
+$script:LangCode = 'en'
+$DlgEn = ConvertTo-ArXaml '<Window Title="Add Local Program"><Button Content="Cancel"/></Window>'
+Check 'lang: ConvertTo-ArXaml leaves XAML alone in English' ($DlgEn -match 'Title="Add Local Program"')
+Remove-Item Function:Get-LangTable -ErrorAction SilentlyContinue
 
 # 6. favorites + update folder report logic
 . (Join-Path $Root 'Core/NavTools.ps1')
@@ -427,6 +483,7 @@ $CmpHtml = ConvertTo-InventoryHtml (Get-DtCompareModel $RunA $RunB)
 Check 'tester: the comparison report has its own title and lists the changes' (($CmpHtml -match 'Device Test Comparison') -and ($CmpHtml -match 'Worse'))
 Check 'tester: hands-on buttons wired once, with Arabic' ((($MainText -match 'btnDtGuided\s*=\s*\{ Start-DtGuided \}') -and ($MainText -match 'btnDtCompare\s*=\s*\{ Show-DtCompare \}') -and ($XamlNames -contains 'btnDtGuided') -and ($XamlNames -contains 'btnDtCompare') -and ($DtLang -match 'Compare two saved tests') -and ($DtLang -match 'Hands-on tests')))
 Check 'tester: the bundle contains the hands-on window module' (($SingleText -match 'function Invoke-DtGuidedChecks') -and ($SingleText -match 'function Show-DtCompare'))
+Check 'lang: the bundle contains the translation functions' (($SingleText -match 'function Get-UiString') -and ($SingleText -match 'function ConvertTo-ArXaml') -and ($SingleText -match 'function Get-DtUiText'))
 
 # ---- theme toggle and hands-on window colours (fixes after the first run on Windows) ----
 $ThemeFn = [regex]::Match($MainText, '(?s)function Set-AppTheme \{.*?\r?\nfunction Switch-Theme').Value

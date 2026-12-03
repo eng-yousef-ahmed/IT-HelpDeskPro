@@ -7,13 +7,40 @@
 #   Dot-sourced by IT-HelpDeskPro.ps1 and inlined by build/bundle.py.
 # ==========================================================
 
+function Get-DtUiText {
+    # Hands-on window text in the active UI language. A few tester-only words are kept local so the shared language
+    # table's dialog meaning of the same word (e.g. "OK" on a dialog button) is not used for a port's test result.
+    param([string]$Text)
+
+    if ($script:LangCode -ne 'ar') { return $Text }
+    $Local = @{ 'OK' = 'شغال'; 'Bad' = 'مش شغال'; 'Skip' = 'تخطي'; 'Keys' = 'الأزرار' }
+    if ($Local.ContainsKey($Text)) { return $Local[$Text] }
+    try { return (Get-UiString $Text) } catch { return $Text }
+}
+
+function ConvertTo-DtUiResults {
+    # Translates the Name / Summary / Detail of hands-on test results into the active UI language.
+    # Done here (UI thread) because the shared result helpers also run in worker runspaces, which have no language table.
+    param($Results)
+
+    foreach ($R in @($Results)) {
+        if ($null -ne $R -and $null -ne $R.PSObject.Properties['Summary']) {
+            $R.Name = Get-DtUiText ([string]$R.Name)
+            $R.Summary = Get-DtUiText ([string]$R.Summary)
+            if (-not [string]::IsNullOrEmpty([string]$R.Detail)) { $R.Detail = Get-DtUiText ([string]$R.Detail) }
+        }
+    }
+    return @($Results)
+}
+
 function New-DtWindow {
     param([string]$Title, [double]$Width = 560, [double]$Height = 480)
 
     $W = New-Object System.Windows.Window
-    $W.Title = $Title; $W.Width = $Width; $W.Height = $Height
+    $W.Title = Get-DtUiText $Title; $W.Width = $Width; $W.Height = $Height
     $W.WindowStartupLocation = 'CenterScreen'
     $W.FontSize = 14
+    if ($script:LangCode -eq 'ar') { $W.FlowDirection = [System.Windows.FlowDirection]::RightToLeft }
     if ($null -ne $script:Window) { try { $W.Owner = $script:Window } catch { } }
     # A separate window does not see the main window's resources, so it gets its own copy of the current palette,
     # and its background and text colour are set directly. This is what keeps the text readable in Dark mode.
@@ -30,6 +57,7 @@ function Show-DtAsk {
     # Yes / No / Cancel question. Returns 'Yes', 'No' or 'Cancel'.
     param([string]$Text, [string]$Title = 'Device Tester')
 
+    $Text = Get-DtUiText $Text; $Title = Get-DtUiText $Title
     $R = [System.Windows.MessageBox]::Show($Text, $Title, [System.Windows.MessageBoxButton]::YesNoCancel, [System.Windows.MessageBoxImage]::Question)
     return [string]$R
 }
@@ -55,12 +83,12 @@ function Show-DtKeyboardTest {
 
     $Root = New-Object System.Windows.Controls.DockPanel
     $Info = New-Object System.Windows.Controls.TextBlock
-    $Info.Text = 'Press every key once. A key turns green when it is detected. Keys that stay grey are not working. (Fn, Windows, Delete and similar keys are optional.)'
+    $Info.Text = Get-DtUiText 'Press every key once. A key turns green when it is detected. Keys that stay grey are not working. (Fn, Windows, Delete and similar keys are optional.)'
     $Info.TextWrapping = 'Wrap'; $Info.Margin = '10'
     [System.Windows.Controls.DockPanel]::SetDock($Info, 'Top'); [void]$Root.Children.Add($Info)
 
     $Done = New-Object System.Windows.Controls.Button
-    $Done.Content = 'Finish'; $Done.Margin = '10'; $Done.Height = 34; $Done.Width = 120; $Done.HorizontalAlignment = 'Left'
+    $Done.Content = Get-DtUiText 'Finish'; $Done.Margin = '10'; $Done.Height = 34; $Done.Width = 120; $Done.HorizontalAlignment = 'Left'
     [System.Windows.Controls.DockPanel]::SetDock($Done, 'Bottom'); [void]$Root.Children.Add($Done)
 
     $Wrap = New-Object System.Windows.Controls.WrapPanel
@@ -103,7 +131,7 @@ function Show-DtScreenTest {
     $State = @{ I = 0 }
     $W.Background = [System.Windows.Media.Brushes]::Black
     $Hint = New-Object System.Windows.Controls.TextBlock
-    $Hint.Text = 'Look for dead pixels, bright dots, lines, stains or flicker. Click or press Space for the next colour. Esc finishes.'
+    $Hint.Text = Get-DtUiText 'Look for dead pixels, bright dots, lines, stains or flicker. Click or press Space for the next colour. Esc finishes.'
     $Hint.Foreground = [System.Windows.Media.Brushes]::Gray; $Hint.Background = [System.Windows.Media.Brushes]::Black
     $Hint.VerticalAlignment = 'Bottom'; $Hint.HorizontalAlignment = 'Center'; $Hint.Margin = '0,0,0,20'; $Hint.Padding = '8'
     $W.Content = $Hint
@@ -128,11 +156,11 @@ function Show-DtTouchpadTest {
     $S = @{ Moves = 0; Left = 0; Right = 0; Last = $null }
     $Root = New-Object System.Windows.Controls.DockPanel
     $T = New-Object System.Windows.Controls.TextBlock
-    $T.Text = 'Draw on the white area with the touchpad. Click the left button and the right button at least once. Then press Finish.'
+    $T.Text = Get-DtUiText 'Draw on the white area with the touchpad. Click the left button and the right button at least once. Then press Finish.'
     $T.TextWrapping = 'Wrap'; $T.Margin = '10'
     [System.Windows.Controls.DockPanel]::SetDock($T, 'Top'); [void]$Root.Children.Add($T)
     $Done = New-Object System.Windows.Controls.Button
-    $Done.Content = 'Finish'; $Done.Margin = '10'; $Done.Height = 34; $Done.Width = 120; $Done.HorizontalAlignment = 'Left'
+    $Done.Content = Get-DtUiText 'Finish'; $Done.Margin = '10'; $Done.Height = 34; $Done.Width = 120; $Done.HorizontalAlignment = 'Left'
     [System.Windows.Controls.DockPanel]::SetDock($Done, 'Bottom'); [void]$Root.Children.Add($Done)
     $Cv = New-Object System.Windows.Controls.Canvas
     $Cv.Background = [System.Windows.Media.Brushes]::White; $Cv.Margin = '10'
@@ -150,16 +178,16 @@ function Show-DtTouchpadTest {
         }
         $S.Last = $P; $S.Moves = $S.Moves + 1
     }.GetNewClosure())
-    $Cv.Add_MouseLeftButtonDown({ $S.Left = $S.Left + 1; $T.Text = ('Left clicks: {0}   Right clicks: {1}' -f $S.Left, $S.Right) }.GetNewClosure())
-    $Cv.Add_MouseRightButtonDown({ $S.Right = $S.Right + 1; $T.Text = ('Left clicks: {0}   Right clicks: {1}' -f $S.Left, $S.Right) }.GetNewClosure())
+    $Cv.Add_MouseLeftButtonDown({ $S.Left = $S.Left + 1; $T.Text = (Get-DtUiText ('Left clicks: {0}   Right clicks: {1}' -f $S.Left, $S.Right)) }.GetNewClosure())
+    $Cv.Add_MouseRightButtonDown({ $S.Right = $S.Right + 1; $T.Text = (Get-DtUiText ('Left clicks: {0}   Right clicks: {1}' -f $S.Left, $S.Right)) }.GetNewClosure())
     $Done.Add_Click({ $W.Close() }.GetNewClosure())
     [void]$W.ShowDialog()
 
     if ($S.Moves -eq 0 -and $S.Left -eq 0 -and $S.Right -eq 0) { return (New-TestResult 'Touchpad' 'Touchpad' 'SKIPPED' 'No input was made, so the touchpad was not tested.' '' 'user test') }
     $Miss = New-Object System.Collections.Generic.List[string]
-    if ($S.Moves -lt 20) { $Miss.Add('movement') }
-    if ($S.Left -lt 1) { $Miss.Add('left click') }
-    if ($S.Right -lt 1) { $Miss.Add('right click') }
+    if ($S.Moves -lt 20) { $Miss.Add((Get-DtUiText 'movement')) }
+    if ($S.Left -lt 1) { $Miss.Add((Get-DtUiText 'left click')) }
+    if ($S.Right -lt 1) { $Miss.Add((Get-DtUiText 'right click')) }
     if ($Miss.Count -eq 0) { return (New-TestResult 'Touchpad' 'Touchpad' 'PASS' ('Movement and both buttons worked (left {0}, right {1}).' -f $S.Left, $S.Right) '' 'user test') }
     return (New-TestResult 'Touchpad' 'Touchpad' 'WARN' ('Not detected: ' + ($Miss -join ', ') + '. This may also be a mouse and not the touchpad.') '' 'user test')
 }
@@ -220,15 +248,16 @@ function Show-DtMicTest {
 }
 
 function Show-DtPortsTest {
-    $Names = @('USB-A port 1', 'USB-A port 2', 'USB-C port', 'HDMI / video out', 'Headphone jack', 'Card reader', 'Ethernet (LAN)', 'Charging port')
+    $Names = @('USB-A port 1', 'USB-A port 2', 'USB-C port', 'HDMI / video out', 'Headphone jack', 'Card reader', 'Ethernet (LAN)', 'Charging port') | ForEach-Object { Get-DtUiText $_ }
+    $LblSkip = Get-DtUiText 'Skip'; $LblOk = Get-DtUiText 'OK'; $LblBad = Get-DtUiText 'Bad'
     $W = New-DtWindow 'Ports test' 520 520
     $Root = New-Object System.Windows.Controls.DockPanel
     $T = New-Object System.Windows.Controls.TextBlock
-    $T.Text = 'Plug a USB stick, headphones, a cable or a charger into each port and see if it works. Choose OK, Bad, or Skip for a port that does not exist or that you did not test.'
+    $T.Text = Get-DtUiText 'Plug a USB stick, headphones, a cable or a charger into each port and see if it works. Choose OK, Bad, or Skip for a port that does not exist or that you did not test.'
     $T.TextWrapping = 'Wrap'; $T.Margin = '10'
     [System.Windows.Controls.DockPanel]::SetDock($T, 'Top'); [void]$Root.Children.Add($T)
     $Done = New-Object System.Windows.Controls.Button
-    $Done.Content = 'Finish'; $Done.Margin = '10'; $Done.Height = 34; $Done.Width = 120; $Done.HorizontalAlignment = 'Left'
+    $Done.Content = Get-DtUiText 'Finish'; $Done.Margin = '10'; $Done.Height = 34; $Done.Width = 120; $Done.HorizontalAlignment = 'Left'
     [System.Windows.Controls.DockPanel]::SetDock($Done, 'Bottom'); [void]$Root.Children.Add($Done)
     $Grid = New-Object System.Windows.Controls.StackPanel
     $Grid.Margin = '10'
@@ -238,7 +267,7 @@ function Show-DtPortsTest {
         $Row.Margin = '0,4,0,4'
         $Cb = New-Object System.Windows.Controls.ComboBox
         $Cb.Width = 100
-        foreach ($O in @('Skip', 'OK', 'Bad')) { [void]$Cb.Items.Add($O) }
+        foreach ($O in @($LblSkip, $LblOk, $LblBad)) { [void]$Cb.Items.Add($O) }
         $Cb.SelectedIndex = 0
         [System.Windows.Controls.DockPanel]::SetDock($Cb, 'Right'); [void]$Row.Children.Add($Cb)
         $Lb = New-Object System.Windows.Controls.TextBlock
@@ -254,7 +283,8 @@ function Show-DtPortsTest {
 
     $Items = foreach ($N in $Names) {
         $O = 'NA'
-        switch ([string]$Boxes[$N].SelectedItem) { 'OK' { $O = 'OK' } 'Bad' { $O = 'Bad' } }
+        $Sel = [string]$Boxes[$N].SelectedItem
+        if ($Sel -eq $LblOk) { $O = 'OK' } elseif ($Sel -eq $LblBad) { $O = 'Bad' }
         [pscustomobject]@{ Name = $N; Outcome = $O }
     }
     $R = Get-PortTestResult $Items
@@ -273,18 +303,18 @@ function Show-DtPhysicalChecklist {
     $W = New-DtWindow 'Physical inspection' 560 560
     $Root = New-Object System.Windows.Controls.DockPanel
     $T = New-Object System.Windows.Controls.TextBlock
-    $T.Text = 'Look at the device. Tick every problem you see. Leave everything empty if you see none, then press Finish.'
+    $T.Text = Get-DtUiText 'Look at the device. Tick every problem you see. Leave everything empty if you see none, then press Finish.'
     $T.TextWrapping = 'Wrap'; $T.Margin = '10'
     [System.Windows.Controls.DockPanel]::SetDock($T, 'Top'); [void]$Root.Children.Add($T)
     $Done = New-Object System.Windows.Controls.Button
-    $Done.Content = 'Finish'; $Done.Margin = '10'; $Done.Height = 34; $Done.Width = 120; $Done.HorizontalAlignment = 'Left'
+    $Done.Content = Get-DtUiText 'Finish'; $Done.Margin = '10'; $Done.Height = 34; $Done.Width = 120; $Done.HorizontalAlignment = 'Left'
     [System.Windows.Controls.DockPanel]::SetDock($Done, 'Bottom'); [void]$Root.Children.Add($Done)
     $Sp = New-Object System.Windows.Controls.StackPanel
     $Sp.Margin = '10'
     $Boxes = @{}
     foreach ($I in $Items) {
         $C = New-Object System.Windows.Controls.CheckBox
-        $C.Content = $I[1]; $C.Margin = '0,5,0,5'
+        $C.Content = Get-DtUiText $I[1]; $C.Margin = '0,5,0,5'
         $Boxes[$I[0]] = $C
         [void]$Sp.Children.Add($C)
     }
@@ -307,7 +337,7 @@ function Invoke-DtGuidedChecks {
     )
     foreach ($S in $Steps) {
         try { foreach ($R in @(& $S[1])) { if ($null -ne $R -and $null -ne $R.PSObject.Properties['Status']) { $Out.Add($R) } } }
-        catch { $Out.Add((New-TestResult 'Windows' ('Hands-on test: ' + $S[0]) 'UNABLE' ('This test window stopped with an error: ' + $_.Exception.Message))) }
+        catch { $Out.Add((New-TestResult 'Windows' (Get-DtUiText ('Hands-on test: ' + $S[0])) 'UNABLE' (Get-DtUiText ('This test window stopped with an error: ' + $_.Exception.Message)))) }
     }
-    return @($Out.ToArray())
+    return @(ConvertTo-DtUiResults $Out.ToArray())
 }

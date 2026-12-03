@@ -3865,7 +3865,7 @@ function Set-Status {
         [switch]$Busy
     )
 
-    if ($null -ne $script:UI.txtStatus) { $script:UI.txtStatus.Text = $Text }
+    if ($null -ne $script:UI.txtStatus) { $script:UI.txtStatus.Text = (Get-UiString $Text) }
 
     if ($null -ne $script:UI.progressMain) {
         if ($Busy) { $script:UI.progressMain.Visibility = [System.Windows.Visibility]::Visible }
@@ -3882,6 +3882,7 @@ function Add-Output {
 
     $Control = $script:UI[$Box]
     if ($null -eq $Control) { return }
+    $Text = Get-UiString $Text
 
     # The first message replaces the "results will appear here" placeholder.
     if ($Control.Tag -eq 'placeholder') {
@@ -3912,6 +3913,8 @@ function Show-AppMessage {
         [string]$Icon = 'Information'
     )
 
+    $Text = Get-UiString $Text
+    $Title = Get-UiString $Title
     $Image = [System.Windows.MessageBoxImage]$Icon
 
     if ($null -ne $script:Window) {
@@ -3930,6 +3933,8 @@ function Confirm-AppAction {
     )
 
     if (-not $Force -and -not [bool]$script:Settings.ConfirmActions) { return $true }
+    $Message = Get-UiString $Message
+    $Title = Get-UiString $Title
 
     $Answer = [System.Windows.MessageBox]::Show(
         $script:Window, $Message, $Title,
@@ -3945,7 +3950,7 @@ function Test-AdminOrWarn {
 
     if ($script:IsAdmin) { return $true }
 
-    Show-AppMessage ("'{0}' needs Administrator rights.`n`nUse 'Restart as Administrator' at the top of the window." -f $Action) 'Administrator required' 'Warning'
+    Show-AppMessage ("'{0}' needs Administrator rights.`n`nUse 'Restart as Administrator' at the top of the window." -f (Get-UiString $Action)) 'Administrator required' 'Warning'
     return $false
 }
 
@@ -4042,19 +4047,20 @@ function Show-PasswordDialog {
 </Window>
 '@
 
-    $Dialog = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $DialogXaml))
-    $Dialog.Title = $Title
+    $Dialog = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml](ConvertTo-ArXaml $DialogXaml.OuterXml))))
+    $Dialog.Title = Get-UiString $Title
     $Dialog.Owner = $script:Window
+    if ($script:LangCode -eq 'ar') { $Dialog.FlowDirection = [System.Windows.FlowDirection]::RightToLeft }
 
-    $Label  = $Dialog.FindName('lblPrompt'); $Label.Text = $Prompt
+    $Label  = $Dialog.FindName('lblPrompt'); $Label.Text = Get-UiString $Prompt
     $Pw1    = $Dialog.FindName('pw1')
     $Pw2    = $Dialog.FindName('pw2')
     $ErrorL = $Dialog.FindName('lblError')
     $Ok     = $Dialog.FindName('btnOk')
 
     $Ok.Add_Click({
-        if ($Pw1.Password.Length -lt 1) { $ErrorL.Text = 'Enter a password.'; return }
-        if ($Pw1.Password -ne $Pw2.Password) { $ErrorL.Text = 'The passwords do not match.'; return }
+        if ($Pw1.Password.Length -lt 1) { $ErrorL.Text = Get-UiString 'Enter a password.'; return }
+        if ($Pw1.Password -ne $Pw2.Password) { $ErrorL.Text = Get-UiString 'The passwords do not match.'; return }
         $Dialog.DialogResult = $true
     }.GetNewClosure())
 
@@ -4315,6 +4321,8 @@ function Invoke-AppTask {
         $Extra = $null
     )
 
+    $Title = Get-UiString $Title
+
     $Context = @{ Box = $Box; Title = $Title; After = $After; Extra = $Extra }
 
     $Started = Start-AppOperation -Name $Name -Worker $Worker -Arguments $Arguments `
@@ -4472,7 +4480,7 @@ $script:FixButtons = @('btnFixRun')
 $script:LastFix = $null
 
 function Update-FixList {
-    $script:UI.dgFixes.ItemsSource = ConvertTo-DataView $script:Playbooks @('Id', 'Name', 'Desc')
+    $script:UI.dgFixes.ItemsSource = ConvertTo-DataView @($script:Playbooks | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Name = (Get-UiString ([string]$_.Name)); Desc = (Get-UiString ([string]$_.Desc)) } }) @('Id', 'Name', 'Desc')
 }
 
 function Start-QuickFix {
@@ -4502,7 +4510,7 @@ function Add-FixToLog {
     if ($null -eq $script:LastFix) { Show-AppMessage 'Run a quick fix first.' 'Quick fixes' 'Information'; return }
 
     $script:UI.txtLogIssue.Text  = [string]$script:LastFix.Name
-    $script:UI.txtLogAction.Text = 'Ran the quick fix "{0}" (see the result in IT Help Desk Pro).' -f $script:LastFix.Name
+    $script:UI.txtLogAction.Text = Get-UiString ('Ran the quick fix "{0}" (see the result in IT Help Desk Pro).' -f $script:LastFix.Name)
     $script:UI.rbLogDone.IsChecked = $true
     Show-AppPage 'Log'
     Set-Status 'The fix was copied to the Service Log form. Press Add Entry to save it.'
@@ -4856,7 +4864,7 @@ $script:AdaptersComplete = {
 $script:NetCmdButtons = @('btnNetTracert', 'btnNetPing4', 'btnNetPing6', 'btnNetTracert4', 'btnNetTracert6', 'btnNetTracert6Dns')
 
 function Start-AdapterScan {
-    $script:UI.txtNetworkAdapters.Text = 'Loading network adapters...'
+    $script:UI.txtNetworkAdapters.Text = Get-UiString 'Loading network adapters...'
     Add-Output 'txtNetworkOutput' 'Adapter scan started. You can keep using the application.'
 
     [void](Start-AppOperation -Name 'Adapters' -Worker 'Invoke-WorkerAdapters' `
@@ -5615,7 +5623,7 @@ $script:DomainComplete = {
     param($Result, $Context)
 
     if ($Result.Ok) { $script:UI.txtDomainInfo.Text = [string]$Result.Text }
-    else            { $script:UI.txtDomainInfo.Text = 'Unable to read domain information:' + "`r`n" + $Result.Message }
+    else            { $script:UI.txtDomainInfo.Text = Get-UiString ('Unable to read domain information:' + "`r`n" + $Result.Message) }
 }
 
 $script:DomainButtons = @('btnWhoami', 'btnGpUpdate', 'btnGpResult', 'btnSecureChannel', 'btnAdLookup')
@@ -5635,7 +5643,7 @@ $script:UsersComplete = {
 $script:UserButtons = @('btnToggleUser', 'btnResetPassword')
 
 function Start-DomainInfo {
-    $script:UI.txtDomainInfo.Text = 'Loading domain information...'
+    $script:UI.txtDomainInfo.Text = Get-UiString 'Loading domain information...'
 
     [void](Start-AppOperation -Name 'DomainInfo' -Worker 'Invoke-WorkerDomainInfo' -OnComplete $script:DomainComplete `
         -Buttons @('btnDomainRefresh') -StatusText 'Reading domain information...')
@@ -5904,9 +5912,9 @@ function Update-OptGrid {
         [pscustomobject]@{
             Selected    = $script:OptSelected.ContainsKey([string]$Item.id)
             Id          = [string]$Item.id
-            Name        = [string]$Item.name
+            Name        = (Get-UiString ([string]$Item.name))
             Status      = $Status
-            Description = [string]$Item.desc
+            Description = (Get-UiString ([string]$Item.desc))
         }
     }
 
@@ -5942,7 +5950,7 @@ function Start-OptRun {
 
     if ($Items.Count -eq 0) { Show-AppMessage 'Tick at least one item first.' 'Windows Optimizer' 'Information'; return }
 
-    $Names = @($Items | Select-Object -First 15 | ForEach-Object { '- ' + [string]$_.name })
+    $Names = @($Items | Select-Object -First 15 | ForEach-Object { '- ' + (Get-UiString ([string]$_.name)) })
     if ($Items.Count -gt 15) { $Names += ('... and {0} more' -f ($Items.Count - 15)) }
 
     $Caution = @($Items | Where-Object { $_.group -eq 'Advanced' -or $_.group -eq 'Debloat' }).Count
@@ -5951,7 +5959,7 @@ function Start-OptRun {
     if ($Mode -eq 'undo') { $Verb = 'Undo' }
 
     $Text = "{0} {1} item(s)?`n`n{2}" -f $Verb, $Items.Count, ($Names -join "`n")
-    if ($Caution -gt 0 -and $Mode -ne 'undo') { $Text += "`n`n$Caution item(s) are in the Advanced / Remove Apps groups and change deeper parts of Windows. A restart may be needed." }
+    if ($Caution -gt 0 -and $Mode -ne 'undo') { $Text += "`n`n" + (Get-UiString ('{0} item(s) are in the Advanced / Remove Apps groups and change deeper parts of Windows. A restart may be needed.' -f $Caution)) }
 
     if (-not (Confirm-AppAction $Text ($Verb + ' changes') -Force)) { return }
 
@@ -6113,16 +6121,17 @@ function Show-LocalAppDialog {
   </StackPanel>
 </Window>
 '@
-    $Win = [System.Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml]$Xaml)))
+    $Win = [System.Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml](ConvertTo-ArXaml $Xaml))))
     if ($null -ne $script:Window) { $Win.Owner = $script:Window }
+    if ($script:LangCode -eq 'ar') { $Win.FlowDirection = [System.Windows.FlowDirection]::RightToLeft }
 
     $Name = $Win.FindName('dName'); $PathBox = $Win.FindName('dPath'); $ArgBox = $Win.FindName('dArgs'); $DescBox = $Win.FindName('dDesc'); $IconBox = $Win.FindName('dIcon'); $CopyBox = $Win.FindName('dCopy'); $CopyDirBox = $Win.FindName('dCopyDir')
     $Holder = @{ Value = $null }
 
     $Win.FindName('dBrowse').Add_Click({
         $D = New-Object Microsoft.Win32.OpenFileDialog
-        $D.Title = 'Choose the installer'
-        $D.Filter = 'Installers|*.exe;*.msi;*.bat;*.cmd|All files|*.*'
+        $D.Title = Get-UiString 'Choose the installer'
+        $D.Filter = Get-UiString 'Installers|*.exe;*.msi;*.bat;*.cmd|All files|*.*'
         if ($D.ShowDialog() -eq $true) {
             $PathBox.Text = $D.FileName
             if ($Name.Text.Trim() -eq '') { $Name.Text = [IO.Path]::GetFileNameWithoutExtension($D.FileName) }
@@ -6131,14 +6140,14 @@ function Show-LocalAppDialog {
 
     $Win.FindName('dIconBrowse').Add_Click({
         $D = New-Object Microsoft.Win32.OpenFileDialog
-        $D.Title = 'Choose an icon (optional)'
-        $D.Filter = 'Icon sources|*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.exe|All files|*.*'
+        $D.Title = Get-UiString 'Choose an icon (optional)'
+        $D.Filter = Get-UiString 'Icon sources|*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.exe|All files|*.*'
         if ($D.ShowDialog() -eq $true) { $IconBox.Text = $D.FileName }
     }.GetNewClosure())
 
     $Win.FindName('dOk').Add_Click({
         if ($Name.Text.Trim() -eq '' -or $PathBox.Text.Trim() -eq '') {
-            [void][System.Windows.MessageBox]::Show($Win, 'Enter the name and choose the installer file.', 'Add Local Program')
+            [void][System.Windows.MessageBox]::Show($Win, (Get-UiString 'Enter the name and choose the installer file.'), (Get-UiString 'Add Local Program'))
             return
         }
         $Holder.Value = @{ Name = $Name.Text.Trim(); Path = $PathBox.Text.Trim().Trim('"'); Args = $ArgBox.Text.Trim(); Desc = $DescBox.Text.Trim(); Icon = $IconBox.Text.Trim().Trim('"'); Copy = [bool]$CopyBox.IsChecked; CopyDir = [bool]$CopyDirBox.IsChecked }
@@ -6236,7 +6245,7 @@ function Update-AppGrid {
             Id          = [string]$App.id
             Name        = [string]$App.name
             Category    = [string]$App.cat
-            Description = [string]$App.desc
+            Description = (Get-UiString ([string]$App.desc))
             IconData    = [string]$App.icon
         }
     }
@@ -6421,7 +6430,7 @@ function Update-PanelButtons {
 
     foreach ($Item in @((Get-Catalog).panels)) {
         $Button = New-Object System.Windows.Controls.Button
-        $Button.Content = [string]$Item.name
+        $Button.Content = Get-UiString ([string]$Item.name)
         $Button.Tag     = [string]$Item.cmd
         $Button.Height  = 32
         $Button.Margin  = New-Object System.Windows.Thickness(0, 0, 8, 8)
@@ -6455,7 +6464,7 @@ function Update-TweakCommandButtons {
 
     if ($Saved.Count -eq 0) {
         $Hint = New-Object System.Windows.Controls.TextBlock
-        $Hint.Text = 'No saved commands yet. Add one from the Custom Commands page and it will appear here.'
+        $Hint.Text = Get-UiString 'No saved commands yet. Add one from the Custom Commands page and it will appear here.'
         $Hint.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'BrushLabel')
         [void]$Panel.Children.Add($Hint)
         return
@@ -6760,7 +6769,7 @@ function Update-ReportList {
 
     $script:UI.dgReports.ItemsSource = ConvertTo-DataView $Rows @('Name', 'Modified', 'Size', 'Path')
 
-    if ($Rows.Count -eq 0) { $script:UI.txtReportPreview.Text = 'No files in: ' + $Folder }
+    if ($Rows.Count -eq 0) { $script:UI.txtReportPreview.Text = Get-UiString ('No files in: ' + $Folder) }
     else                   { $script:UI.txtReportPreview.Text = ('{0} file(s) in {1}. Select one to preview it.' -f $Rows.Count, $Folder) }
 }
 
@@ -6828,6 +6837,7 @@ $script:LangJsonB64 = $null
 $script:LangTable = $null
 $script:LangOrig  = @{}
 $script:LangCode  = 'en'
+$script:LangPatterns = $null
 
 function Get-LangTable {
     if ($null -ne $script:LangTable) { return $script:LangTable }
@@ -6847,6 +6857,52 @@ function Get-LangTable {
 
     $script:LangTable = $Table
     return $Table
+}
+
+function Get-UiString {
+    # Runtime text (messages, status line, dialogs, list contents): the Arabic text when the program is in Arabic and the table
+    # knows it, otherwise the text unchanged. Table keys with {0} {1} ... are templates, so a message with a name or a number
+    # inside is translated too. Never throws; unknown text stays as it is.
+    param([string]$Text)
+
+    if ($script:LangCode -ne 'ar' -or [string]::IsNullOrEmpty($Text)) { return $Text }
+    try {
+        $Table = Get-LangTable
+        if ($Table.ContainsKey($Text)) { return [string]$Table[$Text] }
+        if ($null -eq $script:LangPatterns) {
+            $List = New-Object System.Collections.Generic.List[object]
+            foreach ($Kv in $Table.GetEnumerator()) {
+                $K = [string]$Kv.Key
+                if ($K -notmatch '\{\d\}') { continue }
+                $Parts = [regex]::Split([string]$K, '\{\d\}')
+                $Rx = '^' + (($Parts | ForEach-Object { [regex]::Escape($_) }) -join '(.*?)') + '$'
+                $List.Add([pscustomobject]@{ Prefix = [string]$Parts[0]; Rx = (New-Object System.Text.RegularExpressions.Regex ($Rx, [System.Text.RegularExpressions.RegexOptions]::Singleline)); Ar = [string]$Table[$K]; Len = $K.Length })
+            }
+            $script:LangPatterns = @($List | Sort-Object Len -Descending)
+        }
+        foreach ($P in $script:LangPatterns) {
+            if ($P.Prefix -and -not $Text.StartsWith($P.Prefix)) { continue }
+            $M = $P.Rx.Match($Text)
+            if (-not $M.Success) { continue }
+            $Out = $P.Ar
+            for ($I = 1; $I -lt $M.Groups.Count; $I++) { $Out = $Out.Replace('{' + ($I - 1) + '}', $M.Groups[$I].Value) }
+            return $Out
+        }
+    }
+    catch { }
+    return $Text
+}
+
+function ConvertTo-ArXaml {
+    # Translates the Text / Content / Title / Header / ToolTip attributes of a small inline-XAML dialog before it is
+    # loaded. Only for the dialogs built from a XAML string in code; the main window goes through Set-UiLanguage instead.
+    param([string]$Xaml)
+
+    if ($script:LangCode -ne 'ar') { return $Xaml }
+    return [regex]::Replace($Xaml, '(Text|Content|Title|Header|ToolTip)="([^"{}&<]+)"', {
+        param($M)
+        return ($M.Groups[1].Value + '="' + (Get-UiString $M.Groups[2].Value) + '"')
+    })
 }
 
 function Set-LangText {
@@ -6874,7 +6930,7 @@ function Set-LangText {
     if ($ToArabic -and $Table.ContainsKey($English)) { $New = [string]$Table[$English] }
 
     if ($New -ne $Current) {
-        if ($Prop -eq 'Header') { $Owner.Header = $New } elseif ($Prop -eq 'Text') { $Owner.Text = $New } else { $Owner.Content = $New }
+        if ($Prop -eq 'Header') { $Owner.Header = $New } elseif ($Prop -eq 'Text') { $Owner.Text = $New } elseif ($Prop -eq 'ToolTip') { $Owner.ToolTip = $New } else { $Owner.Content = $New }
     }
 }
 
@@ -6892,6 +6948,9 @@ function Set-LangOnElement {
     elseif ($El -is [System.Windows.Controls.ContentControl] -and $El.Content -is [string]) {
         Set-LangText $El 'Content' ([string]$El.Content) $Table $ToArabic
     }
+
+    if ($El -is [System.Windows.FrameworkElement] -and $El.ToolTip -is [string] -and -not [string]::IsNullOrEmpty([string]$El.ToolTip)) { Set-LangText $El 'ToolTip' ([string]$El.ToolTip) $Table $ToArabic }
+    if ($El -is [System.Windows.Controls.HeaderedContentControl] -and $El.Header -is [string]) { Set-LangText $El 'Header' ([string]$El.Header) $Table $ToArabic }
 
     if ($El -is [System.Windows.Controls.DataGrid]) {
         foreach ($Col in @($El.Columns)) {
@@ -6913,6 +6972,13 @@ function Set-UiLanguage {
 
     Set-LangOnElement $script:Window $Table ($Code -eq 'ar')
     $script:LangCode = $Code
+    # lists built from the program's own data (quick fixes, optimizer, programs) are rebuilt in the new language
+    foreach ($Pair in @(@('Fixes', 'Update-FixList'), @('Optimizer', 'Update-OptGrid'), @('Programs', 'Update-AppGrid'))) {
+        try { if ($script:PageLoaded -and $script:PageLoaded.ContainsKey($Pair[0])) { & $Pair[1] } } catch { }
+    }
+    # buttons built from catalog data or saved commands are rebuilt too (their text comes from code, not XAML)
+    try { if ($null -ne $script:UI['wpPanels'] -and $script:UI['wpPanels'].Children.Count -gt 0) { $script:UI['wpPanels'].Children.Clear(); Update-PanelButtons } } catch { }
+    try { if ($null -ne $script:UI['wpTweakCommands'] -and $script:UI['wpTweakCommands'].Children.Count -gt 0) { Update-TweakCommandButtons } } catch { }
 
     # The translation must never change the name or the founder credit.
     Assert-FounderMark
@@ -6989,8 +7055,8 @@ function Switch-Theme {
     $Ok = Set-AppTheme $New
     $script:Settings.Theme = $script:ThemeName
     try { Save-AppSettings -Settings $script:Settings } catch { }
-    if ($Ok) { Set-Status ('Theme: ' + $script:ThemeName) }
-    else { Show-AppMessage ('The ' + $New + ' theme was not fully applied. Reason: ' + $script:ThemeError) 'IT Help Desk Pro' 'Warning' }
+    if ($Ok) { Set-Status ((Get-UiString 'Theme: {0}') -f (Get-UiString $script:ThemeName)) }
+    else { Show-AppMessage ('The {0} theme was not fully applied. Reason: {1}' -f (Get-UiString $New), $script:ThemeError) 'IT Help Desk Pro' 'Warning' }
 }
 
 function ConvertTo-NormalVersion {
@@ -7722,11 +7788,11 @@ function Start-ITHelpDeskApp {
 
     if ($script:IsAdmin) {
         $script:UI.bannerAdmin.Visibility = [System.Windows.Visibility]::Collapsed
-        $script:UI.txtPrivilege.Text = 'Administrator'
+        $script:UI.txtPrivilege.Text = Get-UiString 'Administrator'
     }
     else {
         $script:UI.bannerAdmin.Visibility = [System.Windows.Visibility]::Visible
-        $script:UI.txtPrivilege.Text = 'Standard user'
+        $script:UI.txtPrivilege.Text = Get-UiString 'Standard user'
     }
 
     Initialize-Branding -XamlText $XamlText
