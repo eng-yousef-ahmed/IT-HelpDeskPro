@@ -13,6 +13,7 @@
 param(
     [string]$ExePath = (Join-Path $PSScriptRoot 'IT-HelpDeskPro.exe'),
     [string]$PfxPath,
+    [SecureString]$PfxPassword,
     [switch]$CreateSelfSigned
 )
 
@@ -23,7 +24,8 @@ if (-not (Test-Path -LiteralPath $ExePath)) { throw "Exe not found: $ExePath" }
 $Cert = $null
 
 if ($PfxPath) {
-    $Password = Read-Host 'Certificate password' -AsSecureString
+    $Password = $PfxPassword
+    if ($null -eq $Password) { $Password = Read-Host 'Certificate password' -AsSecureString }
     $Cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($PfxPath, $Password)
 }
 elseif ($CreateSelfSigned) {

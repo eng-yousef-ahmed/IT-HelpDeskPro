@@ -1,0 +1,110 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 10.1.0, without leading v)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, hash & publish release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $v = "${{ inputs.version }}".Trim().TrimStart('v')
+          } else {
+            $v = "${{ github.ref_name }}".Trim().TrimStart('v')
+          }
+          if ($v -notmatch '^\d+\.\d+(\.\d+)?$') {
+            throw "Invalid version '$v'. Expected X.Y or X.Y.Z."
+          }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Release version: $v"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Pillow
+        run: python -m pip install --disable-pip-version-check Pillow
+
+      - name: Rebuild single-file bundle
+        run: python build/bundle.py
+
+      - name: Run static checks (PowerShell 5.1)
+        shell: powershell
+        run: ./tests/Check-Static.ps1
+
+      - name: Compile IT-HelpDeskPro.exe
+        shell: powershell
+        run: ./build/Build-Exe.ps1 -NonInteractive -Version "${{ steps.ver.outputs.version }}" -OutputFile "dist/IT-HelpDeskPro.exe"
+
+      - name: Sign executable (when secrets are configured)
+        shell: powershell
+        env:
+          CODESIGN_PFX_B64: ${{ secrets.CODESIGN_PFX_B64 }}
+          CODESIGN_PASSWORD: ${{ secrets.CODESIGN_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CODESIGN_PFX_B64) -or [string]::IsNullOrWhiteSpace($env:CODESIGN_PASSWORD)) {
+            Write-Host "Code-signing secrets not configured; publishing unsigned executable."
+            exit 0
+          }
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'codesign.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:CODESIGN_PFX_B64))
+            $sec = ConvertTo-SecureString -String $env:CODESIGN_PASSWORD -AsPlainText -Force
+            ./build/Sign-Exe.ps1 -ExePath "dist/IT-HelpDeskPro.exe" -PfxPath $pfxPath -PfxPassword $sec
+          }
+          finally {
+            Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Generate update metadata and SHA256 files
+        shell: pwsh
+        run: |
+          $exe = 'dist/IT-HelpDeskPro.exe'
+          $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText('dist/IT-HelpDeskPro.exe.sha256', "$hash  IT-HelpDeskPro.exe", (New-Object Text.UTF8Encoding($false)))
+          [IO.File]::WriteAllText('dist/SHA256SUMS.txt', "$hash  IT-HelpDeskPro.exe`n", (New-Object Text.UTF8Encoding($false)))
+          [IO.File]::WriteAllText('dist/version.txt', "${{ steps.ver.outputs.version }}", (New-Object Text.UTF8Encoding($false)))
+          $cl = Get-Content -LiteralPath 'CHANGELOG.md' -Raw -Encoding UTF8
+          $notes = "Release ${{ steps.ver.outputs.version }}"
+          $esc = [regex]::Escape("${{ steps.ver.outputs.version }}")
+          $m = [regex]::Match($cl, "(?ms)^##\s+$esc[^\r\n]*\r?\n(.*?)(?=^##\s|\z)")
+          if ($m.Success -and -not [string]::IsNullOrWhiteSpace($m.Groups[1].Value)) {
+            $notes = $m.Groups[1].Value.Trim()
+          }
+          [IO.File]::WriteAllText('dist/notes.txt', $notes, (New-Object Text.UTF8Encoding($false)))
+          Write-Host "SHA256: $hash"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: IT Help Desk Pro v${{ steps.ver.outputs.version }}
+          body_path: dist/notes.txt
+          generate_release_notes: true
+          files: |
+            dist/IT-HelpDeskPro.exe
+            dist/IT-HelpDeskPro.exe.sha256
+            dist/SHA256SUMS.txt
+            dist/version.txt
+            dist/notes.txt
