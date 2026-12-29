@@ -3560,12 +3560,44 @@
  ],
  "panels": [
   {
+   "name": "Certificates",
+   "cmd": "certmgr.msc"
+  },
+  {
    "name": "Computer Management",
    "cmd": "compmgmt.msc"
   },
   {
    "name": "Control Panel",
    "cmd": "control"
+  },
+  {
+   "name": "Device Manager",
+   "cmd": "devmgmt.msc"
+  },
+  {
+   "name": "DirectX Diagnostics",
+   "cmd": "dxdiag.exe"
+  },
+  {
+   "name": "Disk Cleanup",
+   "cmd": "cleanmgr.exe"
+  },
+  {
+   "name": "Disk Management",
+   "cmd": "diskmgmt.msc"
+  },
+  {
+   "name": "Event Viewer",
+   "cmd": "eventvwr.msc"
+  },
+  {
+   "name": "Group Policy Editor",
+   "cmd": "gpedit.msc"
+  },
+  {
+   "name": "Local Users & Groups",
+   "cmd": "lusrmgr.msc"
   },
   {
    "name": "Mouse Properties",
@@ -3576,8 +3608,16 @@
    "cmd": "ncpa.cpl"
   },
   {
+   "name": "Performance Monitor",
+   "cmd": "perfmon.msc"
+  },
+  {
    "name": "Power Panel",
    "cmd": "powercfg.cpl"
+  },
+  {
+   "name": "Print Management",
+   "cmd": "printmanagement.msc"
   },
   {
    "name": "Printer Panel",
@@ -3592,16 +3632,40 @@
    "cmd": "intl.cpl"
   },
   {
+   "name": "Registry Editor",
+   "cmd": "regedit.exe"
+  },
+  {
+   "name": "Resource Monitor",
+   "cmd": "resmon.exe"
+  },
+  {
    "name": "Security and Maintenance",
    "cmd": "wscui.cpl"
+  },
+  {
+   "name": "Services",
+   "cmd": "services.msc"
+  },
+  {
+   "name": "Shared Folders",
+   "cmd": "fsmgmt.msc"
   },
   {
    "name": "Sound Settings",
    "cmd": "mmsys.cpl"
   },
   {
+   "name": "System Information",
+   "cmd": "msinfo32.exe"
+  },
+  {
    "name": "System Properties",
    "cmd": "sysdm.cpl"
+  },
+  {
+   "name": "Task Manager",
+   "cmd": "taskmgr.exe"
   },
   {
    "name": "Time and Date",
@@ -3614,6 +3678,10 @@
   {
    "name": "Windows Restore",
    "cmd": "rstrui.exe"
+  },
+  {
+   "name": "Windows Update",
+   "cmd": "ms-settings:windowsupdate"
   }
  ],
  "presets": {

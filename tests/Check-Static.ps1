@@ -1,4 +1,4 @@
-<#
+﻿<#
   Static + logic checks that run WITHOUT Windows (PowerShell 7 on Linux/macOS/Windows) and without changing anything.
   What it covers:
     1. Every .ps1 parses with the PowerShell parser (syntax only).
@@ -19,7 +19,7 @@ function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
 }
 
 # 1. syntax
-foreach ($F in Get-ChildItem -LiteralPath $Root -Recurse -Include *.ps1) {
+foreach ($F in Get-ChildItem -LiteralPath $Root -Recurse -Filter *.ps1 -File) {
     $T = $null; $E = $null
     [void][System.Management.Automation.Language.Parser]::ParseFile($F.FullName, [ref]$T, [ref]$E)
     Check ('parse ' + $F.FullName.Substring($Root.Length + 1)) ($E.Count -eq 0) (($E | Select-Object -First 1 | ForEach-Object { 'line ' + $_.Extent.StartLineNumber + ': ' + $_.Message }) -join '')
@@ -120,7 +120,7 @@ Check 'wpf: no parenthesised New-Object is stored straight into a Resources dict
 
 # 5b. full Arabic coverage: window texts, catalog data, quick fixes, tester windows, and the Get-UiString translator itself
 $XamlStatic = @([regex]::Matches($XamlText, '(?:Text|Content|ToolTip|Header)="([^"]+)"') | ForEach-Object { $_.Groups[1].Value.Replace('&amp;', '&') } | Select-Object -Unique)
-$LangSkip = @('IT HELP DESK PRO', 'IT Support Toolkit', 'v10.0', 'EN | عربي', 'Switch language / تغيير اللغة', '-', 'English', 'العربية', '8.8.8.8', 'google.com', 'tracert google.com', 'ping -4 google.com', 'ping -6 google.com', 'tracert -4 google.com', 'tracert -6 google.com', 'tracert -6 2001:4860:4860::8888', '22,80,443,445,3389,9100', '75')
+$LangSkip = @('IT HELP DESK PRO', 'IT Support Toolkit', 'v10.0', 'EN | عربي', 'Switch language / تغيير اللغة', '-', 'English', 'العربية', '8.8.8.8', 'google.com', 'tracert google.com', 'ping -4 google.com', 'ping -6 google.com', 'tracert -4 google.com', 'tracert -6 google.com', 'tracert -6 2001:4860:4860::8888', 'ipconfig /all', 'arp -a', 'route print', 'netstat -ano', '22,80,443,445,3389,9100', '75')
 $NoArStatic = @($XamlStatic | Where-Object { $_ -notmatch '^\{' -and $LangKeys -notcontains $_ -and $LangSkip -notcontains $_ })
 Check 'lang: every static window text has an Arabic entry' ($NoArStatic.Count -eq 0) (($NoArStatic | Select-Object -First 5) -join ' | ')
 $BadPh = @()
@@ -244,7 +244,10 @@ try {
     Check 'mirror: an existing Data file is never overwritten' ((Get-Content -LiteralPath $Target -Raw) -match '"Y"')
 }
 finally { $env:HOME = $OldHome; $env:LOCALAPPDATA = $OldLocal; Remove-Item -LiteralPath $BTmp -Recurse -Force -ErrorAction SilentlyContinue }
-Check 'Core/BuiltinCommands.json is valid and is a list' ((Get-Content -LiteralPath (Join-Path $Root 'Core/BuiltinCommands.json') -Raw | ConvertFrom-Json -NoEnumerate) -is [array])
+$BcRaw = Get-Content -LiteralPath (Join-Path $Root 'Core/BuiltinCommands.json') -Raw -Encoding UTF8
+$BcOk = $false
+try { $BcParsed = ConvertFrom-Json -InputObject $BcRaw; $BcOk = ($BcRaw.TrimStart().StartsWith('[') -and ($null -ne $BcParsed)) } catch { $BcOk = $false }
+Check 'Core/BuiltinCommands.json is valid and is a list' $BcOk
 
 # ---- Network page: Tools + Scanner panes ----
 $NetNeed = @('paneNetTools', 'paneNetScanner', 'btnNetTabTools', 'btnNetTabScanner', 'txtScanRange', 'btnScanRun', 'btnPortCheck', 'btnSpeedTest', 'txtScanOutput')
@@ -351,7 +354,8 @@ Check 'update: Manual and Disabled do not check at startup' ($MainU -match "\(Ge
 Check 'update: Disabled refuses both manual checks' (([regex]::Matches($MainU, "-eq 'Disabled'")).Count -ge 2)
 # online worker against a local test server (python3 needed; skipped when it is not installed)
 $TmpU = Join-Path ([System.IO.Path]::GetTempPath()) ('hdp-online-' + [guid]::NewGuid().ToString('N')); [void](New-Item -ItemType Directory -Path $TmpU)
-$Py = Get-Command python3 -ErrorAction SilentlyContinue
+$Py = Get-Command python3 -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike '*\Microsoft\WindowsApps\*' } | Select-Object -First 1
+if (-not $Py) { $Py = Get-Command python -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike '*\Microsoft\WindowsApps\*' } | Select-Object -First 1 }
 if ($Py) {
     $Web = Join-Path $TmpU 'web'; [void](New-Item -ItemType Directory -Path $Web)
     $WB = New-Object byte[] 200000; (New-Object System.Random 9).NextBytes($WB)
@@ -722,6 +726,16 @@ Check 'bundle seal: a changed embedded logo is detected' (-not (Test-BrandIntegr
 $script:LogoBase64 = $BLogo
 Check 'bundle seal: the bundle checks the seal at startup and stops a modified copy' (($SingleText -match 'Initialize-Branding -XamlText \$XamlText') -and ($SingleText -match '(?s)function Stop-ModifiedProgram.*?Environment\]::Exit'))
 Check 'bundle seal: the credit is put back after every language change and every minute' (($MainText -match '(?s)function Set-UiLanguage.*?Assert-FounderMark') -and ((Get-Content -LiteralPath (Join-Path $Root 'Core/Branding.ps1') -Raw) -match 'FromSeconds\(60\)'))
+
+# ---- audit & improvement checks ----
+$XamlBtns = @([regex]::Matches($XamlText, '<Button[^>]*x:Name="(btn[A-Za-z0-9_]+)"') | ForEach-Object { $_.Groups[1].Value })
+$NavTags  = @([regex]::Matches($XamlText, '<Button[^>]*x:Name="(btn[A-Za-z0-9_]+)"[^>]*Tag="') | ForEach-Object { $_.Groups[1].Value })
+$UnwiredBtns = @($XamlBtns | Where-Object { $Wired -notcontains $_ -and $NavTags -notcontains $_ })
+Check 'xaml: every button is either navigation or wired in ClickActions' ($UnwiredBtns.Count -eq 0) ($UnwiredBtns -join ', ')
+Check 'catalog: expanded panels (>= 30)' (@($Cat.panels).Count -ge 30) (@($Cat.panels).Count)
+Check 'playbooks: 8 quick fixes match README' (@([regex]::Matches($PbBlock, "Id = '[^']+'")).Count -eq 8)
+Check 'lang: Set-LangOnElement translates TextBox tooltips' ($MainText -match '(?s)if \(\$El -is \[System\.Windows\.Controls\.TextBox\]\).*?ToolTip')
+Check 'network: new quick commands are wired and allowlisted' (($MainText -match 'ipconfig\.exe') -and ($MainText -match 'netstat\.exe') -and ($XamlNames -contains 'btnNetIpconfig') -and ($XamlNames -contains 'btnNetNetstat'))
 
 # ---- summary: must stay LAST, otherwise later failures do not change the exit code ----
 if ($Fail -gt 0) { Write-Host "$Fail check(s) failed." -ForegroundColor Red; exit 1 }

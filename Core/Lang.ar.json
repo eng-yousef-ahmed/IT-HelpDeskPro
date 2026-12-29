@@ -4658,5 +4658,113 @@
  {
   "e": "Remove the Office update-channel policy keys?\n\nClose Office apps first. Restart Windows afterwards, then run Office setup again.",
   "a": "حذف مفاتيح سياسة قناة تحديث Office؟\n\nاقفل برامج Office الأول، وبعدها أعد تشغيل Windows ثم شغّل إعداد Office تاني."
+ },
+ {
+  "e": "Certificates",
+  "a": "الشهادات"
+ },
+ {
+  "e": "Device Manager",
+  "a": "إدارة الأجهزة"
+ },
+ {
+  "e": "DirectX Diagnostics",
+  "a": "تشخيص DirectX"
+ },
+ {
+  "e": "Disk Cleanup",
+  "a": "تنظيف القرص"
+ },
+ {
+  "e": "Disk Management",
+  "a": "إدارة الأقراص"
+ },
+ {
+  "e": "Event Viewer",
+  "a": "عارض الأحداث"
+ },
+ {
+  "e": "Group Policy Editor",
+  "a": "محرر نهج المجموعة"
+ },
+ {
+  "e": "Local Users & Groups",
+  "a": "المستخدمون والمجموعات المحلية"
+ },
+ {
+  "e": "Performance Monitor",
+  "a": "مراقب الأداء"
+ },
+ {
+  "e": "Print Management",
+  "a": "إدارة الطباعة"
+ },
+ {
+  "e": "Registry Editor",
+  "a": "محرر التسجيل"
+ },
+ {
+  "e": "Resource Monitor",
+  "a": "مراقب الموارد"
+ },
+ {
+  "e": "Services",
+  "a": "الخدمات"
+ },
+ {
+  "e": "Shared Folders",
+  "a": "المجلدات المشتركة"
+ },
+ {
+  "e": "System Information",
+  "a": "معلومات النظام"
+ },
+ {
+  "e": "Task Manager",
+  "a": "مدير المهام"
+ },
+ {
+  "e": "Windows Update",
+  "a": "تحديث Windows"
+ },
+ {
+  "e": "Printer not printing",
+  "a": "الطابعة لا تطبع"
+ },
+ {
+  "e": "Checks and restarts Print Spooler, counts queued files and lists printer states.",
+  "a": "يفحص خدمة الطباعة ويعيد تشغيلها، ويعدّ الملفات العالقة في قائمة الانتظار ويعرض حالة الطابعات."
+ },
+ {
+  "e": "Windows Update stuck",
+  "a": "تحديث Windows متوقف"
+ },
+ {
+  "e": "Checks update services, pending reboot flags and the download cache size.",
+  "a": "يفحص خدمات التحديث، ووجود إعادة تشغيل معلّقة، وحجم ذاكرة تنزيل التحديثات."
+ },
+ {
+  "e": "No favorites yet. Open Quick Fixes, select a problem and press \"Pin / Unpin on Dashboard\".",
+  "a": "لا توجد مفضلات بعد. افتح الحلول السريعة واختر مشكلة ثم اضغط \"تثبيت / إلغاء تثبيت في لوحة التحكم\"."
+ },
+ {
+  "e": "Output copied to the clipboard.",
+  "a": "تم نسخ المخرجات إلى الحافظة."
+ },
+ {
+  "e": "Nothing to copy.",
+  "a": "لا يوجد ما يتم نسخه."
+ },
+ {
+  "e": "Time server set to pool.ntp.org and resync completed.",
+  "a": "تم ضبط خادم الوقت على pool.ntp.org واكتملت المزامنة."
+ },
+ {
+  "e": "Could not configure time server (exit code {0}).",
+  "a": "تعذّر ضبط خادم الوقت (رمز الخروج {0})."
+ },
+ {
+  "e": "Time server set to pool.ntp.org, but resync failed (exit code {0}).",
+  "a": "تم ضبط خادم الوقت على pool.ntp.org لكن فشلت المزامنة (رمز الخروج {0})."
  }
 ]
