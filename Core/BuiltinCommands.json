@@ -1,1 +1,32 @@
-[]
+[
+  {
+    "Name": "Installed Updates (Top 20)",
+    "Code": "Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 20 HotFixID, Description, InstalledBy, InstalledOn | Format-Table -AutoSize",
+    "Saved": "2026-12-29 10:00"
+  },
+  {
+    "Name": "Pending Reboot Check",
+    "Code": "$checks = @(\n  @{ Name = 'CBS RebootPending'; Path = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending' },\n  @{ Name = 'WU RebootRequired'; Path = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired' }\n)\nforeach ($c in $checks) { '{0}: {1}' -f $c.Name, (Test-Path $c.Path) }\n$p = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations\n'PendingFileRenameOperations: ' + ([bool]$p)",
+    "Saved": "2026-12-29 10:00"
+  },
+  {
+    "Name": "Top 10 Memory Processes",
+    "Code": "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 10 Name, Id, @{Name='RAM_MB';Expression={[math]::Round($_.WorkingSet64/1MB,1)}} | Format-Table -AutoSize",
+    "Saved": "2026-12-29 10:00"
+  },
+  {
+    "Name": "Listening TCP Ports",
+    "Code": "Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Sort-Object LocalPort | Select-Object LocalAddress, LocalPort, OwningProcess, @{Name='Process';Expression={(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName}} | Format-Table -AutoSize",
+    "Saved": "2026-12-29 10:00"
+  },
+  {
+    "Name": "Battery Quick Status",
+    "Code": "$b = Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue\nif (-not $b) { 'No battery detected on this computer.' } else { $b | Select-Object Name, EstimatedChargeRemaining, BatteryStatus, EstimatedRunTime | Format-List }",
+    "Saved": "2026-12-29 10:00"
+  },
+  {
+    "Name": "OS Build & Uptime",
+    "Code": "$os = Get-CimInstance Win32_OperatingSystem\n$up = (Get-Date) - $os.LastBootUpTime\n\"OS: $($os.Caption) ($($os.Version), Build $($os.BuildNumber))\"\n\"Install Date: $($os.InstallDate)\"\n\"Last Boot: $($os.LastBootUpTime)\"\n\"Uptime: $($up.Days)d $($up.Hours)h $($up.Minutes)m\"",
+    "Saved": "2026-12-29 10:00"
+  }
+]

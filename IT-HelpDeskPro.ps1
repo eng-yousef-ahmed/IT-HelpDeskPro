@@ -1198,8 +1198,25 @@ function Invoke-WorkerNetCommand {
     $Exe       = [string]$A.Exe
     $Arguments = [string]$A.Arguments
 
-    if ($Exe -notin @('ping.exe', 'tracert.exe')) { return New-OpResult $false 'This command is not allowed.' }
-    if ($Arguments -notmatch '^[A-Za-z0-9\.\-: ]{1,100}$') { return New-OpResult $false 'Invalid arguments.' }
+    $ExactAllowed = @{
+        'ipconfig.exe' = @('/all', '/displaydns')
+        'arp.exe'      = @('-a')
+        'route.exe'    = @('print')
+        'netstat.exe'  = @('-ano')
+    }
+
+    $Allowed = $false
+    if ($Exe -in @('ping.exe', 'tracert.exe')) {
+        $Allowed = ($Arguments -match '^[A-Za-z0-9\.\-: ]{1,100}$')
+    }
+    elseif ($ExactAllowed.ContainsKey($Exe)) {
+        $Allowed = ($ExactAllowed[$Exe] -contains $Arguments)
+    }
+    else {
+        return New-OpResult $false 'This command is not allowed.'
+    }
+
+    if (-not $Allowed) { return New-OpResult $false 'Invalid arguments.' }
 
     $Path = Join-Path $env:SystemRoot ('System32\' + $Exe)
     $R = Invoke-ExternalTool -FilePath $Path -Arguments $Arguments -Sink $Sink -HeartbeatSeconds 5
@@ -1535,7 +1552,11 @@ function Invoke-WorkerNtpFix {
     Restart-Service -Name w32time -ErrorAction SilentlyContinue
     $R2 = Invoke-ExternalTool -FilePath (Join-Path $env:SystemRoot 'System32\w32tm.exe') -Arguments '/resync' -Sink $Sink
 
-    New-OpResult ($R1.ExitCode -eq 0) 'Time server set to pool.ntp.org and a resync was requested.' (([string]$R1.Output + "`n" + [string]$R2.Output).Trim())
+    $Ok = ($R1.ExitCode -eq 0 -and $R2.ExitCode -eq 0)
+    $Msg = 'Time server set to pool.ntp.org and resync completed.'
+    if ($R1.ExitCode -ne 0) { $Msg = ('Could not configure time server (exit code {0}).' -f $R1.ExitCode) }
+    elseif ($R2.ExitCode -ne 0) { $Msg = ('Time server set to pool.ntp.org, but resync failed (exit code {0}).' -f $R2.ExitCode) }
+    New-OpResult $Ok $Msg (([string]$R1.Output + "`n" + [string]$R2.Output).Trim())
 }
 
 function Invoke-WorkerPowerPlan {
@@ -3200,6 +3221,69 @@ function Invoke-WorkerPlaybook {
             $L.Add('Next: reconnect to the network. If it fails, forget the network and enter the password again.')
         }
 
+        'printer' {
+            Say '1/3 Checking the Print Spooler service...'
+            $Spool = Get-Service -Name Spooler -ErrorAction SilentlyContinue
+            if ($null -eq $Spool) {
+                $L.Add('Print Spooler service was not found.')
+                $Ok = $false
+            }
+            else {
+                $L.Add(('Print Spooler before: {0} (startup: {1})' -f $Spool.Status, $Spool.StartType))
+                try {
+                    if ($Spool.Status -ne 'Running') { Start-Service -Name Spooler -ErrorAction Stop; $L.Add('Print Spooler: started') }
+                    else { Restart-Service -Name Spooler -Force -ErrorAction Stop; $L.Add('Print Spooler: restarted') }
+                }
+                catch { $L.Add('Could not restart Print Spooler: ' + $_.Exception.Message); $Ok = $false }
+            }
+
+            Say '2/3 Counting queued spool files...'
+            $SpoolDir = Join-Path ([string]$env:SystemRoot) 'System32\spool\PRINTERS'
+            $Queued = @(Get-ChildItem -LiteralPath $SpoolDir -File -Force -ErrorAction SilentlyContinue).Count
+            $L.Add(('Spool files waiting in queue: {0}' -f $Queued))
+
+            Say '3/3 Checking installed printers...'
+            $Printers = @(Get-CimInstance Win32_Printer -ErrorAction SilentlyContinue)
+            if ($Printers.Count -eq 0) { $L.Add('No printers are installed.') }
+            foreach ($P in $Printers) {
+                $Tag = ''; if ($P.Default) { $Tag = ' [default]' }
+                $State = 'OK'; if ($P.WorkOffline) { $State = 'Offline' }
+                $L.Add(('Printer {0}{1}: {2}' -f $P.Name, $Tag, $State))
+            }
+            $L.Add('')
+            $L.Add('Next: if jobs remain stuck, use Printer Management > Clear Print Queue or Fix Error 0x0000011b.')
+        }
+
+        'winupdate' {
+            Say '1/3 Checking Windows Update services...'
+            foreach ($SName in @('wuauserv', 'bits', 'cryptSvc')) {
+                $Svc = Get-Service -Name $SName -ErrorAction SilentlyContinue
+                if ($null -eq $Svc) { $L.Add(('{0}: not found' -f $SName)); continue }
+                $L.Add(('{0}: {1} (startup: {2})' -f $SName, $Svc.Status, $Svc.StartType))
+                if ($Svc.Status -ne 'Running' -and $Svc.StartType -ne 'Disabled') {
+                    try { Start-Service -Name $SName -ErrorAction Stop; $L.Add(('  started {0}' -f $SName)) }
+                    catch { $L.Add(('  could not start {0}: {1}' -f $SName, $_.Exception.Message)); $Ok = $false }
+                }
+            }
+
+            Say '2/3 Checking pending reboot flags...'
+            $CbsPending = Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
+            $WuPending  = Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
+            $L.Add(('Pending CBS reboot: {0}' -f $CbsPending))
+            $L.Add(('Pending Windows Update reboot: {0}' -f $WuPending))
+            if ($CbsPending -or $WuPending) { $L.Add('Advice: restart Windows before retrying updates.') }
+
+            Say '3/3 Measuring Windows Update download cache...'
+            $DlPath = Join-Path ([string]$env:windir) 'SoftwareDistribution\Download'
+            $DlSize = [int64]0
+            if (Test-Path -LiteralPath $DlPath) {
+                foreach ($F in @(Get-TreeFiles $DlPath)) { $DlSize += $F.Length }
+            }
+            $L.Add(('Download cache size: {0} MB' -f [math]::Round($DlSize / 1MB, 1)))
+            $L.Add('')
+            $L.Add('Next: if updates stay stuck, use Cleanup & Repair > Reset Windows Update or DISM + SFC.')
+        }
+
         default { return New-OpResult $false ('Unknown fix: ' + $Id) }
     }
 
@@ -3552,7 +3636,6 @@ function Invoke-WorkerHardware {
         'monitors' {
             Write-Sink $Sink '  > Reading monitor information (EDID)...'
             $Mons = @(Get-MonitorInfo)
-            $Ok = $Mons.Count -gt 0
             return New-OpResult $true ('{0} monitor(s) found.' -f $Mons.Count) ((Get-MonitorLines $Mons) -join "`r`n")
         }
 
@@ -3806,7 +3889,7 @@ function Invoke-WorkerRemote {
                     $T = $Client.ConnectAsync($Computer, [int]$Item[0])
                     if ($T.Wait(2000) -and $Client.Connected) { $State = 'OPEN' }
                 } catch { }
-                try { $Client.Close() } catch { }
+                finally { try { $Client.Close() } catch { }; try { $Client.Dispose() } catch { } }
                 $L.Add(('Port {0,-5} {1,-28} {2}' -f $Item[0], $Item[1], $State))
             }
             return New-OpResult $true ('Connection test for ' + $Computer) ($L -join "`r`n")
@@ -4502,12 +4585,20 @@ function Start-Diagnostics {
     if (-not $Started) { $script:UI.txtDiagnostics.AppendText("Diagnostics are already running.`r`n") }
 }
 
-function Copy-DiagnosticsText {
+function Copy-OutputText {
+    param([string]$BoxName)
     try {
-        [System.Windows.Clipboard]::SetText([string]$script:UI.txtDiagnostics.Text)
-        Set-Status 'Diagnostics copied to the clipboard.'
+        if (-not $script:UI.ContainsKey($BoxName)) { return }
+        $Text = [string]$script:UI[$BoxName].Text
+        if ([string]::IsNullOrEmpty($Text)) { Set-Status 'Nothing to copy.'; return }
+        [System.Windows.Clipboard]::SetText($Text)
+        Set-Status 'Output copied to the clipboard.'
     }
     catch { Set-Status ('Could not copy: ' + $_.Exception.Message) }
+}
+
+function Copy-DiagnosticsText {
+    Copy-OutputText 'txtDiagnostics'
 }
 
 $script:LogView = $null
@@ -4518,6 +4609,8 @@ $script:Playbooks = @(
     [pscustomobject]@{ Id = 'internet';  Name = 'No or slow internet';            Desc = 'Checks the adapter, router, internet and DNS and gives a diagnosis.'; Admin = $false },
     [pscustomobject]@{ Id = 'dns';       Name = 'Websites do not open (DNS)';     Desc = 'Tests every DNS server (read only).';                                                 Admin = $false },
     [pscustomobject]@{ Id = 'wifi';      Name = 'Wi-Fi will not connect';         Desc = 'Reads the Wi-Fi state, restarts the WLAN service and checks the adapter.';              Admin = $true  },
+    [pscustomobject]@{ Id = 'printer';   Name = 'Printer not printing';           Desc = 'Checks and restarts Print Spooler, counts queued files and lists printer states.';    Admin = $true  },
+    [pscustomobject]@{ Id = 'winupdate'; Name = 'Windows Update stuck';           Desc = 'Checks update services, pending reboot flags and the download cache size.';           Admin = $true  },
     [pscustomobject]@{ Id = 'slowpc';    Name = 'PC is slow';                     Desc = 'Reports uptime, memory, heaviest programs, disk space and startup programs (read only).'; Admin = $false },
     [pscustomobject]@{ Id = 'diskfull';  Name = 'Disk almost full';               Desc = 'Cleans temporary files older than 2 days and shows the big folders.';                  Admin = $true  },
     [pscustomobject]@{ Id = 'audio';     Name = 'No sound';                       Desc = 'Restarts the Windows Audio services and lists the sound devices.';                     Admin = $true  }
@@ -4912,7 +5005,7 @@ $script:AdaptersComplete = {
     }
 }
 
-$script:NetCmdButtons = @('btnNetTracert', 'btnNetPing4', 'btnNetPing6', 'btnNetTracert4', 'btnNetTracert6', 'btnNetTracert6Dns')
+$script:NetCmdButtons = @('btnNetTracert', 'btnNetPing4', 'btnNetPing6', 'btnNetTracert4', 'btnNetTracert6', 'btnNetTracert6Dns', 'btnNetIpconfig', 'btnNetArp', 'btnNetRoute', 'btnNetNetstat')
 
 function Start-AdapterScan {
     $script:UI.txtNetworkAdapters.Text = Get-UiString 'Loading network adapters...'
@@ -7000,7 +7093,10 @@ function Set-LangOnElement {
     if ($null -eq $El -or $El -is [string]) { return }
     if ($El -isnot [System.Windows.DependencyObject]) { return }
 
-    if ($El -is [System.Windows.Controls.TextBox]) { return }
+    if ($El -is [System.Windows.Controls.TextBox]) {
+        if ($El.ToolTip -is [string] -and -not [string]::IsNullOrEmpty([string]$El.ToolTip)) { Set-LangText $El 'ToolTip' ([string]$El.ToolTip) $Table $ToArabic }
+        return
+    }
 
     if ($El -is [System.Windows.Controls.TextBlock]) {
         if (-not [string]::IsNullOrEmpty($El.Text)) { Set-LangText $El 'Text' $El.Text $Table $ToArabic }
@@ -7039,6 +7135,7 @@ function Set-UiLanguage {
     # buttons built from catalog data or saved commands are rebuilt too (their text comes from code, not XAML)
     try { if ($null -ne $script:UI['wpPanels'] -and $script:UI['wpPanels'].Children.Count -gt 0) { $script:UI['wpPanels'].Children.Clear(); Update-PanelButtons } } catch { }
     try { if ($null -ne $script:UI['wpTweakCommands'] -and $script:UI['wpTweakCommands'].Children.Count -gt 0) { Update-TweakCommandButtons } } catch { }
+    try { if ($script:UI.ContainsKey('wpFavFixes')) { Update-FavoriteFixButtons } } catch { }
 
     # The translation must never change the name or the founder credit.
     Assert-FounderMark
@@ -7541,6 +7638,7 @@ $script:ClickActions = @{
     btnRemoteAssist            = { Start-RemoteAssistance }
     btnRemoteShare             = { Open-RemoteShare }
     btnRemoteClear             = { Clear-Output 'txtRemoteOutput' }
+    btnRemoteCopy              = { Copy-OutputText 'txtRemoteOutput' }
 
     # Quick fixes
     btnFixRun                  = { Start-QuickFix }
@@ -7552,6 +7650,7 @@ $script:ClickActions = @{
     btnImportSettings          = { Import-AppSettingsFile }
     btnOpenLogs                = { Open-LogsFolder }
     btnFixClear                = { Clear-Output 'txtFixOutput' }
+    btnFixCopy                 = { Copy-OutputText 'txtFixOutput' }
 
     # Service log and device report
     btnLogAdd                  = { Add-LogEntry }
@@ -7574,6 +7673,7 @@ $script:ClickActions = @{
     btnPortCheck               = { Start-PortCheck }
     btnSpeedTest               = { Start-SpeedTest }
     btnScanClear               = { Clear-Output 'txtScanOutput' }
+    btnScanCopy                = { Copy-OutputText 'txtScanOutput' }
 
     # Hardware and drivers
     btnHwProblems              = { Start-HardwareTask -Task 'problems' -Title 'Problem devices' }
@@ -7584,6 +7684,7 @@ $script:ClickActions = @{
     btnHwErrors                = { Start-HardwareTask -Task 'errors' -Title 'Recent system errors' }
     btnHwMonitors              = { Start-HardwareTask -Task 'monitors' -Title 'Monitors' }
     btnHwClear                 = { Clear-Output 'txtHwOutput' }
+    btnHwCopy                  = { Copy-OutputText 'txtHwOutput' }
     btnRefreshAdapters         = { Start-AdapterScan }
     btnConnectivity            = { Start-Connectivity }
     btnPing                    = { Start-Ping }
@@ -7593,6 +7694,7 @@ $script:ClickActions = @{
     btnDnsAuto                 = { Start-SetDns 'Auto' }
     btnFlushDns                = { Start-FlushDns }
     btnClearNetworkOutput      = { Clear-Output 'txtNetworkOutput' }
+    btnCopyNetworkOutput       = { Copy-OutputText 'txtNetworkOutput' }
     btnDnsApplyProvider        = { Start-DnsProvider }
     btnNetTracert              = { Start-NetCommand 'tracert.exe' 'google.com' }
     btnNetPing4                = { Start-NetCommand 'ping.exe' '-4 google.com' }
@@ -7600,6 +7702,10 @@ $script:ClickActions = @{
     btnNetTracert4             = { Start-NetCommand 'tracert.exe' '-4 google.com' }
     btnNetTracert6             = { Start-NetCommand 'tracert.exe' '-6 google.com' }
     btnNetTracert6Dns          = { Start-NetCommand 'tracert.exe' '-6 2001:4860:4860::8888' }
+    btnNetIpconfig             = { Start-NetCommand 'ipconfig.exe' '/all' }
+    btnNetArp                  = { Start-NetCommand 'arp.exe' '-a' }
+    btnNetRoute                = { Start-NetCommand 'route.exe' 'print' }
+    btnNetNetstat              = { Start-NetCommand 'netstat.exe' '-ano' }
 
     # Windows maintenance
     btnCleanTemp               = { Start-CleanTemp }
@@ -7616,6 +7722,7 @@ $script:ClickActions = @{
     btnStartupApps             = { Start-StartupApps }
     btnRestorePoint            = { Start-RestorePoint }
     btnClearMaint              = { Clear-Output 'txtMaintOutput' }
+    btnCopyMaint               = { Copy-OutputText 'txtMaintOutput' }
 
     # Printer management
     btnPrinterRefresh          = { Start-PrinterRefresh }
@@ -7625,6 +7732,7 @@ $script:ClickActions = @{
     btnClearQueue              = { Start-ClearQueue }
     btnFix11b                  = { Start-Fix11b }
     btnClearPrinter            = { Clear-Output 'txtPrinterOutput' }
+    btnCopyPrinter             = { Copy-OutputText 'txtPrinterOutput' }
     btnPrnBackup               = { Start-PrinterBackup }
     btnPrnFullBackup           = { Start-PrinterFullBackup }
     btnPrnRestore              = { Start-PrinterRestoreSelected }
@@ -7648,10 +7756,11 @@ $script:ClickActions = @{
     btnFwUnblock               = { Start-FwUnblock }
     btnFwRules                 = { Start-SecurityTask -Name 'FwRules' -Worker 'Invoke-WorkerFwRules' -Title 'List block rules' }
     btnClearSecurity           = { Clear-Output 'txtSecurityOutput' }
+    btnCopySecurity            = { Copy-OutputText 'txtSecurityOutput' }
 
     # Accounts and Active Directory
     btnDomainRefresh           = { Start-DomainInfo }
-    btnWhoami                  = { Start-DomainTool -Kind 'whoami' -Title 'whoami /all' }
+    btnWhoami                  = { Start-DomainTool -Kind 'whoami' -Title 'Current user & groups' }
     btnGpUpdate                = { Start-DomainTool -Kind 'gpupdate' -Title 'gpupdate /force' }
     btnGpResult                = { Start-DomainTool -Kind 'gpresult' -Title 'gpresult' }
     btnSecureChannel           = { Start-DomainTool -Kind 'secure' -Title 'Secure channel test' }
@@ -7660,6 +7769,7 @@ $script:ClickActions = @{
     btnToggleUser              = { Start-ToggleUser }
     btnResetPassword           = { Start-ResetPassword }
     btnClearAd                 = { Clear-Output 'txtAdOutput' }
+    btnCopyAd                  = { Copy-OutputText 'txtAdOutput' }
 
     # Windows Optimizer
     btnOptApply                = { Start-OptRun 'apply' }
@@ -7692,6 +7802,7 @@ $script:ClickActions = @{
     btnOstApply                = { Start-OutlookOst 'apply' }
     btnOstRevert               = { Start-OutlookOst 'revert' }
     btnClearTweaks             = { Clear-Output 'txtTweaksOutput' }
+    btnCopyTweaks              = { Copy-OutputText 'txtTweaksOutput' }
 
     # Custom commands
     btnCmdSave                 = { Save-CustomCommand }
@@ -7709,6 +7820,7 @@ $script:ClickActions = @{
     btnCmdEdit                 = { Edit-SavedCommand }
     btnCmdDelete               = { Remove-SavedCommand }
     btnClearCmd                = { Clear-Output 'txtCmdOutput' }
+    btnCopyCmd                 = { Copy-OutputText 'txtCmdOutput' }
 
     # Reports and logs
     btnReportsRefresh          = { Update-ReportList }

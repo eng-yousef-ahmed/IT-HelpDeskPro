@@ -1,4 +1,4 @@
-# ==========================================================
+﻿# ==========================================================
 # DEVICE TESTER ENGINE (one-click test of a laptop or PC)
 #   Part 1: result model, verdict rules, pure calculations (all testable without Windows).
 #   Part 2: collectors (read-only Windows reads), stress tests, state file, report model.

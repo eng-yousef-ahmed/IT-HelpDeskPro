@@ -68,6 +68,12 @@ function Get-FavoriteFixIds {
     return @($Ids | Where-Object { $Known -contains $_ } | Select-Object -Unique)
 }
 
+function Resolve-NavText {
+    param([string]$Text)
+    if (Get-Command -Name 'Get-UiString' -ErrorAction SilentlyContinue) { return (Get-UiString $Text) }
+    return $Text
+}
+
 function Update-FavoriteFixButtons {
     if (-not $script:UI.ContainsKey('wpFavFixes')) { return }
 
@@ -78,7 +84,8 @@ function Update-FavoriteFixButtons {
 
     if ($Ids.Count -eq 0) {
         $Hint = New-Object System.Windows.Controls.TextBlock
-        $Hint.Text = 'No favorites yet. Open Quick Fixes, select a problem and press "Pin / Unpin on Dashboard".'
+        $Hint.Text = Resolve-NavText 'No favorites yet. Open Quick Fixes, select a problem and press "Pin / Unpin on Dashboard".'
+        $Hint.TextWrapping = [System.Windows.TextWrapping]::Wrap
         $Hint.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'BrushLabel')
         [void]$Panel.Children.Add($Hint)
         return
@@ -89,12 +96,12 @@ function Update-FavoriteFixButtons {
         if ($null -eq $Fix) { continue }
 
         $Button = New-Object System.Windows.Controls.Button
-        $Button.Content = [string]$Fix.Name
+        $Button.Content = Resolve-NavText ([string]$Fix.Name)
         $Button.Tag = [string]$Fix.Id
         $Button.Height = 34
         $Button.Padding = New-Object System.Windows.Thickness(14, 0, 14, 0)
         $Button.Margin = New-Object System.Windows.Thickness(0, 0, 8, 8)
-        $Button.ToolTip = [string]$Fix.Desc
+        $Button.ToolTip = Resolve-NavText ([string]$Fix.Desc)
         $Button.Add_Click({ param($Sender, $E) Start-QuickFixById ([string]$Sender.Tag) -GoToPage }.GetNewClosure())
         [void]$Panel.Children.Add($Button)
     }

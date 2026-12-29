@@ -1,4 +1,4 @@
-# ==========================================================
+﻿# ==========================================================
 # Device Tester, hands-on tests (UI thread, windows built from code)
 #   Keyboard map, screen colours, touchpad, speakers, camera, microphone, ports, physical checklist.
 #   Each returns New-TestResult objects. Closing a window or answering Cancel gives SKIPPED, never PASS.
