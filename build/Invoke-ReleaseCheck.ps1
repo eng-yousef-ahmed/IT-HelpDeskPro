@@ -44,7 +44,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Check-Static.ps1 failed.' }
 
 Write-Host '=== 4/4 PSScriptAnalyzer (optional) ===' -ForegroundColor Cyan
 if (Get-Module -ListAvailable -Name PSScriptAnalyzer) {
-    $Issues = @(Invoke-ScriptAnalyzer -Path (Join-Path $Root 'IT-HelpDeskPro.ps1'), (Join-Path $Root 'Core'), (Join-Path $Root 'build') -Recurse -Severity Error -ExcludeRule PSUseDeclaredVarsMoreThanAssignments)
+    $Issues = @()
+    foreach ($Target in @((Join-Path $Root 'IT-HelpDeskPro.ps1'), (Join-Path $Root 'Core'), (Join-Path $Root 'build'))) {
+        $Issues += @(Invoke-ScriptAnalyzer -Path $Target -Recurse -Severity Error -ExcludeRule PSUseDeclaredVarsMoreThanAssignments)
+    }
     if ($Issues.Count -gt 0) {
         $Issues | Format-Table ScriptName, Line, RuleName, Message -AutoSize
         throw ("PSScriptAnalyzer found {0} error(s)." -f $Issues.Count)

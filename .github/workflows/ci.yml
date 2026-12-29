@@ -78,7 +78,10 @@ jobs:
         shell: pwsh
         run: |
           Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force -Repository PSGallery
-          $issues = @(Invoke-ScriptAnalyzer -Path ./IT-HelpDeskPro.ps1, ./Core, ./build -Recurse -Severity Error)
+          $issues = @()
+          foreach ($target in @('./IT-HelpDeskPro.ps1', './Core', './build')) {
+            $issues += @(Invoke-ScriptAnalyzer -Path $target -Recurse -Severity Error)
+          }
           if ($issues.Count -gt 0) {
             $issues | Format-Table ScriptName, Line, RuleName, Message -AutoSize
             throw ("PSScriptAnalyzer reported {0} error(s)." -f $issues.Count)
