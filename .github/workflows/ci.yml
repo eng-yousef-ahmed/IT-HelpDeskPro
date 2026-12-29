@@ -29,8 +29,8 @@ jobs:
           python-version: '3.12'
 
       - name: Run static checks
-        shell: ${{ matrix.shell }}
-        run: ./tests/Check-Static.ps1
+        shell: pwsh
+        run: ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File ./tests/Check-Static.ps1
 
   bundle-and-lint:
     name: Bundle drift, BOM & PSScriptAnalyzer
