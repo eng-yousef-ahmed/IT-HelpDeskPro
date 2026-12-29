@@ -541,9 +541,16 @@ $script:SimBios = 'PF3ABCDE'
 $I2 = Get-DeviceSerialInfo
 Check 'serial: simulated branded laptop, the BIOS serial is shown as it is' ($I2.Found -and $I2.Serial -eq 'PF3ABCDE' -and $I2.Source -eq 'BIOS')
 $script:SimBios = 'None'; $script:SimBoard = ''
+function Get-WmiObject { throw 'mocked' }
+function Get-ItemProperty { throw 'mocked' }
+function Get-Command {
+    param($Name, $CommandType, $ErrorAction)
+    if ($Name -eq 'wmic.exe') { throw 'mocked' }
+    Microsoft.PowerShell.Core\Get-Command @PSBoundParameters
+}
 $I3 = Get-DeviceSerialInfo
 Check 'serial: simulated board with nothing, honest message plus the machine ID' ((-not $I3.Found) -and $I3.Serial -like 'None in firmware (ID: 4C4C4544*' -and $I3.Note -like '*no serial number in its firmware*')
-Remove-Item Function:\Get-CimInstance
+Remove-Item Function:\Get-WmiObject, Function:\Get-ItemProperty, Function:\Get-Command, Function:\Get-CimInstance
 # ---- monitors: EDID parsing, placeholders, WMI + registry fallbacks, laptop panel, several screens ----
 function New-TestEdid { param([string]$Maker = 'DEL', [int]$Product = 0x40E4, [uint32]$Serial = 0, [string]$Name = '', [string]$SerialText = '', [int]$YearByte = 33)
     $B = New-Object byte[] 128
@@ -586,8 +593,15 @@ Check 'monitor: laptop panel is recognised and says honestly that it has no seri
 $MonLines = @(Get-MonitorLines $Mon) -join '|'
 Check 'monitor: the report lines carry serial, the no-serial note and the source' (($MonLines -match 'ABC1234567') -and ($MonLines -match 'does not store a serial number') -and ($MonLines -match 'Read from: WmiMonitorID'))
 Check 'monitor: the short dashboard text has one line per screen' ((@(Get-MonitorLines $Mon -Short)).Count -eq 2 -and (@(Get-MonitorLines $Mon -Short))[0] -like 'DELL U2723QE - S/N ABC1234567')
-Remove-Item Function:\Get-CimInstance
+function Get-CimInstance { @() }
+function Get-ItemProperty { throw 'mocked' }
+function Get-ChildItem {
+    param($LiteralPath, $Path, $ErrorAction)
+    if ($LiteralPath -like 'HKLM:*' -or $Path -like 'HKLM:*') { return @() }
+    Microsoft.PowerShell.Management\Get-ChildItem @PSBoundParameters
+}
 Check 'monitor: no monitor information gives an honest line and never throws' ((@(Get-MonitorInfo)).Count -eq 0 -and ((@(Get-MonitorLines @()) -join ' ') -like 'No monitor information*'))
+Remove-Item Function:\Get-CimInstance, Function:\Get-ItemProperty, Function:\Get-ChildItem
 foreach ($N in 'txtMonitor', 'btnHwMonitors') { Check "monitor: window has $N" ($XamlNames -contains $N) }
 Check 'monitor: dashboard, diagnostics report, hardware page and device report use the monitor lookup and the helpers are copied to workers' ((([regex]::Matches($MainText, 'Get-MonitorInfo')).Count -ge 4) -and ($MainText -match "'ConvertFrom-EdidBytes'") -and ($MainText -match "btnHwMonitors\s*=\s*\{ Start-HardwareTask -Task 'monitors'"))
 Check 'monitor: the single-file bundle contains the monitor functions' ((Get-Content -LiteralPath (Join-Path $Root 'build/IT-HelpDeskPro-Single.ps1') -Raw) -match 'function Get-MonitorInfo')
@@ -619,11 +633,12 @@ function Get-CimInstance {
         default { @() }
     }
 }
+function Get-PhysicalDisk { throw 'mocked' }
 $InvPath = Join-Path ([System.IO.Path]::GetTempPath()) 'inv-test.html'
 $InvCsvPath = Join-Path ([System.IO.Path]::GetTempPath()) 'inv-test.csv'
 $InvXlsxPath = Join-Path ([System.IO.Path]::GetTempPath()) 'inv-test.xlsx'
 $InvRes = Invoke-WorkerInventory @{ Path = $InvPath; CsvPath = $InvCsvPath; XlsxPath = $InvXlsxPath; Date = '2026-12-02 09:00'; Client = 'Ali'; Tech = 'Yousef'; LogoB64 = ''; UserName = 'Ali Hassan' } $null
-Remove-Item Function:\Get-CimInstance
+Remove-Item Function:\Get-CimInstance, Function:\Get-PhysicalDisk
 $InvOut = ''; if (Test-Path $InvPath) { $InvOut = Get-Content -LiteralPath $InvPath -Raw }
 $InvCsvOut = ''; if (Test-Path $InvCsvPath) { $InvCsvOut = Get-Content -LiteralPath $InvCsvPath -Raw }
 Check 'inventory: the worker returns ok and writes the HTML and the CSV' ($InvRes.Ok -and $InvRes.Data -eq $InvPath -and $InvOut.Length -gt 1000 -and $InvCsvOut.Length -gt 100)
