@@ -665,7 +665,7 @@ function Invoke-WorkerInventory {
     $CS = Cim 'Win32_ComputerSystem' | Select-Object -First 1
     $Bios = Cim 'Win32_BIOS' | Select-Object -First 1
     $Board = Cim 'Win32_BaseBoard' | Select-Object -First 1
-    $Enc = Cim 'Win32_SystemEnclosure'
+    $Enc = @(Cim 'Win32_SystemEnclosure')
     $Prod = Cim 'Win32_ComputerSystemProduct' | Select-Object -First 1
     $OS = Cim 'Win32_OperatingSystem' | Select-Object -First 1
 
@@ -739,7 +739,7 @@ function Invoke-WorkerInventory {
 
     # ---------- processor ----------
     Write-Sink $Sink '  > Processor and memory...'
-    $Cpus = Cim 'Win32_Processor'
+    $Cpus = @(Cim 'Win32_Processor')
     $CpuRows = New-Object System.Collections.Generic.List[object]
     $CpuName = ''
     foreach ($C in $Cpus) {

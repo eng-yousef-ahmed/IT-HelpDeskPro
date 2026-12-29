@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased (after 10.0)
+- CI/CD automation (Phase 1): added GitHub Actions workflows (`.github/workflows/ci.yml` for PS 5.1/7 static checks, bundle drift, UTF-8 BOM, PSScriptAnalyzer, and preview build on `main`; `.github/workflows/release.yml` for tag-based exe builds, optional signing via secrets, SHA256/metadata generation, and GitHub Releases) plus `.github/dependabot.yml`.
+- Build scripts: added `-NonInteractive`, `-Version`, and `-OutputFile` to `build/Build-Exe.ps1`; `-PfxPassword` to `build/Sign-Exe.ps1`; `X.Y.Z` support and `-RebuildBundle` to `build/Set-Version.ps1`; added `build/Invoke-ReleaseCheck.ps1`.
+- Audit & UI improvements (PR #2): expanded built-in commands (+6 read-only), expanded Windows panels (14 -> 31), added allowlisted quick network commands (`ipconfig`, `arp`, `route`, `netstat`), added `Copy` buttons across all output boxes, fixed `Invoke-WorkerNtpFix` resync check, disposed `TcpClient` in remote test, added `TextBox` tooltip translation, UTF-8 BOM on non-ASCII scripts, and added 27 Arabic translations.
+- Quick Fixes: restored `printer` and `winupdate` as guided diagnostic playbooks (total 8, matching `README.md`).
+- Fix: inventory report now wraps `Win32_SystemEnclosure` and `Win32_Processor` CIM results in `@(...)` so Device Type and Asset Tag are not dropped on Windows PowerShell 5.1.
 - Fix: automatic update works when the program folder has a non-English (Arabic) name.
 - Fix: a custom command that raises a PowerShell error, or ends with a non-zero exit code of its last console tool, is reported as FAILED.
 - Fix: internet speed test shows megabits correctly (was about 5% low).
